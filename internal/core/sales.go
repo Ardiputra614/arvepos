@@ -1,0 +1,843 @@
+package core
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Padanan lib/services/sales.ts (checkoutAs) dan lib/options.ts (resolveOptions).
+
+const (
+	pointValue         = 100    // 1 poin = Rp100
+	earnEvery          = 10_000 // 1 poin per Rp10.000
+	offlineDailyFactor = 2
+	offlineClockSkew   = 10 * time.Minute
+)
+
+type CheckoutItem struct {
+	ProductID string   `json:"productId"`
+	Qty       float64  `json:"qty"`
+	Options   []string `json:"options"`
+}
+
+type CustomItem struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	Price       float64 `json:"price"`
+	Qty         float64 `json:"qty"`
+}
+
+type OfflineInfo struct {
+	CreatedAt   string  `json:"createdAt"`
+	Total       float64 `json:"total"`
+	LocalNumber *string `json:"localNumber"`
+}
+
+type CheckoutInput struct {
+	Items          []CheckoutItem `json:"items"`
+	CustomItems    []CustomItem   `json:"customItems"`
+	CustomerID     *string        `json:"customerId"`
+	Discount       float64        `json:"discount"`
+	VehiclePlate   *string        `json:"vehiclePlate"`
+	ServiceWorker  *string        `json:"serviceWorker"`
+	PointsRedeemed float64        `json:"pointsRedeemed"`
+	PaymentMethod  string         `json:"paymentMethod"`
+	Paid           *float64       `json:"paid"`
+	PaymentBank    *string        `json:"paymentBank"`
+	PaymentRef     *string        `json:"paymentRef"`
+	QueueTicketID  *string        `json:"queueTicketId"`
+	DineOption     *string        `json:"dineOption"`
+	ClientRef      *string        `json:"clientRef"`
+	Offline        *OfflineInfo   `json:"offline"`
+}
+
+type QueueRef struct {
+	Label      string `json:"label"`
+	Token      string `json:"token"`
+	EtaMinutes *int   `json:"etaMinutes"`
+}
+
+type CheckoutResult struct {
+	SaleID   string
+	Number   string
+	Total    int64
+	Replayed bool
+	Queue    *QueueRef
+	// Tiket baru dari transaksi ini (untuk notifikasi WA/realtime setelah tersimpan).
+	CreatedTicketID string
+}
+
+var clientRefRe = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
+var longDigits = regexp.MustCompile(`\d{12,}`)
+
+func isInt(v float64) bool { return v == math.Trunc(v) && !math.IsInf(v, 0) }
+
+func trimPtr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(*p)
+}
+
+// ValidateCheckout: aturan sama dengan checkoutSchema (zod) di versi Next.js.
+func ValidateCheckout(in *CheckoutInput) error {
+	if len(in.Items) > 0 {
+		for _, it := range in.Items {
+			if it.ProductID == "" {
+				return BusinessError("Produk tidak valid")
+			}
+			if !(it.Qty > 0) || it.Qty > 10000 {
+				return BusinessError("Jumlah barang tidak valid")
+			}
+			if len(it.Options) > 30 {
+				return BusinessError("Pilihan terlalu banyak")
+			}
+		}
+	}
+	for _, c := range in.CustomItems {
+		if n := utf8.RuneCountInString(c.Name); n < 1 || n > 120 {
+			return BusinessError("Nama item manual wajib diisi (maks. 120 karakter)")
+		}
+		if c.Description != nil && utf8.RuneCountInString(*c.Description) > 500 {
+			return BusinessError("Keterangan item manual maksimal 500 karakter")
+		}
+		if !isInt(c.Price) || c.Price < 0 || c.Price > 1_000_000_000 {
+			return BusinessError("Harga item manual tidak valid")
+		}
+		if !(c.Qty > 0) || c.Qty > 10000 {
+			return BusinessError("Jumlah item manual tidak valid")
+		}
+	}
+	if !isInt(in.Discount) || in.Discount < 0 {
+		return BusinessError("Diskon tidak valid")
+	}
+	if !isInt(in.PointsRedeemed) || in.PointsRedeemed < 0 {
+		return BusinessError("Poin tidak valid")
+	}
+	switch in.PaymentMethod {
+	case "CASH", "QRIS", "CARD", "TRANSFER":
+	default:
+		return BusinessError(`Invalid option: expected one of "CASH"|"QRIS"|"CARD"|"TRANSFER"`) // pesan zod, sama dengan Next
+	}
+	if in.Paid == nil || !isInt(*in.Paid) || *in.Paid < 0 {
+		return BusinessError("Jumlah bayar tidak valid")
+	}
+	if utf8.RuneCountInString(trimPtr(in.VehiclePlate)) > 15 || utf8.RuneCountInString(trimPtr(in.ServiceWorker)) > 80 {
+		return BusinessError("Isian kendaraan atau mekanik terlalu panjang")
+	}
+	if utf8.RuneCountInString(trimPtr(in.PaymentBank)) > 40 {
+		return BusinessError("Nama bank maksimal 40 karakter")
+	}
+	if utf8.RuneCountInString(trimPtr(in.PaymentRef)) > 40 {
+		return BusinessError("Referensi pembayaran maksimal 40 karakter")
+	}
+	if in.QueueTicketID != nil {
+		if n := utf8.RuneCountInString(trimPtr(in.QueueTicketID)); n < 1 || n > 60 {
+			return BusinessError("Tiket antrean tidak valid")
+		}
+	}
+	if in.DineOption != nil && *in.DineOption != "DINE_IN" && *in.DineOption != "TAKE_AWAY" {
+		return BusinessError("Pilihan makan di sini/bawa pulang tidak valid")
+	}
+	if in.ClientRef != nil {
+		r := strings.TrimSpace(*in.ClientRef)
+		if n := utf8.RuneCountInString(r); n < 1 || n > 100 || !clientRefRe.MatchString(r) {
+			return BusinessError("Idempotency-Key hanya boleh huruf, angka, titik, titik dua, garis bawah, dan strip")
+		}
+		in.ClientRef = &r
+	}
+	if in.Offline != nil {
+		if _, err := time.Parse(time.RFC3339Nano, in.Offline.CreatedAt); err != nil {
+			return BusinessError("Waktu transaksi offline tidak valid")
+		}
+		if !isInt(in.Offline.Total) || in.Offline.Total < 0 {
+			return BusinessError("Total transaksi offline tidak valid")
+		}
+		if in.Offline.LocalNumber != nil && utf8.RuneCountInString(strings.TrimSpace(*in.Offline.LocalNumber)) > 40 {
+			return BusinessError("Nomor nota HP terlalu panjang")
+		}
+	}
+	return nil
+}
+
+type ChosenOption struct {
+	GroupID string `json:"groupId"`
+	Group   string `json:"group"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Price   int64  `json:"price"`
+}
+
+// ResolveOptions: periksa pilihan satu baris keranjang. strict=false (offline) menerima pilihan nonaktif
+// dan tidak memeriksa jumlah minimal/maksimal karena transaksinya sudah terjadi.
+func ResolveOptions(productName string, groups []OptionGroup, chosenIDs []string, strict bool) ([]ChosenOption, error) {
+	unique := map[string]bool{}
+	for _, id := range chosenIDs {
+		unique[id] = true
+	}
+	chosen := []ChosenOption{}
+	found := map[string]bool{}
+	for _, g := range groups {
+		var picked, usable []OptionItem
+		for _, i := range g.Items {
+			if unique[i.ID] {
+				picked = append(picked, i)
+				found[i.ID] = true
+				if !strict || i.Active {
+					usable = append(usable, i)
+				}
+			}
+		}
+		if strict && g.Active {
+			if len(usable) != len(picked) {
+				return nil, BusinessError("Pilihan untuk " + productName + " sudah tidak tersedia. Muat ulang halaman kasir.")
+			}
+			if len(usable) < g.MinSelect {
+				return nil, BusinessError("Pilih " + g.Name + " untuk " + productName)
+			}
+			if len(usable) > g.MaxSelect {
+				return nil, BusinessError(g.Name + " untuk " + productName + " maksimal " + itoa(g.MaxSelect) + " pilihan")
+			}
+		}
+		for _, i := range usable {
+			chosen = append(chosen, ChosenOption{g.ID, g.Name, i.ID, i.Name, i.Price})
+		}
+	}
+	if strict && len(found) != len(unique) {
+		return nil, BusinessError("Pilihan untuk " + productName + " tidak dikenal. Muat ulang halaman kasir.")
+	}
+	return chosen, nil
+}
+
+func OptionsText(chosen []ChosenOption) *string {
+	if len(chosen) == 0 {
+		return nil
+	}
+	names := make([]string, len(chosen))
+	for i, c := range chosen {
+		names[i] = c.Name
+	}
+	s := strings.Join(names, ", ")
+	return &s
+}
+
+type saleProduct struct {
+	ID, Name, ProductType string
+	ParentID              *string
+	Price, Cost           int64
+	MemberPrice           int64
+	WholesalePrice        int64
+	Stock, MinStock       float64
+	Unit                  string
+	DecimalStock, Active  bool
+	HasVariants           bool
+}
+
+type saleLine struct {
+	productID string
+	qty       float64
+	options   []string
+	product   *saleProduct
+	chosen    []ChosenOption
+	extra     int64
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+// Checkout: catat penjualan (padanan checkoutAs). deviceSince = waktu login aplikasi pengirim (offline).
+func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time.Time) (*CheckoutResult, error) {
+	if !Can(actor.Role, PermPosUse) {
+		return nil, BusinessError("Kamu tidak punya izin untuk aksi ini.")
+	}
+	if err := ValidateCheckout(&in); err != nil {
+		return nil, err
+	}
+	if len(in.Items) == 0 && len(in.CustomItems) == 0 {
+		return nil, BusinessError("Keranjang masih kosong")
+	}
+	if in.PaymentMethod == "CARD" && in.PaymentRef != nil && longDigits.MatchString(strings.NewReplacer(" ", "", "\t", "", "-", "").Replace(*in.PaymentRef)) {
+		return nil, BusinessError("Jangan masukkan nomor kartu lengkap. Cukup 4 digit terakhir atau kode approval.")
+	}
+	usesPaymentInfo := in.PaymentMethod == "CARD" || in.PaymentMethod == "TRANSFER"
+
+	now := Now()
+	saleAt := now
+	offline := in.Offline != nil
+	// Kartu dan transfer wajib disertai bank dan referensi supaya bisa dicocokkan dengan mutasi bank.
+	// Transaksi offline dari HP tetap diterima walau kosong: penjualan yang sudah terjadi tidak boleh hilang.
+	if usesPaymentInfo && !offline {
+		if trimPtr(in.PaymentBank) == "" {
+			if in.PaymentMethod == "CARD" {
+				return nil, BusinessError("Isi bank / mesin EDC untuk pembayaran kartu")
+			}
+			return nil, BusinessError("Isi bank tujuan atau pengirim untuk pembayaran transfer")
+		}
+		if trimPtr(in.PaymentRef) == "" {
+			if in.PaymentMethod == "CARD" {
+				return nil, BusinessError("Isi 4 digit terakhir kartu atau kode approval")
+			}
+			return nil, BusinessError("Isi nama pengirim atau nomor referensi transfer")
+		}
+	}
+	if offline {
+		t, _ := time.Parse(time.RFC3339Nano, in.Offline.CreatedAt)
+		if t.After(now.Add(offlineClockSkew)) {
+			return nil, BusinessError("Waktu transaksi offline lebih maju dari jam server. Periksa tanggal dan jam di HP kasir.")
+		}
+		if t.Before(now.Add(-OfflineMaxAgeDays * day)) {
+			return nil, BusinessError("Transaksi offline lebih dari " + itoa(OfflineMaxAgeDays) + " hari tidak bisa dikirim. Hubungi admin toko.")
+		}
+		saleAt = time.Unix(t.Unix(), 0) // disimpan per detik
+	}
+	beforeDevice := offline && deviceSince != nil && saleAt.Before(deviceSince.Add(-offlineClockSkew))
+	planAt := saleAt
+	if beforeDevice {
+		planAt = now
+	}
+	plan := s.EntitlementForTenant(actor.TenantID, planAt)
+
+	// Baris dengan produk dan pilihan yang sama digabung; stok dihitung per produk.
+	var lines []*saleLine
+	lineByKey := map[string]*saleLine{}
+	qtyByID := map[string]float64{}
+	var productOrder []string
+	for _, it := range in.Items {
+		set := map[string]bool{}
+		opts := []string{}
+		for _, o := range it.Options {
+			if o != "" && !set[o] {
+				set[o] = true
+				opts = append(opts, o)
+			}
+		}
+		sort.Strings(opts)
+		key := it.ProductID + "|" + strings.Join(opts, ",")
+		if l, ok := lineByKey[key]; ok {
+			l.qty += it.Qty
+		} else {
+			l := &saleLine{productID: it.ProductID, qty: it.Qty, options: opts}
+			lineByKey[key] = l
+			lines = append(lines, l)
+		}
+		if _, ok := qtyByID[it.ProductID]; !ok {
+			productOrder = append(productOrder, it.ProductID)
+		}
+		qtyByID[it.ProductID] += it.Qty
+	}
+
+	res := &CheckoutResult{}
+	var lowStock []LowStockItem
+	err := s.tx(func(tx *sql.Tx) error {
+		if in.ClientRef != nil {
+			var id, cashier, number string
+			var total int64
+			err := tx.QueryRow(`SELECT id, cashier_id, number, total FROM sales WHERE tenant_id = ? AND client_ref = ?`, actor.TenantID, *in.ClientRef).
+				Scan(&id, &cashier, &number, &total)
+			if err == nil {
+				if cashier != actor.ID {
+					return BusinessError("Idempotency-Key ini sudah dipakai untuk transaksi lain.")
+				}
+				res.SaleID, res.Number, res.Total, res.Replayed = id, number, total, true
+				if tk, err := ScanTicket(tx.QueryRow(`SELECT `+ticketCols+` FROM queue_tickets WHERE sale_id = ?`, id)); err == nil {
+					res.Queue = &QueueRef{TicketLabel(tk.Prefix, tk.Number), tk.PublicToken, tk.EtaMinutes}
+				}
+				return nil
+			} else if err != sql.ErrNoRows {
+				return err
+			}
+		}
+		if plan.MaxSalesPerDay >= 0 {
+			start := StartOfWibDay(DayKey(saleAt))
+			var count int
+			if err := tx.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND created_at >= ? AND created_at < ?`,
+				actor.TenantID, start.Unix(), start.Add(day).Unix()).Scan(&count); err != nil {
+				return err
+			}
+			factor := 1
+			if offline {
+				factor = offlineDailyFactor
+			}
+			if count >= plan.MaxSalesPerDay*factor {
+				return BusinessError("Paket " + plan.Name + " maksimal " + itoa(plan.MaxSalesPerDay) + " transaksi per hari. Naikkan paket di Pengaturan › Langganan untuk tanpa batas.")
+			}
+		}
+		products := map[string]*saleProduct{}
+		if len(qtyByID) > 0 {
+			args := []any{actor.TenantID}
+			for _, id := range productOrder {
+				args = append(args, id)
+			}
+			rows, err := tx.Query(`SELECT id, name, product_type, parent_id, price, cost, member_price, wholesale_price, stock, min_stock, unit, decimal_stock, active, has_variants
+				FROM products WHERE tenant_id = ? AND id IN (`+placeholders(len(productOrder))+`)`, args...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var p saleProduct
+				if err := rows.Scan(&p.ID, &p.Name, &p.ProductType, &p.ParentID, &p.Price, &p.Cost, &p.MemberPrice, &p.WholesalePrice,
+					&p.Stock, &p.MinStock, &p.Unit, &p.DecimalStock, &p.Active, &p.HasVariants); err != nil {
+					rows.Close()
+					return err
+				}
+				products[p.ID] = &p
+			}
+			rows.Close()
+		}
+		if len(products) != len(qtyByID) {
+			return BusinessError("Ada produk yang tidak ditemukan")
+		}
+		for _, id := range productOrder {
+			if p := products[id]; p.HasVariants {
+				return BusinessError("Pilih varian " + p.Name + " dulu")
+			}
+		}
+		// Varian ikut nonaktif bila induknya dinonaktifkan.
+		if !offline {
+			var parents []any
+			seen := map[string]bool{}
+			for _, id := range productOrder {
+				if p := products[id]; p.ParentID != nil && !seen[*p.ParentID] {
+					seen[*p.ParentID] = true
+					parents = append(parents, *p.ParentID)
+				}
+			}
+			if len(parents) > 0 {
+				var name string
+				err := tx.QueryRow(`SELECT name FROM products WHERE tenant_id = ? AND active = 0 AND id IN (`+placeholders(len(parents))+`) LIMIT 1`,
+					append([]any{actor.TenantID}, parents...)...).Scan(&name)
+				if err == nil {
+					return BusinessError(name + " sudah tidak aktif")
+				}
+			}
+		}
+		ownerOf := func(p *saleProduct) string {
+			if p.ParentID != nil {
+				return *p.ParentID
+			}
+			return p.ID
+		}
+		groupIDs := map[string][]string{}
+		if plan.FOptions {
+			var owners []string
+			seen := map[string]bool{}
+			for _, id := range productOrder {
+				if o := ownerOf(products[id]); !seen[o] {
+					seen[o] = true
+					owners = append(owners, o)
+				}
+			}
+			var err error
+			if groupIDs, err = ProductGroupIDs(tx, actor.TenantID, owners); err != nil {
+				return err
+			}
+		}
+		needsOptions := plan.FOptions && len(groupIDs) > 0
+		for _, l := range lines {
+			if len(l.options) > 0 {
+				needsOptions = needsOptions || plan.FOptions
+			}
+		}
+		var allGroups []OptionGroup
+		if needsOptions {
+			var err error
+			if allGroups, err = ListOptionGroups(tx, actor.TenantID); err != nil {
+				return err
+			}
+		}
+		for _, l := range lines {
+			p := products[l.productID]
+			var groups []OptionGroup
+			for _, gid := range groupIDs[ownerOf(p)] {
+				for _, g := range allGroups {
+					if g.ID == gid && (offline || g.Active) {
+						groups = append(groups, g)
+					}
+				}
+			}
+			opts := l.options
+			if !plan.FOptions {
+				opts = nil
+			}
+			chosen, err := ResolveOptions(p.Name, groups, opts, !offline)
+			if err != nil {
+				return err
+			}
+			l.product, l.chosen = p, chosen
+			for _, c := range chosen {
+				l.extra += c.Price
+			}
+		}
+
+		var customer struct {
+			ID, Name, Type string
+			Phone          *string
+			Points         int64
+		}
+		hasCustomer := false
+		customerType := "GENERAL"
+		if in.CustomerID != nil && *in.CustomerID != "" {
+			err := tx.QueryRow(`SELECT id, name, phone, customer_type, points FROM customers WHERE id = ? AND tenant_id = ?`, *in.CustomerID, actor.TenantID).
+				Scan(&customer.ID, &customer.Name, &customer.Phone, &customer.Type, &customer.Points)
+			if err == sql.ErrNoRows {
+				return BusinessError("Pelanggan tidak ditemukan")
+			}
+			if err != nil {
+				return err
+			}
+			hasCustomer = true
+			if plan.FPriceTiers {
+				customerType = customer.Type
+			}
+		}
+		priceOf := func(p *saleProduct) int64 {
+			switch {
+			case customerType == "WHOLESALE" && p.WholesalePrice > 0:
+				return p.WholesalePrice
+			case customerType == "MEMBER" && p.MemberPrice > 0:
+				return p.MemberPrice
+			}
+			return p.Price
+		}
+
+		var subtotal float64
+		var cogs float64
+		for _, id := range productOrder {
+			p, qty := products[id], qtyByID[id]
+			if !p.Active && !offline {
+				return BusinessError(p.Name + " sudah tidak aktif")
+			}
+			if p.ProductType != "SERVICE" && !p.DecimalStock && !isInt(qty) {
+				return BusinessError(p.Name + " hanya bisa dijual dalam satuan utuh")
+			}
+			if !offline && p.ProductType != "SERVICE" && p.Stock < qty {
+				return BusinessError("Stok " + p.Name + " tidak cukup (sisa " + JSNum(p.Stock) + ")")
+			}
+			if p.ProductType != "SERVICE" {
+				cogs += float64(p.Cost) * qty
+			}
+		}
+		for _, l := range lines {
+			subtotal += math.Max(0, float64(priceOf(l.product)+l.extra)) * l.qty
+		}
+		for _, c := range in.CustomItems {
+			subtotal += c.Price * c.Qty
+		}
+		if actor.Role == "CASHIER" && in.Discount*100 > subtotal*CashierMaxDiscountPercent {
+			return BusinessError("Diskon kasir maksimal " + itoa(CashierMaxDiscountPercent) + "% dari subtotal. Minta Manager untuk diskon lebih besar.")
+		}
+		discount := math.Min(in.Discount, subtotal)
+		afterDiscount := subtotal - discount
+		var pointsUsed float64
+		if hasCustomer {
+			pointsUsed = math.Max(0, math.Min(math.Min(in.PointsRedeemed, float64(customer.Points)), math.Floor(afterDiscount/pointValue)))
+		}
+		pointDiscount := pointsUsed * pointValue
+		taxable := afterDiscount - pointDiscount
+
+		t, err := s.tenantTx(tx, actor.TenantID)
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return BusinessError("Toko tidak ditemukan")
+		}
+		if b := s.BranchStatusOf(t.ID, now); !b.Allowed {
+			if b.Reason == "" {
+				b.Reason = "Cabang ini belum aktif."
+			}
+			return BusinessError(b.Reason)
+		}
+		service, tax := ServiceAndTax(taxable, t.ServiceRate, t.TaxRate)
+		total := taxable + service + tax
+		paidIn := *in.Paid
+		if in.PaymentMethod == "CASH" && paidIn < total {
+			return BusinessError("Uang yang dibayar kurang dari total")
+		}
+		paid := total
+		if in.PaymentMethod == "CASH" {
+			paid = paidIn
+		}
+		change := paid - total
+		var earned float64
+		if hasCustomer {
+			earned = math.Floor(total / earnEvery)
+		}
+		prefix := "INV-" + strings.ReplaceAll(DayKey(saleAt), "-", "") + "-"
+		var count int
+		if err := tx.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND number LIKE ?`, actor.TenantID, prefix+"%").Scan(&count); err != nil {
+			return err
+		}
+		number := prefix + pad4(count+1)
+
+		var orderStatus, plate, worker, dine, bank, ref, custID any
+		if contains(OrderStatusTypes, t.BusinessType) {
+			orderStatus = "DITERIMA"
+		}
+		if t.BusinessType == "BENGKEL" {
+			if v := strings.ToUpper(trimPtr(in.VehiclePlate)); v != "" {
+				plate = v
+			}
+			if v := trimPtr(in.ServiceWorker); v != "" {
+				worker = v
+			}
+		}
+		if t.BusinessType == "CAFE" && in.DineOption != nil {
+			dine = *in.DineOption
+		}
+		if usesPaymentInfo {
+			if v := trimPtr(in.PaymentBank); v != "" {
+				bank = v
+			}
+			if v := trimPtr(in.PaymentRef); v != "" {
+				ref = v
+			}
+		}
+		if hasCustomer {
+			custID = customer.ID
+		}
+		var clientRef any
+		if in.ClientRef != nil {
+			clientRef = *in.ClientRef
+		}
+		saleID := NewUUID()
+		_, err = tx.Exec(`INSERT INTO sales (id, tenant_id, number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change,
+			points_earned, points_redeemed, customer_type, cogs, gross_profit, payment_method, payment_bank, payment_ref, status, order_status,
+			dine_option, client_ref, vehicle_plate, service_worker, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?)`,
+			saleID, actor.TenantID, number, actor.ID, custID, int64(subtotal), int64(discount+pointDiscount), int64(tax), int64(service), int64(total),
+			int64(paid), int64(change), int64(earned), int64(pointsUsed), customerType, int64(JSRound(cogs)), int64(JSRound(total-cogs)),
+			in.PaymentMethod, bank, ref, orderStatus, dine, clientRef, plate, worker, saleAt.Unix())
+		if err != nil {
+			return err
+		}
+		res.SaleID, res.Number, res.Total = saleID, number, int64(total)
+
+		for _, l := range lines {
+			p := l.product
+			price := math.Max(0, float64(priceOf(p)+l.extra))
+			lineCogs := 0.0
+			if p.ProductType != "SERVICE" {
+				lineCogs = JSRound(float64(p.Cost) * l.qty)
+			}
+			var optData any
+			if len(l.chosen) > 0 {
+				b, _ := json.Marshal(l.chosen)
+				optData = string(b)
+			}
+			if _, err := tx.Exec(`INSERT INTO sale_items (id, sale_id, product_id, name, price, cost, cogs, qty, subtotal, options, option_data, is_custom)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`, NewUUID(), saleID, p.ID, p.Name, int64(price), p.Cost, int64(lineCogs), l.qty,
+				int64(JSRound(price*l.qty)), OptionsText(l.chosen), optData); err != nil {
+				return err
+			}
+		}
+		var negative []string
+		for _, id := range productOrder {
+			p, qty := products[id], qtyByID[id]
+			if p.ProductType == "SERVICE" {
+				continue
+			}
+			// Pengurangan bersyarat: gagal bila stok sudah habis oleh transaksi lain. Offline tetap dikurangi walau minus.
+			q := `UPDATE products SET stock = stock - ? WHERE id = ? AND tenant_id = ?`
+			args := []any{qty, p.ID, actor.TenantID}
+			if !offline {
+				q += ` AND stock >= ?`
+				args = append(args, qty)
+			}
+			r, err := tx.Exec(q, args...)
+			if err != nil {
+				return err
+			}
+			if n, _ := r.RowsAffected(); n != 1 {
+				return BusinessError("Stok " + p.Name + " tidak cukup")
+			}
+			if crossedMin(p.Stock, p.Stock-qty, p.MinStock) {
+				lowStock = append(lowStock, LowStockItem{Name: p.Name, Stock: p.Stock - qty, MinStock: p.MinStock, Unit: p.Unit})
+			}
+			if offline && p.Stock-qty < 0 {
+				negative = append(negative, p.Name+" ("+JSNum(p.Stock)+" → "+JSNum(p.Stock-qty)+")")
+			}
+			movedAt := now.Unix()
+			if offline {
+				movedAt = saleAt.Unix()
+			}
+			if _, err := tx.Exec(`INSERT INTO stock_movements (id, tenant_id, product_id, user_id, type, qty, note, created_at) VALUES (?, ?, ?, ?, 'SALE', ?, ?, ?)`,
+				NewUUID(), actor.TenantID, p.ID, actor.ID, -qty, number, movedAt); err != nil {
+				return err
+			}
+		}
+		for _, c := range in.CustomItems {
+			var desc any
+			if c.Description != nil && *c.Description != "" {
+				desc = *c.Description
+			}
+			if _, err := tx.Exec(`INSERT INTO sale_items (id, sale_id, product_id, name, price, cost, cogs, qty, subtotal, custom_description, is_custom)
+				VALUES (?, ?, NULL, ?, ?, 0, 0, ?, ?, ?, 1)`, NewUUID(), saleID, c.Name, int64(c.Price), c.Qty, int64(JSRound(c.Price*c.Qty)), desc); err != nil {
+				return err
+			}
+		}
+		if offline {
+			var notes []string
+			if int64(in.Offline.Total) != int64(total) {
+				notes = append(notes, "total di HP "+JSNum(in.Offline.Total)+", total server "+JSNum(total)+" (harga atau pajak berubah saat offline)")
+			}
+			if len(negative) > 0 {
+				notes = append(notes, "stok menjadi minus: "+strings.Join(negative, ", "))
+			}
+			if late := int(math.Floor(now.Sub(saleAt).Hours())); late >= 24 {
+				notes = append(notes, "dikirim "+itoa(late)+" jam setelah waktu transaksi")
+			}
+			if beforeDevice {
+				notes = append(notes, "waktu transaksi lebih awal dari login aplikasi di HP ini (jam HP mungkin diubah)")
+			}
+			if in.PaymentMethod == "CASH" {
+				var opened int64
+				if tx.QueryRow(`SELECT opened_at FROM cashier_shifts WHERE tenant_id = ? AND user_id = ? AND closed_at IS NULL`, actor.TenantID, actor.ID).Scan(&opened) == nil &&
+					saleAt.Unix() < opened {
+					notes = append(notes, "tunai dengan waktu sebelum shift kasir dibuka (tidak masuk kas shift)")
+				}
+			}
+			if len(notes) > 0 {
+				local := ""
+				if in.Offline.LocalNumber != nil && strings.TrimSpace(*in.Offline.LocalNumber) != "" {
+					local = " (nota HP " + strings.TrimSpace(*in.Offline.LocalNumber) + ")"
+				}
+				if err := s.audit(tx, actor.TenantID, &actor.ID, "OFFLINE_SALE", &saleID, "Penjualan offline "+number+local+": "+strings.Join(notes, "; "), now); err != nil {
+					return err
+				}
+			}
+		}
+		if len(in.CustomItems) > 0 && actor.Role == "CASHIER" {
+			parts := make([]string, len(in.CustomItems))
+			for i, c := range in.CustomItems {
+				parts[i] = c.Name + " " + JSNum(c.Qty) + " × " + JSNum(c.Price)
+			}
+			detail := "Item manual di " + number + ": " + strings.Join(parts, "; ")
+			if utf8.RuneCountInString(detail) > 1000 {
+				detail = string([]rune(detail)[:1000])
+			}
+			if err := s.audit(tx, actor.TenantID, &actor.ID, "CUSTOM_ITEM", &saleID, detail, now); err != nil {
+				return err
+			}
+		}
+		st := SaleForTicket{ID: saleID, CreatedAt: saleAt}
+		if hasCustomer {
+			st.CustomerID = &customer.ID
+		}
+		if v, ok := plate.(string); ok {
+			st.VehiclePlate = &v
+		}
+		if v, ok := worker.(string); ok {
+			st.ServiceWorker = &v
+		}
+		if v, ok := dine.(string); ok {
+			st.DineOption = &v
+		}
+		opts := CheckoutTicketOpts{Offline: offline, ActorID: actor.ID, Now: now}
+		if in.QueueTicketID != nil {
+			opts.TicketID = strings.TrimSpace(*in.QueueTicketID)
+		}
+		if hasCustomer {
+			opts.CustomerName, opts.CustomerPhone = &customer.Name, customer.Phone
+		}
+		tk, err := s.TicketForCheckout(tx, t, st, opts)
+		if err != nil {
+			return err
+		}
+		if tk != nil {
+			res.Queue = &QueueRef{TicketLabel(tk.Prefix, tk.Number), tk.PublicToken, tk.EtaMinutes}
+			if opts.TicketID == "" && tk.Status != "SELESAI" {
+				res.CreatedTicketID = tk.ID
+			}
+		}
+		if hasCustomer {
+			if _, err := tx.Exec(`UPDATE customers SET points = ? WHERE id = ? AND tenant_id = ?`, customer.Points-int64(pointsUsed)+int64(earned), customer.ID, actor.TenantID); err != nil {
+				return err
+			}
+			if pointsUsed > 0 {
+				if _, err := tx.Exec(`INSERT INTO point_transactions (id, tenant_id, customer_id, sale_id, user_id, type, points, note, created_at) VALUES (?, ?, ?, ?, ?, 'REDEEM', ?, ?, ?)`,
+					NewUUID(), actor.TenantID, customer.ID, saleID, actor.ID, -int64(pointsUsed), number, now.Unix()); err != nil {
+					return err
+				}
+			}
+			if earned > 0 {
+				if _, err := tx.Exec(`INSERT INTO point_transactions (id, tenant_id, customer_id, sale_id, user_id, type, points, note, created_at) VALUES (?, ?, ?, ?, ?, 'EARN', ?, ?, ?)`,
+					NewUUID(), actor.TenantID, customer.ID, saleID, actor.ID, int64(earned), number, now.Unix()); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		var be BusinessError
+		if errors.As(err, &be) {
+			return nil, be
+		}
+		slog.Error("checkout gagal", "err", err)
+		return nil, BusinessError("Transaksi gagal disimpan. Coba lagi.")
+	}
+	s.PushLowStock(actor.TenantID, lowStock)
+	return res, nil
+}
+
+func pad4(n int) string {
+	s := itoa(n)
+	for len(s) < 4 {
+		s = "0" + s
+	}
+	return s
+}
+
+// writeTurn: giliran transaksi tulis. SQLite hanya mengizinkan satu penulis sekaligus; antrean di sini (bukan di
+// SQLite) membuat penulis lain menunggu tanpa memegang koneksi database. Tanpa ini, saat banyak kasir membayar
+// bersamaan semua koneksi habis dipakai menunggu kunci tulis, sementara transaksi yang memegang kunci butuh koneksi
+// lain untuk membaca (mis. status cabang) → semua saling menunggu sampai batas 10 detik dan transaksi gagal.
+var writeTurn = make(chan struct{}, 1)
+
+// WriteTurnWait: batas menunggu giliran tulis sebelum menyerah (pesan "coba lagi" ke pengguna).
+const WriteTurnWait = 15 * time.Second
+
+// tx: jalankan fungsi dalam satu transaksi tulis (BEGIN IMMEDIATE lewat _txlock=immediate).
+func (s *Store) tx(fn func(*sql.Tx) error) error {
+	timer := time.NewTimer(WriteTurnWait)
+	select {
+	case writeTurn <- struct{}{}:
+		timer.Stop()
+	case <-timer.C:
+		return errors.New("antrean tulis database penuh (menunggu lebih dari 15 detik)")
+	}
+	defer func() { <-writeTurn }()
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) tenantTx(tx *sql.Tx, id string) (*Tenant, error) {
+	t, err := scanTenant(tx.QueryRow(`SELECT `+tenantCols+` FROM tenants WHERE id = ?`, id))
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return t, err
+}
+
+func (s *Store) audit(tx *sql.Tx, tenantID string, userID *string, action string, entityID *string, detail string, now time.Time) error {
+	_, err := tx.Exec(`INSERT INTO audit_logs (id, tenant_id, user_id, action, entity_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		NewUUID(), tenantID, userID, action, entityID, detail, now.Unix())
+	return err
+}

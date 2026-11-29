@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": false,
+    "resolveJsonModule": true,
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "next/link": ["src/shims/next-link.tsx"],
+      "next/navigation": ["src/shims/next-navigation.ts"],
+      "next/image": ["src/shims/next-image.tsx"],
+      "server-only": ["src/shims/server-only.ts"],
+      "@/app/actions/*": ["src/shims/actions/*"],
+      "@/lib/ai-chat": ["src/types/server.ts"],
+      "@/lib/legal": ["src/types/server.ts"],
+      "@/lib/auth": ["src/types/server.ts"],
+      "@/lib/queue-report": ["src/types/server.ts"],
+      "@/lib/services/topup": ["src/types/server.ts"],
+      "@/*": ["src/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

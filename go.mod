@@ -1,0 +1,60 @@
+module posgo
+
+go 1.24
+
+// Modul golang.org/x/* dan beberapa lainnya diambil dari mirror resminya di GitHub supaya
+// bisa di-build di jaringan yang hanya mengizinkan github.com. Baris replace ini aman dihapus
+// bila proxy.golang.org bisa diakses (lalu jalankan `go mod tidy`).
+replace (
+	golang.org/x/arch => github.com/golang/arch v0.8.0
+	golang.org/x/crypto => github.com/golang/crypto v0.31.0
+	golang.org/x/mod => github.com/golang/mod v0.22.0
+	golang.org/x/net => github.com/golang/net v0.33.0
+	golang.org/x/sync => github.com/golang/sync v0.10.0
+	golang.org/x/sys => github.com/golang/sys v0.28.0
+	golang.org/x/text => github.com/golang/text v0.21.0
+	golang.org/x/tools => github.com/golang/tools v0.28.0
+	google.golang.org/protobuf => github.com/protocolbuffers/protobuf-go v1.34.1
+	gopkg.in/check.v1 => github.com/go-check/check v0.0.0-20161208181325-20d25e280405
+	gopkg.in/yaml.v3 => github.com/go-yaml/yaml v0.0.0-20220527083530-f6f7691b1fde
+	nullprogram.com/x/optparse => github.com/skeeto/optparse-go v1.0.0
+	rsc.io/pdf => github.com/rsc/pdf v0.1.1
+)
+
+require (
+	github.com/gin-gonic/gin v1.10.1
+	github.com/ncruces/go-sqlite3 v0.21.3
+	golang.org/x/crypto v0.31.0
+	golang.org/x/text v0.21.0
+)
+
+require (
+	github.com/bytedance/sonic v1.11.6 // indirect
+	github.com/bytedance/sonic/loader v0.1.1 // indirect
+	github.com/cloudwego/base64x v0.1.4 // indirect
+	github.com/cloudwego/iasm v0.2.0 // indirect
+	github.com/gabriel-vasile/mimetype v1.4.3 // indirect
+	github.com/gin-contrib/sse v0.1.0 // indirect
+	github.com/go-playground/locales v0.14.1 // indirect
+	github.com/go-playground/universal-translator v0.18.1 // indirect
+	github.com/go-playground/validator/v10 v10.20.0 // indirect
+	github.com/goccy/go-json v0.10.2 // indirect
+	github.com/json-iterator/go v1.1.12 // indirect
+	github.com/klauspost/cpuid/v2 v2.2.7 // indirect
+	github.com/leodido/go-urn v1.4.0 // indirect
+	github.com/mattn/go-isatty v0.0.20 // indirect
+	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
+	github.com/modern-go/reflect2 v1.0.2 // indirect
+	github.com/ncruces/julianday v1.0.0 // indirect
+	github.com/pelletier/go-toml/v2 v2.2.2 // indirect
+	github.com/tetratelabs/wazero v1.9.0 // indirect
+	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
+	github.com/ugorji/go/codec v1.2.12 // indirect
+	golang.org/x/arch v0.8.0 // indirect
+	golang.org/x/net v0.25.0 // indirect
+	golang.org/x/sys v0.28.0 // indirect
+	google.golang.org/protobuf v1.34.1 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
+)
+
+replace golang.org/x/xerrors => github.com/golang/xerrors v0.0.0-20240903120638-7835f813f4da

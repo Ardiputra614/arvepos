@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.neon
+.env.neon.bak
+
+# Binaries
+pos
+pos.pre-ai-fix
+pos.pre-nav-opt
+*.exe
+
+# Node modules
+node_modules/
+web/node_modules/
+
+# Build output
+web/dist/
+web/.next/
+dist/
+
+# Data & secrets
+data/
+rahasia/
+.rollback-*
+
+# Logs
+*.log
+.DS_Store
+
+# Go
+*.exe
+/test/

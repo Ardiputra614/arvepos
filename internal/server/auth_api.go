@@ -1,0 +1,308 @@
+package server
+
+import (
+	"database/sql"
+	"errors"
+	"log/slog"
+	"net/mail"
+	"os"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+
+	"posgo/internal/core"
+)
+
+// Padanan lib/credentials.ts, lib/device-auth.ts, app/api/v1/auth/*, app/api/v1/me.
+
+const loginWindow = 15 * time.Minute
+
+type credUser struct {
+	ID, TenantID, Role, PasswordHash string
+	Active                           bool
+	EmailVerified                    bool
+}
+
+func mailConfigured() bool {
+	return os.Getenv("SMTP_HOST") != "" && os.Getenv("SMTP_USER") != "" && os.Getenv("SMTP_PASS") != "" && os.Getenv("SMTP_FROM") != ""
+}
+
+// emailFlowsEnabled: verifikasi email dan reset password lewat email hanya aktif bila SMTP dan APP_URL terisi.
+func emailFlowsEnabled() bool { return mailConfigured() && os.Getenv("APP_URL") != "" }
+
+// verifyCredentials: aturan login yang sama untuk web dan aplikasi. Hanya percobaan GAGAL yang dihitung.
+func (s *Server) verifyCredentials(emailRaw, password, ip string) (*credUser, int, string) {
+	email := strings.ToLower(strings.TrimSpace(emailRaw))
+	pairKey, emailKey := "login:fail:"+email+":"+ip, "login:fail:"+email
+	if ok, retry := s.limit.Hit("login:ip:"+ip, 30, loginWindow); !ok {
+		return nil, 429, waitMessage(retry)
+	}
+	if s.limit.Limited(pairKey, 8, loginWindow) || s.limit.Limited(emailKey, 40, loginWindow) {
+		return nil, 429, waitMessage(int(loginWindow.Seconds()))
+	}
+	var u credUser
+	var verified sql.NullInt64
+	err := s.db.QueryRow(`SELECT id, tenant_id, role, password_hash, active, email_verified_at FROM users WHERE email = ?`, email).
+		Scan(&u.ID, &u.TenantID, &u.Role, &u.PasswordHash, &u.Active, &verified)
+	hash := u.PasswordHash
+	if err != nil {
+		hash = ""
+	}
+	if !core.CheckPassword(hash, password) {
+		s.limit.Hit(pairKey, 8, loginWindow)
+		s.limit.Hit(emailKey, 40, loginWindow)
+		return nil, 401, "Email atau password salah"
+	}
+	if !u.Active {
+		return nil, 403, "Akun ini dinonaktifkan. Hubungi owner/admin toko."
+	}
+	var status string
+	_ = s.db.QueryRow(`SELECT status FROM tenants WHERE id = ?`, u.TenantID).Scan(&status)
+	if status != "active" {
+		return nil, 403, "Toko ini sedang ditangguhkan. Hubungi penyedia layanan."
+	}
+	u.EmailVerified = verified.Valid
+	if emailFlowsEnabled() && !u.EmailVerified {
+		return nil, 403, "Email belum diverifikasi. Cek kotak masuk, atau kirim ulang dari halaman verifikasi."
+	}
+	s.limit.Reset(pairKey)
+	return &u, 0, ""
+}
+
+// issueDeviceToken: token perangkat (30 hari, diperpanjang saat dipakai). Maks. 5 perangkat aktif per akun:
+// login baru mencabut perangkat yang paling lama.
+func (s *Server) issueDeviceToken(u *credUser, tenantID, deviceName string) (token, id string, expires time.Time, err error) {
+	now := core.Now()
+	tok, prefix, hash := core.GenerateAPIToken()
+	expires = now.Add(core.DeviceTokenTTL)
+	id = core.NewUUID()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", "", expires, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	rows, err := tx.Query(`SELECT id FROM api_tokens WHERE user_id = ? AND kind = 'DEVICE' AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at ASC`, u.ID, now.Unix())
+	if err != nil {
+		return "", "", expires, err
+	}
+	var active []string
+	for rows.Next() {
+		var x string
+		if rows.Scan(&x) == nil {
+			active = append(active, x)
+		}
+	}
+	rows.Close()
+	for i := 0; i < len(active)-(core.DeviceMaxActive-1); i++ {
+		if _, err := tx.Exec(`UPDATE api_tokens SET revoked_at = ? WHERE id = ?`, now.Unix(), active[i]); err != nil {
+			return "", "", expires, err
+		}
+	}
+	_, err = tx.Exec(`INSERT INTO api_tokens (id, tenant_id, user_id, name, prefix, token_hash, expires_at, kind, device_name, password_version, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'DEVICE', ?, ?, ?)`,
+		id, tenantID, u.ID, "Aplikasi: "+deviceName, prefix, hash, expires.Unix(), deviceName, core.PasswordVersion(u.PasswordHash), now.Unix())
+	if err != nil {
+		return "", "", expires, err
+	}
+	return tok, id, expires, tx.Commit()
+}
+
+func (s *Server) apiLogin(c *gin.Context) {
+	var body struct {
+		Email      string `json:"email"`
+		Password   string `json:"password"`
+		DeviceName string `json:"deviceName"`
+	}
+	if !readJSON(c, &body) {
+		apiError(c, 400, "invalid_request", "Email tidak valid")
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(body.Email))
+	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
+		apiError(c, 400, "invalid_request", "Email tidak valid")
+		return
+	}
+	if body.Password == "" {
+		apiError(c, 400, "invalid_request", "Password wajib diisi")
+		return
+	}
+	if utf8.RuneCountInString(body.Password) > 200 || utf8.RuneCountInString(strings.TrimSpace(body.DeviceName)) > 80 {
+		apiError(c, 400, "invalid_request", "Isian terlalu panjang")
+		return
+	}
+	u, status, msg := s.verifyCredentials(email, body.Password, clientIP(c))
+	if u == nil {
+		code := map[int]string{429: "rate_limited", 401: "unauthorized"}[status]
+		if code == "" {
+			code = "forbidden"
+		}
+		apiError(c, status, code, msg)
+		return
+	}
+	if u.Role == "SUPERADMIN" {
+		apiError(c, 403, "forbidden", "Akun Super Admin tidak dipakai di aplikasi kasir. Gunakan halaman web /admin.")
+		return
+	}
+	now := core.Now()
+	loaded, _, err := s.store.LoadActiveUser(u.ID, u.TenantID, now)
+	if err != nil || loaded == nil {
+		apiError(c, 403, "forbidden", "Akun atau toko tidak aktif.")
+		return
+	}
+	s.store.TouchLogin(u.TenantID, now)
+	device := strings.TrimSpace(body.DeviceName)
+	if device == "" {
+		device = "Perangkat"
+	}
+	tok, id, exp, err := s.issueDeviceToken(u, u.TenantID, device)
+	if err != nil {
+		apiError(c, 500, "internal", "Login gagal. Coba lagi.")
+		return
+	}
+	out := gin.H{"token": tok, "tokenId": id, "expiresAt": core.JSTime(exp)}
+	for k, v := range s.store.APIProfile(loaded) {
+		out[k] = v
+	}
+	out["app"] = appVersionInfo(c)
+	c.Header("Cache-Control", "no-store")
+	c.JSON(201, out)
+}
+
+func (s *Server) apiMe(c *gin.Context) {
+	a := s.authenticate(c, "")
+	if a == nil {
+		return
+	}
+	u := a.User
+	out := gin.H{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role}
+	for k, v := range s.store.APIProfile(u) {
+		out[k] = v
+	}
+	if t, ok := out["tenant"].(map[string]any); ok {
+		t["taxRate"] = u.TaxRate
+		t["serviceRate"], t["serviceLabel"] = u.ServiceRate, u.ServiceLabel
+	}
+	out["plan"] = u.Plan
+	out["token"] = gin.H{"id": a.TokenID, "kind": a.TokenKind}
+	out["app"] = appVersionInfo(c)
+	c.JSON(200, out)
+}
+
+func (s *Server) apiLogout(c *gin.Context) {
+	a := s.authenticate(c, "")
+	if a == nil {
+		return
+	}
+	if a.TokenKind != "DEVICE" {
+		apiError(c, 400, "invalid_request", "Token integrasi dicabut lewat Pengaturan, bukan lewat logout.")
+		return
+	}
+	_, _ = s.db.Exec(`UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND kind = 'DEVICE' AND revoked_at IS NULL`, core.Now().Unix(), a.TokenID, a.User.ID)
+	s.store.UnregisterPushForAPIToken(a.TokenID)
+	c.JSON(200, gin.H{"ok": true})
+}
+
+func (s *Server) apiSwitch(c *gin.Context) {
+	a := s.authenticate(c, "")
+	if a == nil {
+		return
+	}
+	if a.TokenKind != "DEVICE" {
+		apiError(c, 400, "invalid_request", "Pindah usaha hanya untuk token dari login aplikasi.")
+		return
+	}
+	var body struct {
+		TenantID string `json:"tenantId"`
+	}
+	if !readJSON(c, &body) || body.TenantID == "" || len(body.TenantID) > 100 {
+		apiError(c, 400, "invalid_request", "Kirim tenantId usaha tujuan.")
+		return
+	}
+	loaded, _, err := s.store.LoadActiveUser(a.User.ID, body.TenantID, core.Now())
+	if err != nil || loaded == nil {
+		apiError(c, 403, "forbidden", "Kamu tidak punya akses ke usaha ini.")
+		return
+	}
+	_, _ = s.db.Exec(`UPDATE api_tokens SET tenant_id = ? WHERE id = ? AND kind = 'DEVICE'`, body.TenantID, a.TokenID)
+	c.JSON(200, s.store.APIProfile(loaded))
+}
+
+// apiRegisterInfo: pilihan untuk layar Daftar toko di aplikasi (tanpa login).
+func (s *Server) apiRegisterInfo(c *gin.Context) {
+	types := []gin.H{}
+	for _, code := range core.BusinessTypes {
+		p := core.BusinessTypeInfo[code]
+		types = append(types, gin.H{"code": code, "label": p.Label, "description": p.Description})
+	}
+	c.Header("Cache-Control", "public, max-age=300")
+	c.JSON(200, gin.H{"open": core.RegistrationOpen(), "businessTypes": types, "termsPath": "/syarat", "privacyPath": "/privasi"})
+}
+
+// apiRegister: daftar toko dari aplikasi HP. Aturan sama dengan web (validasi, trial, batas 5 pendaftaran per jam per
+// alamat IP bersama web). Tanpa verifikasi email langsung masuk (token perangkat seperti login); dengan verifikasi
+// email, aplikasi menampilkan pesan cek email lalu kembali ke layar masuk.
+func (s *Server) apiRegister(c *gin.Context) {
+	var body struct {
+		StoreName    string `json:"storeName"`
+		Name         string `json:"name"`
+		Email        string `json:"email"`
+		Password     string `json:"password"`
+		BusinessType string `json:"businessType"`
+		Sample       *bool  `json:"sample"`
+		DeviceName   string `json:"deviceName"`
+	}
+	if !readJSON(c, &body) {
+		apiError(c, 400, "invalid_request", "Body harus berupa JSON objek.")
+		return
+	}
+	if utf8.RuneCountInString(body.Password) > 200 || utf8.RuneCountInString(strings.TrimSpace(body.DeviceName)) > 80 {
+		apiError(c, 400, "invalid_request", "Isian terlalu panjang")
+		return
+	}
+	ip := clientIP(c)
+	sample := body.Sample == nil || *body.Sample
+	r, err := s.store.Register(core.RegisterInput{StoreName: body.StoreName, Name: body.Name, Email: body.Email, Password: body.Password,
+		BusinessType: body.BusinessType, Sample: sample}, func() (bool, int) { return s.limit.Hit("register:ip:"+ip, 5, time.Hour) })
+	if err != nil {
+		var be core.BusinessError
+		if errors.As(err, &be) {
+			status, code := 422, "rejected"
+			if strings.Contains(string(be), "Terlalu banyak") {
+				status, code = 429, "rate_limited"
+			}
+			apiError(c, status, code, string(be))
+			return
+		}
+		slog.Error("[app] daftar gagal", "err", err)
+		apiError(c, 500, "internal", "Pendaftaran gagal. Coba lagi.")
+		return
+	}
+	if r.NeedsVerify {
+		c.JSON(201, gin.H{"ok": true, "verify": true, "message": "Toko dibuat. Buka email " + strings.ToLower(strings.TrimSpace(body.Email)) + " dan tekan tautan verifikasi, lalu masuk di aplikasi."})
+		return
+	}
+	now := core.Now()
+	loaded, _, err := s.store.LoadActiveUser(r.UserID, r.TenantID, now)
+	if err != nil || loaded == nil {
+		apiError(c, 500, "internal", "Toko dibuat, tapi gagal masuk otomatis. Silakan masuk dengan email dan password tadi.")
+		return
+	}
+	device := strings.TrimSpace(body.DeviceName)
+	if device == "" {
+		device = "Perangkat"
+	}
+	tok, id, exp, err := s.issueDeviceToken(&credUser{ID: r.UserID, TenantID: r.TenantID, Role: r.Role, PasswordHash: r.PasswordHash, Active: true, EmailVerified: true}, r.TenantID, device)
+	if err != nil {
+		apiError(c, 500, "internal", "Toko dibuat, tapi gagal masuk otomatis. Silakan masuk dengan email dan password tadi.")
+		return
+	}
+	out := gin.H{"token": tok, "tokenId": id, "expiresAt": core.JSTime(exp), "registered": true}
+	for k, v := range s.store.APIProfile(loaded) {
+		out[k] = v
+	}
+	out["app"] = appVersionInfo(c)
+	c.Header("Cache-Control", "no-store")
+	c.JSON(201, out)
+}

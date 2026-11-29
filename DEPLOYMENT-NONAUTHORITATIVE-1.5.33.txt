@@ -1,0 +1,11 @@
+ARVEPoS live deployment notice
+
+The `pos` executable in this directory is running release ARVEPoS 1.5.33-Neon.
+The source checkout here is not authoritative for rebuilds; it remains the prior source tree.
+
+For rebuilds, use the owner-only, versioned release snapshot:
+/home/ardiputra/.local/share/arvepos/releases/1.5.33-Neon-20261113T022552Z
+
+Candidate binary SHA-256: 38992106c4858f6c9e73f8c97d45d132b5255391e9849f19ccab2cc02498c4e0
+Rollback binaries and bridge were removed at owner request; no application-binary rollback is retained. Database backup files are separate and remain pending owner instruction.
+Keep `.env`, Neon data, upload/media directories, and recovery dumps separate from source updates.

@@ -1,0 +1,343 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f2f5fa;
+  --surface: #ffffff;
+  --ink: #0b1a2e;
+  --muted: #5b6577;
+  --line: #d8dee8;
+  --brand: #0066ff;
+  --brand-ink: #ffffff;
+  --brand-soft: #e6f0ff;
+  --tag: #f6c928; /* kuning label harga */
+  --danger: #b3261e;
+  --danger-soft: #fbe7e5;
+  --warn-soft: #fdf1c9;
+  --brand-deep: #0b223d;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-tag: var(--tag);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: ui-sans-serif, "Segoe UI", "Helvetica Neue", Roboto, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Latar panel: hijau sangat lembut dengan cahaya di pojok, supaya tidak datar. */
+body:has(.app-sidebar) {
+  background:
+    radial-gradient(900px 420px at 100% -10%, rgba(246, 201, 40, 0.13), transparent 60%),
+    radial-gradient(800px 500px at 0% 0%, rgba(0, 102, 255, 0.07), transparent 60%),
+    var(--paper);
+  background-attachment: fixed;
+}
+
+/* Sidebar panel: hijau tua bergradasi dengan sedikit tekstur titik. */
+.app-sidebar {
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(165deg, #123456 0%, #0f2c4f 35%, var(--brand-deep) 100%);
+}
+
+/* Tabel di panel: kepala tabel berwarna lembut, baris menyala saat disorot. */
+main table thead tr {
+  background: color-mix(in srgb, var(--brand-soft) 55%, transparent);
+}
+main table thead th {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+main table tbody tr {
+  transition: background-color 0.15s;
+}
+main table tbody tr:hover {
+  background: color-mix(in srgb, var(--brand-soft) 35%, transparent);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* Struk bergaya kertas termal */
+.receipt {
+  font-family: var(--font-mono);
+  background: #fffef9;
+  color: #111;
+  width: 100%;
+  max-width: 320px;
+  padding: 20px 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  border: 1px solid var(--line);
+}
+.receipt hr {
+  border: 0;
+  border-top: 1px dashed #777;
+  margin: 8px 0;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .receipt,
+  .receipt * {
+    visibility: visible;
+  }
+  .receipt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border: 0;
+    max-width: 80mm;
+    /* Printer termal hanya hitam-putih: warna abu-abu dan latar krem diubah driver jadi titik-titik
+       sehingga tulisan tampak tebal dan kotor. Cetak hitam murni dengan huruf bergaris tipis. */
+    background: #fff;
+    font-family: "Courier New", Courier, "Liberation Mono", monospace;
+    -webkit-font-smoothing: none;
+  }
+  .receipt * {
+    color: #000 !important;
+    background: transparent !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+  .receipt .font-bold {
+    font-weight: 700;
+  }
+  .receipt hr {
+    border-top: 1px dashed #000;
+  }
+  .receipt img {
+    image-rendering: pixelated;
+  }
+  /* Struk sebagai gambar 1-bit (print-button.tsx): hanya gambar itu yang dicetak. */
+  html[data-raster] .receipt,
+  html[data-raster] body > *:not(.receipt-raster) {
+    display: none !important;
+  }
+  .receipt-raster,
+  .receipt-raster * {
+    visibility: visible !important;
+  }
+  .receipt-raster {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .receipt-raster img {
+    display: block;
+    image-rendering: pixelated;
+  }
+  /* Lebar kertas termal, dipilih di tombol cetak struk */
+  @page {
+    margin: 2mm;
+  }
+  html[data-paper="58"] .receipt {
+    max-width: 54mm;
+    padding: 0;
+    font-size: 9px;
+    line-height: 1.35;
+  }
+  html[data-paper="80"] .receipt {
+    max-width: 76mm;
+    padding: 0;
+    font-size: 11px;
+  }
+}
+
+@media screen {
+  .receipt-raster {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Halaman utama (company profile) ---------- */
+.lp {
+  background: var(--lp-bg);
+  color: var(--lp-ink);
+}
+.lp ::selection {
+  background: var(--lp-tag);
+  color: #0b1a2e;
+}
+.lp :focus-visible {
+  outline-color: var(--lp-tag);
+}
+.lp-display {
+  font-size: clamp(2.4rem, 5.6vw, 4.6rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  text-wrap: balance;
+}
+.lp-h2 {
+  font-size: clamp(1.8rem, 3.4vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+/* Struk termal di hero: kertas dengan tepi bawah bergerigi, keluar dari mulut printer saat halaman dibuka. */
+.lp-printer {
+  height: 18px;
+  border-radius: 10px 10px 6px 6px;
+  background: #1b2b26;
+  box-shadow: inset 0 -5px 0 #0c1512;
+}
+.lp-slot {
+  overflow: hidden;
+  margin: -6px 14px 0;
+  padding-bottom: 24px;
+}
+.lp-paper {
+  font-family: var(--font-mono);
+  background: #fffef9;
+  color: #16201c;
+  padding: 26px 22px 34px;
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: 0 18px 30px -18px rgb(6 40 32 / 0.45);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  animation: lp-print 1.5s cubic-bezier(0.3, 0.7, 0.2, 1) 0.15s both;
+}
+@keyframes lp-print {
+  from {
+    transform: translateY(-101%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+/* Label harga kuning, menempel setelah struk selesai keluar. */
+/* Di layer components supaya kelas utilitas (mis. absolute) tetap bisa menimpanya. */
+@layer components {
+  .lp-tag {
+    background: var(--lp-tag);
+    color: #0b1a2e;
+    position: relative;
+    padding: 10px 16px 10px 26px;
+    border-radius: 4px 10px 10px 4px;
+    clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%);
+  }
+}
+.lp-tag::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.35);
+}
+.lp-tag-pro {
+  background: var(--lp-protag-bg);
+  color: var(--lp-protag-ink);
+}
+.lp-tag-pro::before {
+  background: currentColor;
+  opacity: 0.4;
+}
+.lp-tag-in {
+  animation: lp-stick 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) 1.55s both;
+}
+@keyframes lp-stick {
+  from {
+    opacity: 0;
+    transform: rotate(-6deg) scale(1.25);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-6deg) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-paper,
+  .lp-tag-in {
+    animation: none;
+  }
+  .lp-tag-in {
+    transform: rotate(-6deg);
+  }
+}
+.lp-faq summary::-webkit-details-marker {
+  display: none;
+}
+.lp-faq details[open] .lp-faq-icon {
+  transform: rotate(45deg);
+}
+
+/* Kotak inisial produk tanpa gambar di kasir: warna lembut berbeda per huruf awal. */
+.pos-initial { background: #e6f0ff; color: #0052cc; }
+.pos-initial[data-hue="1"] { background: #fdf0c4; color: #7a5600; }
+.pos-initial[data-hue="2"] { background: #e4ecfb; color: #2b4b8c; }
+.pos-initial[data-hue="3"] { background: #fbe5e1; color: #9a3324; }
+.pos-initial[data-hue="4"] { background: #efe6fa; color: #5b3a8c; }
+.pos-initial[data-hue="5"] { background: #e2f3f6; color: #1d6573; }
+
+/* Poster QR antrean: hanya poster yang tercetak. */
+@media print {
+  body:has(.queue-poster) * {
+    visibility: hidden;
+  }
+  .queue-poster,
+  .queue-poster * {
+    visibility: visible;
+  }
+  .queue-poster {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* Halaman antrean publik dan layar TV */
+.queue-public {
+  background:
+    radial-gradient(700px 400px at 100% 0%, rgba(246, 201, 40, 0.18), transparent 60%),
+    linear-gradient(160deg, #1f6fe0 0%, #0f3f86 45%, var(--brand-deep) 100%);
+}
+
+/* QR (SVG dari server) mengikuti lebar wadahnya. */
+[data-qr] svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+

@@ -1,0 +1,701 @@
+{
+ "guide": {
+  "title": "Panduan {brand}",
+  "intro": "Cara memakai setiap fitur, langkah demi langkah. Pilih topik atau cari dengan kata kunci.",
+  "articles": [
+   {
+    "image": "",
+    "roles": [
+     "OWNER"
+    ],
+    "businessTypes": [],
+    "slug": "memulai",
+    "category": "Mulai",
+    "title": "Daftar dan langkah pertama",
+    "summary": "Membuat akun, memilih jenis usaha, dan menyiapkan toko sampai siap berjualan.",
+    "body": "## Daftar akun\n1. Buka halaman **Daftar**.\n2. Isi nama usaha, namamu, email, dan password (minimal 8 karakter).\n3. Pilih **jenis usaha**: Retail, Grosir, Kafe, Laundry, Bengkel, atau Umum.\n4. Buka email dan klik tautan verifikasi. Setelah itu kamu bisa masuk.\n\nAkun baru langsung mendapat **trial Pro 7 hari**. Baca **Trial dan langganan Pro** untuk aturan setelah trial.\n\n> Jenis usaha menentukan menu yang tampil dan dikunci setelah daftar. Pilih Umum jika belum yakin, karena semua menu tampil. Jika perlu diganti, hubungi pengelola platform.\n\n## Siapkan toko\n1. Buka **Pengaturan**, isi alamat, telepon, dan teks bawah struk. Data ini tampil di struk.\n2. Isi **Pajak penjualan (%)** jika memungut pajak. Isi 0 jika tidak.\n3. Buka **Kategori** dan buat kategori produk, mis. Minuman, Makanan.\n4. Buka **Produk**, lalu **Tambah produk**.\n5. Buka **Pengguna** untuk menambah kasir dan staf lain.\n6. Buka **Kasir** dan coba satu transaksi."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [],
+    "slug": "menu-dan-peran",
+    "category": "Mulai",
+    "title": "Mengenal menu dan peran pengguna",
+    "summary": "Siapa bisa melihat apa, dan cara memakai menu di komputer dan HP.",
+    "body": "Setiap pengguna punya satu **peran**. Menu di samping hanya menampilkan yang boleh dibuka oleh peran itu.\n\n- **Owner**: pemilik usaha. Semua menu, termasuk cabang, langganan, dan pengguna.\n- **Admin**: mengurus toko sehari-hari, pengguna, dan pengaturan.\n- **Manager**: kasir, produk, stok, pelanggan, laporan, dan pembatalan transaksi.\n- **Kasir**: menu Kasir, riwayat penjualannya sendiri, pelanggan, dan shift kasir.\n- **Gudang**: produk dan stok.\n\n## Menu di komputer\nKlik **« Tutup menu** untuk menyembunyikan menu supaya layar lebih luas. Klik **☰ Menu** untuk membukanya lagi. Pilihan ini diingat.\n\n## Menu di HP\nKetuk **☰** di kiri atas untuk membuka menu. Menu tertutup sendiri setelah kamu memilih halaman."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [],
+    "slug": "akun-dan-password",
+    "category": "Mulai",
+    "title": "Lupa password dan keamanan akun",
+    "summary": "Membuat password baru dan menjaga akun tetap aman.",
+    "body": "## Lupa password\n1. Di halaman **Masuk**, klik **Lupa password**.\n2. Masukkan email akunmu.\n3. Buka email, klik tautannya, lalu buat password baru.\n\n## Password karyawan\nOwner atau Admin bisa membuat password baru untuk karyawan dari menu **Pengguna**.\n\n> Saat password diganti, semua perangkat yang masih masuk dengan password lama otomatis keluar.\n\n- Jangan memakai satu akun bersama-sama. Buat akun untuk setiap karyawan supaya riwayat transaksi jelas.\n- Nonaktifkan akun karyawan yang sudah tidak bekerja.\n\n## Ganti password sendiri\n1. Klik namamu di menu samping, atau tautan **Akun & password**. Halaman **Akun saya** terbuka.\n2. Isi password lama, lalu password baru dua kali (minimal 8 karakter, Super Admin minimal 12).\n3. Simpan. Browser ini tetap masuk, sedangkan HP dan browser lain otomatis keluar. Email pemberitahuan dikirim ke alamat akunmu.\n\n> Tidak ada yang berhak meminta password-mu, termasuk CS dan Asisten AI."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "transaksi-kasir",
+    "category": "Kasir",
+    "title": "Melayani transaksi di Kasir",
+    "summary": "Dari memilih barang sampai struk keluar.",
+    "body": "1. Buka menu **Kasir**.\n2. Cari produk dengan nama, SKU, atau barcode, lalu ketuk produknya. Produk masuk ke keranjang.\n3. Ubah jumlah di keranjang jika perlu. Produk dengan stok habis ditandai **Stok habis** dan tidak bisa dipilih.\n4. Pilih **Pelanggan** jika pembeli terdaftar. Harga otomatis mengikuti level pelanggan (umum, member, atau grosir).\n5. Isi **Diskon (Rp)** jika ada.\n6. Pilih metode bayar: Tunai, QRIS, Kartu, atau Transfer.\n7. Untuk tunai, isi **Uang diterima**. Kembalian dihitung otomatis.\n8. Tekan **Bayar**. Struk langsung tampil dan bisa dicetak.\n\n## Di HP\nKeranjang tersimpan di tombol 🛒 di kanan bawah. Angka di tombol menunjukkan jumlah barang. Ketuk untuk membuka keranjang dan membayar.\n\n## Layanan custom\nUntuk jasa yang harganya berbeda-beda, tekan **Layanan custom**, isi nama layanan dan harganya, lalu tambahkan ke keranjang.\n\n> Diskon kasir dibatasi maksimal 10% dari subtotal. Diskon lebih besar harus dilakukan Manager, Admin, atau Owner."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "tombol-pintas-keyboard",
+    "category": "Kasir",
+    "title": "Tombol pintas keyboard (komputer & laptop)",
+    "summary": "Melayani kasir, mencetak struk, dan memanggil antrean tanpa mouse.",
+    "body": "Di komputer atau laptop, hampir semua pekerjaan kasir bisa dilakukan dengan keyboard. Tekan **F1** (atau **?**) di halaman Kasir, Struk, atau Papan antrean untuk melihat daftar tombol kapan saja.\n\n> Contoh alur cepat: **F2**, ketik nama atau scan barcode, **Enter** (barang masuk keranjang), **F8** (uang pas) atau **F7** lalu ketik uang diterima, **F9** atau **Enter** (bayar), **Ctrl+P** (cetak struk), **Enter** (transaksi baru).\n\n## Kasir\n**Cari & tambah barang (F1–F4)**\n\n- **F2 / /**: Ke kotak cari produk\n- **Enter**: Di kotak cari: tambah produk sesuai barcode/SKU, atau satu-satunya hasil pencarian\n- **F3**: Scan barcode dengan kamera\n- **F4**: Pilih pelanggan\n\n**Pembayaran (F6–F9)**\n\n- **F6**: Isi diskon\n- **F7**: Isi uang diterima (tunai)\n- **F8**: Uang pas\n- **F9 / Ctrl+Enter**: Bayar (juga Enter di kotak uang diterima)\n- **Alt+1 / Alt+2 / Alt+3 / Alt+4**: Tunai / QRIS / Kartu / Transfer\n\n**Keranjang**\n\n- **+ / −**: Tambah / kurangi jumlah barang terakhir\n- **Delete**: Hapus barang terakhir dari keranjang\n- **Alt+X**: Kosongkan keranjang\n- **Alt+L**: Tambah layanan custom\n- **Alt+M**: Kafe: ganti makan di sini / bawa pulang\n\n**Umum**\n\n- **F1 / ?**: Tampilkan daftar tombol pintas\n- **Esc**: Tutup jendela / hapus pencarian\n\n## Halaman struk (setelah bayar)\n**Struk**\n\n- **Ctrl+P / P**: Cetak struk (ukuran kertas sesuai pilihan 58/80 mm)\n- **T**: Cetak tiket antrean (bila ada)\n- **Enter / F2**: Transaksi baru (kembali ke Kasir)\n- **F1 / ?**: Tampilkan daftar tombol pintas\n\n## Papan antrean\n**Papan antrean (angka 1–6)**\n\n- **1 / N**: Panggil nomor berikutnya\n- **2 / U**: Panggil ulang nomor yang sedang dipanggil di loket ini\n- **3 / L**: Mulai layani nomor yang sedang dipanggil\n- **4 / S**: Selesai (nomor yang sedang dipanggil/dilayani di loket ini)\n- **5 / T**: Tidak datang / lewati nomor yang sedang dipanggil\n- **6 / A**: Ambil nomor baru\n- **Esc**: Tutup form\n- **F1 / ?**: Tampilkan daftar tombol pintas\n\n## Catatan\n- Tombol huruf, angka (termasuk 1–6 di papan antrean), **+**, **−**, dan **Delete** tidak jalan saat kursor ada di kotak isian, supaya tidak mengganggu mengetik. Tekan **Esc** dulu untuk keluar dari kotak isian.\n- Tombol **F**, **Ctrl+…**, dan **Alt+…** tetap jalan walau kursor di kotak isian.\n- Scanner barcode USB/Bluetooth bekerja seperti keyboard: arahkan kursor ke kotak cari (**F2**), lalu scan.\n- Untuk cetak tanpa dialog, buka Chrome dengan opsi **--kiosk-printing** dan pilih printer struk sebagai printer bawaan.\n- Di Mac, **Ctrl** bisa diganti **⌘**. Di beberapa laptop, tombol F perlu ditekan bersama **Fn**.\n- Di HP dan tablet tanpa keyboard, tombol pintas tidak dipakai; semua tetap bisa diketuk seperti biasa."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "scan-barcode",
+    "category": "Kasir",
+    "title": "Scan barcode",
+    "summary": "Memakai scanner barcode atau kamera HP.",
+    "body": "## Scanner barcode USB atau Bluetooth\nKlik kolom **Scan barcode** di Kasir, lalu scan barang. Scanner bekerja seperti keyboard, jadi produk dengan barcode itu langsung masuk keranjang. Barcode juga bisa diketik manual di kolom yang sama.\n\n## Kamera HP atau tablet\n1. Tekan **Scan barcode** di Kasir.\n2. Izinkan akses kamera saat diminta.\n3. Arahkan kamera ke barcode sampai terbaca. Produk langsung masuk keranjang.\n\n> Scan kamera membutuhkan browser yang mendukung pembaca barcode, seperti Chrome di Android. Jika tidak didukung, ketik barcode secara manual.\n\nBarcode diisi di form produk. Satu barcode hanya untuk satu produk."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "metode-pembayaran",
+    "category": "Kasir",
+    "title": "Tunai, QRIS, kartu, dan transfer",
+    "summary": "Mencatat pembayaran non-tunai supaya mudah dicocokkan dengan mutasi bank.",
+    "body": "- **Tunai**: isi uang yang diterima, kembalian dihitung otomatis.\n- **QRIS**: pembeli membayar ke QRIS tokomu, lalu pilih QRIS dan tekan Bayar.\n- **Kartu**: isi bank atau mesin EDC, lalu 4 digit terakhir kartu atau kode approval.\n- **Transfer**: isi bank tujuan atau pengirim, lalu nama pengirim atau nomor referensi.\n\nInfo bank dan referensi tampil di struk, detail penjualan, dan file CSV.\n\n> Jangan pernah mengisi nomor kartu lengkap. Sistem menolak nomor kartu panjang demi keamanan pelanggan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "pelanggan-dan-poin",
+    "category": "Kasir",
+    "title": "Pelanggan, harga member, dan poin",
+    "summary": "Menyimpan data pelanggan, memberi harga khusus, dan menukar poin.",
+    "body": "## Menambah pelanggan\n1. Buka menu **Pelanggan**.\n2. Isi nama, telepon, email, dan **Level harga**: Umum, Member, atau Grosir.\n3. Tekan **Tambah pelanggan**.\n\n## Harga per level\nSetiap produk punya harga umum, harga member, dan harga grosir. Saat pelanggan dipilih di Kasir, harga otomatis mengikuti levelnya.\n\n## Poin\n- Pelanggan mendapat **1 poin setiap Rp10.000** belanja.\n- Saat pelanggan punya poin, kolom **Tukar poin** muncul di Kasir. **1 poin = Rp100** potongan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "shift-kasir",
+    "category": "Kasir",
+    "title": "Buka dan tutup shift kasir",
+    "summary": "Mencatat modal awal dan menghitung selisih kas di akhir shift.",
+    "body": "1. Saat mulai bekerja, buka **Shift kasir** (atau **Operasional** untuk Manager ke atas).\n2. Isi **Modal awal**, yaitu uang di laci kas, lalu tekan **Buka shift**.\n3. Layani transaksi seperti biasa.\n4. Di akhir shift, hitung uang di laci, isi **Uang kas akhir**, lalu tekan **Tutup shift**.\n\nSistem menghitung kas yang seharusnya (modal awal + penjualan tunai - retur tunai) dan menampilkan **Selisih**.\n\n> Selisih minus berarti uang kurang dari seharusnya. Tulis penjelasan di kolom Catatan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "struk-dan-printer",
+    "category": "Kasir",
+    "title": "Mencetak struk dan printer termal",
+    "summary": "Mencetak struk 58 mm atau 80 mm, dan mencetak ulang.",
+    "body": "## Mencetak struk\n1. Setelah transaksi, halaman struk terbuka.\n2. Pilih **Lebar kertas**: Kertas 58 mm atau Kertas 80 mm.\n3. Tekan tombol cetak dan pilih printer termalmu.\n\n## Mencetak ulang\nBuka **Penjualan**, pilih transaksinya, lalu cetak lagi.\n\n## Tips printer\n- Pasang driver printer termal di komputer, dan atur ukuran kertas sesuai printer.\n- Di jendela cetak browser, matikan header dan footer, dan atur margin ke \"Tidak ada\".\n- Nama toko, alamat, telepon, dan teks bawah struk diatur di **Pengaturan**.\n- Paket berbayar bisa menambahkan **logo toko** di atas struk. Baca artikel **Logo toko di struk**.\n- Aplikasi HP mencetak ke printer Bluetooth, dan aplikasi komputer Linux ke printer USB. Baca **Aplikasi kasir di HP Android** dan **Aplikasi kasir di komputer Linux**.\n\n## Printer Bluetooth dari browser\nBrowser (Chrome, Safari, dan lainnya) **tidak bisa** langsung memakai printer termal Bluetooth: browser hanya mencetak ke printer yang sudah terpasang di sistem. Pilihannya:\n- **Paling mudah: pakai aplikasi HP {brand}.** Printer Bluetooth tersambung otomatis.\n- **Browser di HP Android:** pasang aplikasi gratis **RawBT** dari Play Store, sambungkan printer di RawBT, lalu di halaman struk tekan **Cetak Bluetooth**. Struk dikirim lewat RawBT ke printer. Tombol ini hanya muncul di Android.\n- **Laptop/komputer:** pasangkan printer Bluetooth di pengaturan Bluetooth Windows/Mac dan pasang driver printernya, sampai printer muncul di daftar printer. Setelah itu tombol **Cetak struk** bisa memilihnya. Kalau printer tidak punya driver, pakai printer termal USB.\n- iPhone/iPad: browser tidak bisa mencetak ke printer termal Bluetooth. Pakai printer yang mendukung AirPrint, atau cetak dari HP Android/komputer.\n\n## Printer di aplikasi HP tersambung otomatis\nPrinter yang dipilih di **Perangkat & printer** disimpan, dan otomatis disambungkan saat aplikasi dibuka atau dibuka kembali. Kalau sambungan putus (mis. printer sempat mati atau tidur), aplikasi menyambung ulang sendiri saat mencetak, hingga 3 kali. Pastikan printer menyala, sudah dipasangkan (pair) di pengaturan Bluetooth HP, dan izin **Perangkat di sekitar** diberikan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER"
+    ],
+    "businessTypes": [],
+    "slug": "batal-dan-retur",
+    "category": "Penjualan",
+    "title": "Membatalkan transaksi dan retur",
+    "summary": "Kapan memakai void dan kapan memakai retur sebagian.",
+    "body": "## Batalkan (void)\nUntuk transaksi yang salah input. Seluruh transaksi dibatalkan dan stok kembali.\n1. Buka **Penjualan**, pilih transaksinya.\n2. Tekan **Batalkan transaksi**.\n\nTransaksi yang dibatalkan tetap tersimpan dengan status Dibatalkan, dan tercatat di Riwayat perubahan.\n\n## Retur sebagian\nUntuk pelanggan yang mengembalikan sebagian barang, mis. 1 dari 3 botol.\n1. Buka transaksinya di **Penjualan**.\n2. Di bagian retur, isi alasan.\n3. Isi jumlah yang dikembalikan untuk setiap barang. Tekan **Semua** untuk mengembalikan seluruh sisa barang itu.\n4. Periksa perkiraan uang yang dikembalikan, lalu proses.\n\nStok barang yang diretur kembali otomatis. Retur tunai mengurangi kas di shift. Barang yang sudah diretur tidak bisa diretur lagi melebihi sisa, dan riwayat retur tampil di bawah transaksi.\n\n> Hanya Manager, Admin, dan Owner yang bisa membatalkan atau meretur transaksi."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "riwayat-penjualan",
+    "category": "Penjualan",
+    "title": "Mencari dan memfilter penjualan",
+    "summary": "Menemukan transaksi berdasarkan tanggal, metode bayar, status, atau nomor nota.",
+    "body": "1. Buka menu **Penjualan**.\n2. Isi rentang tanggal, pilih metode bayar atau status, atau ketik nomor nota.\n3. Tekan tombol cari. Tekan **Reset** untuk menghapus filter.\n\nKlik sebuah transaksi untuk melihat detail, mencetak ulang struk, atau memproses retur.\n\n> Kasir hanya melihat transaksi yang ia layani sendiri."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER"
+    ],
+    "businessTypes": [],
+    "slug": "laporan-penjualan",
+    "category": "Laporan",
+    "title": "Membaca laporan penjualan",
+    "summary": "Omzet, modal, laba kotor, dan produk terlaris per hari, bulan, atau tahun.",
+    "body": "1. Buka menu **Laporan**.\n2. Pilih periode: hari ini, kemarin, 7 hari, bulan ini, bulan lalu, tahun ini, tahun lalu, atau tanggal bebas.\n3. Pilih **Kelompokkan** per hari, bulan, atau tahun.\n4. Saring per kasir atau metode bayar jika perlu.\n\n## Arti angka\n- **Omzet**: total penjualan selesai, setelah diskon dan pajak.\n- **HPP**: modal barang yang terjual.\n- **Laba kotor**: omzet dikurangi HPP, sebelum biaya operasional.\n- **Retur**: uang yang dikembalikan ke pelanggan. **Omzet bersih** = omzet - retur.\n- **Void**: transaksi yang dibatalkan, tidak dihitung di omzet.\n\nTekan **Unduh CSV** untuk membuka laporan di Excel atau Google Sheets. Klik tanggal di tabel untuk melihat transaksi hari itu."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER"
+    ],
+    "businessTypes": [],
+    "slug": "dashboard-dan-notifikasi",
+    "category": "Laporan",
+    "title": "Dashboard dan notifikasi",
+    "summary": "Ringkasan hari ini, stok menipis, dan pesan dari pengelola platform.",
+    "body": "**Dashboard** menampilkan penjualan, transaksi, laba kotor, dan laba bersih sederhana hari ini, penjualan 7 hari terakhir, produk terlaris dan metode pembayaran 30 hari, serta jumlah produk yang stoknya menipis.\n\n**Notifikasi** berisi pesan dari pengelola platform, mis. info pemeliharaan atau perpanjangan paket. Tekan **Tandai dibaca** setelah membacanya."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "biaya-dan-supplier",
+    "category": "Laporan",
+    "title": "Biaya operasional dan supplier",
+    "summary": "Mencatat pengeluaran harian dan daftar supplier.",
+    "body": "## Biaya operasional\n1. Buka **Operasional**.\n2. Di **Biaya operasional**, isi kategori (mis. listrik, sewa, gaji), jumlah, dan keterangan.\n3. Tekan **Catat biaya**.\n\nBiaya dipakai untuk menghitung laba bersih sederhana di Dashboard.\n\n## Supplier\nIsi nama, telepon, dan alamat supplier di bagian **Supplier**, lalu tekan **Tambah supplier**. Supplier dipakai saat mencatat pembelian bahan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER"
+    ],
+    "businessTypes": [],
+    "slug": "unduh-data",
+    "category": "Laporan",
+    "title": "Mengunduh data (CSV)",
+    "summary": "Membawa data penjualan, produk, pelanggan, dan laporan ke Excel.",
+    "body": "File CSV bisa dibuka di Excel atau Google Sheets.\n\n- **Penjualan**: di menu Penjualan, pilih rentang tanggal lalu unduh.\n- **Laporan**: tombol **Unduh CSV** di menu Laporan, sesuai filter yang dipilih.\n- **Produk**: tombol **Unduh CSV produk** di menu Produk.\n- **Pelanggan**: tombol **Unduh CSV pelanggan** di menu Pelanggan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "WAREHOUSE"
+    ],
+    "businessTypes": [],
+    "slug": "produk",
+    "category": "Produk & stok",
+    "title": "Menambah dan mengubah produk",
+    "summary": "Nama, harga, modal, stok, barcode, kategori, dan foto produk.",
+    "body": "1. Buka **Produk**, lalu **Tambah produk**.\n2. Pilih jenis: **Barang** (punya stok) atau **Layanan** (jasa, tanpa stok).\n3. Isi nama, SKU, dan barcode jika ada.\n4. Pilih kategori. Pilih **+ Kategori baru…** untuk membuat kategori langsung dari sini.\n5. Isi **Harga umum**, **Harga member**, **Harga grosir**, dan **Harga modal**. Harga modal dipakai menghitung laba.\n6. Untuk barang, isi **Stok awal** dan **Batas stok menipis**. Saat stok sampai batas ini, produk masuk daftar stok menipis.\n7. Unggah foto produk jika ada (tombol **Pilih gambar** di web, **Tambah foto** di aplikasi HP), lalu simpan.\n\n## Foto produk\n- Format JPG, PNG, WebP, atau GIF, maksimal 5 MB. Foto besar diperkecil otomatis supaya cepat tampil.\n- Foto tampil di Kasir (web dan aplikasi HP) dan di daftar produk. Produk tanpa foto memakai huruf depan berwarna.\n- Hanya Owner, Admin, Manager, dan Gudang yang bisa mengunggah. Foto disimpan di folder tokomu sendiri.\n\n## Satuan\nBarang memakai satuan seperti pcs, kg, atau liter. Layanan memakai satuan seperti jasa, kali, atau jam. Centang **Izinkan qty desimal** untuk barang atau layanan yang dijual per kilo atau per liter, mis. 1,5 kg.\n\n## Menonaktifkan produk\nBuka produk, lalu hilangkan centang **Produk aktif**. Produk nonaktif tidak tampil di Kasir, tetapi riwayatnya tetap ada."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "WAREHOUSE"
+    ],
+    "businessTypes": [],
+    "slug": "varian-dan-pilihan",
+    "category": "Produk & stok",
+    "title": "Varian (ukuran, warna) dan pilihan tambahan (gula, es)",
+    "summary": "Satu produk dengan banyak ukuran/warna, atau pilihan seperti less sugar dan extra shot.",
+    "body": "Ada dua cara membuat produk \"bercabang\". Pilih sesuai kebutuhan:\n\n- **Varian**: untuk ukuran, warna, atau ukuran gelas. Tiap varian punya SKU, barcode, harga, dan stok sendiri. Contoh: Kaos S/M/L × Hitam/Putih.\n- **Pilihan tambahan**: untuk pilihan tanpa stok yang ditanyakan kasir, bisa menambah harga. Contoh: gula normal/less/tanpa, es, level pedas, extra shot +Rp5.000.\n\n## Membuat varian\n1. Buka **Produk**, lalu tambah atau ubah produk.\n2. Centang **Produk ini punya varian**.\n3. Isi jenis varian, mis. **Ukuran**, lalu ketik nilainya satu per satu dan tekan Enter (S, M, L, XL). Tombol **Cepat** mengisi contoh yang sering dipakai.\n4. Tambah jenis lain jika perlu, mis. **Warna**. Daftar varian dibuat otomatis dari semua kombinasi.\n5. Isi SKU, harga, modal, dan stok awal tiap varian. Pakai **Isi semua sekaligus** supaya cepat.\n6. Simpan.\n\nStok varian yang sudah ada diubah lewat menu **Stok**, sama seperti produk biasa. Varian yang dihapus dari daftar menjadi nonaktif, riwayat penjualannya tetap ada. Laporan dan produk terlaris menampilkan tiap varian sendiri, mis. \"Kaos Polos - L / Hitam\".\n\n## Membuat pilihan tambahan\n1. Buka **Produk**, lalu **Pilihan tambahan**.\n2. Pilih contoh (Tingkat gula, Es, Kekuatan kopi, Topping, Level pedas) atau buat kosong.\n3. Atur **Wajib dipilih** dan **Boleh pilih beberapa**. Isi tambahan harga jika ada.\n4. Buka form produk, lalu centang pilihan yang dipakai di bagian **Pilihan tambahan**.\n\nPilihan yang sedang habis cukup dihilangkan centangnya (tidak perlu dihapus).\n\n## Di kasir\nKetuk produk bervarian atau berpilihan: muncul jendela pilihan. Pilih ukuran/warna dan pilihan tambahan, atur jumlah, lalu **Tambah**. Kombinasi yang stoknya habis dicoret. Scan barcode varian langsung memilih varian itu. Pilihan tampil di keranjang dan di struk, mis. \"Es Kopi Susu (Less sugar, Extra shot)\". Semua ini juga berjalan di aplikasi HP saat offline."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "fitur-per-usaha",
+    "category": "Pengaturan & langganan",
+    "title": "Fitur yang tampil dan data contoh",
+    "summary": "Menu dan kolom disesuaikan dengan jenis usaha, bisa dinyalakan atau dimatikan sendiri.",
+    "body": "Saat daftar, aplikasi menyesuaikan tampilan dengan jenis usaha. Misalnya Laundry tidak menampilkan barcode dan harga grosir, Kafe menampilkan resep dan pilihan gula/es, Bengkel menampilkan barcode untuk suku cadang.\n\n## Mengubah fitur yang tampil\n1. Buka **Pengaturan**, lalu bagian **Fitur yang tampil**.\n2. Centang atau hilangkan centang: Barcode & scan, Harga member & grosir, Varian produk, Pilihan tambahan, Bahan baku & produksi.\n3. Tekan **Simpan fitur**. Perubahan langsung berlaku di web dan aplikasi HP (setelah aplikasi dibuka ulang atau disinkronkan).\n\nMematikan fitur hanya menyembunyikan tampilannya. Data yang sudah ada tetap tersimpan. Jika harga member/grosir dimatikan, semua pelanggan membayar harga umum.\n\n## Kartu khusus di dashboard\nDashboard menampilkan kartu sesuai usaha: cucian yang siap diambil dan yang belum diambil lebih dari 3 hari (Laundry), kendaraan yang sedang dikerjakan (Bengkel), antrean dan kapster tersibuk (Barbershop), pesanan yang sedang disiapkan dan menu terlaris (Kafe), serta nilai stok dan stok habis (Retail/Grosir).\n\n## Data contoh\nJika saat daftar mencentang **Isi data contoh**, akun langsung berisi produk/layanan contoh berkode **CTH-** supaya bisa langsung mencoba kasir. Hapus sekaligus lewat **Pengaturan → Hapus data contoh**. Semua produk, kategori, dan pilihan contoh dihapus permanen, termasuk yang sudah pernah terjual saat mencoba kasir. Transaksi percobaan tetap ada di riwayat penjualan dengan nama barangnya. Produk contoh yang sudah pernah terjual hanya dinonaktifkan supaya riwayat penjualan tetap utuh."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "WAREHOUSE"
+    ],
+    "businessTypes": [],
+    "slug": "kategori",
+    "category": "Produk & stok",
+    "title": "Kategori produk",
+    "summary": "Mengelompokkan produk supaya mudah dicari di Kasir.",
+    "body": "1. Buka **Kategori**.\n2. Isi nama dan keterangan, lalu tekan **Tambah kategori**.\n\nDi Kasir, kategori muncul sebagai filter supaya kasir cepat menemukan produk."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "WAREHOUSE"
+    ],
+    "businessTypes": [],
+    "slug": "stok",
+    "category": "Produk & stok",
+    "title": "Barang masuk, koreksi stok, dan stock opname",
+    "summary": "Menjaga jumlah stok di aplikasi sama dengan barang di rak.",
+    "body": "Stok berkurang otomatis setiap ada penjualan dan bertambah saat ada retur atau pembatalan.\n\n## Barang masuk\n1. Buka **Stok**.\n2. Di **Catat perubahan stok**, pilih produk, pilih jenis **Barang masuk**, lalu isi jumlah.\n3. Tulis catatan, mis. \"kiriman supplier\", lalu simpan.\n\n## Koreksi stok\nPilih jenis **Koreksi stok**. Jumlah boleh minus, mis. -3 untuk barang rusak atau hilang.\n\n## Stock opname\nUntuk menghitung ulang stok fisik.\n1. Di **Stock opname**, scan atau cari produk.\n2. Isi **Stok fisik** hasil hitungan.\n3. Simpan. Sistem mencatat selisihnya sebagai koreksi.\n\nSemua perubahan stok tercatat di **Riwayat terbaru**, lengkap dengan siapa yang mengubah.\n\n## Stock opname di aplikasi HP (scan barcode)\nPaling praktis untuk menghitung barang langsung di rak.\n1. Buka menu **Stok**, tekan **Stock opname**.\n2. Scan barcode dengan tombol kamera, atau pakai scanner USB/Bluetooth (kode langsung terbaca). Bisa juga ketik SKU atau nama.\n3. Produk terpilih dan stok di sistem tampil. Isi **Stok fisik** hasil hitungan; selisihnya langsung terlihat.\n4. Tekan **Simpan & scan berikutnya**, lalu lanjut ke barang berikutnya.\n\nBarang yang sudah dihitung tercatat di daftar **Sudah dihitung**. Produk layanan tidak memakai stok, dan produk bervarian dihitung per varian (scan barcode variannya)."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "WAREHOUSE"
+    ],
+    "businessTypes": [
+     "CAFE",
+     "UMUM"
+    ],
+    "slug": "bahan-dan-produksi",
+    "category": "Produk & stok",
+    "title": "Bahan baku, resep, dan produksi",
+    "summary": "Untuk usaha yang membuat sendiri produknya, seperti kafe dan dapur.",
+    "body": "## Bahan\n1. Buka **Bahan & Produksi**.\n2. Di **Tambah bahan**, isi nama bahan, satuan, stok awal, dan modal terakhir, lalu **Simpan bahan**.\n\n## Resep\nTentukan bahan yang dibutuhkan untuk 1 produk. Pilih produk, pilih bahan, isi **Kebutuhan / 1 produk**, lalu **Simpan resep**. Modal produk dihitung dari resep.\n\n## Pembelian bahan\nDi **Pembelian bahan**, pilih bahan dan supplier, isi qty dan harga satuan, lalu **Catat pembelian**. Stok bahan bertambah. Ringkasan pembelian per tahun tampil di bagian bawah.\n\n## Produksi\nDi **Produksi produk jadi**, pilih produk dan **Jumlah dibuat**, lalu tekan **Produksi**. Stok bahan berkurang sesuai resep, dan stok produk jadi bertambah.\n\n## Waste\nCatat bahan yang terbuang di **Waste / bahan terbuang** (bahan, qty terbuang, dan alasan) supaya stok bahan tetap akurat."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "pengguna",
+    "category": "Tim & cabang",
+    "title": "Menambah pengguna dan mengatur peran",
+    "summary": "Membuat akun karyawan, mengganti peran, dan menonaktifkan akun.",
+    "body": "1. Buka **Pengguna**.\n2. Isi nama, email, dan **Password awal** (minimal 8 karakter).\n3. Pilih **Peran**: Admin, Manager, Kasir, atau Gudang.\n4. Tekan **Tambah pengguna**, lalu beri tahu karyawan email dan password awalnya secara langsung.\n\nDi **Daftar pengguna**, kamu bisa mengganti peran, membuat password baru, atau menonaktifkan akun.\n\n> Selama trial dan berlangganan Pro, jumlah pengguna tidak dibatasi."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER"
+    ],
+    "businessTypes": [],
+    "slug": "cabang",
+    "category": "Tim & cabang",
+    "title": "Menambah cabang dan berpindah usaha",
+    "summary": "Satu akun owner untuk banyak usaha atau cabang.",
+    "body": "## Menambah cabang\n1. Buka **Usaha saya**.\n2. Di **Tambah usaha atau cabang**, isi nama cabang.\n3. Jenis usaha otomatis sama dengan usaha induk. Ganti hanya jika cabang ini memang usaha yang berbeda.\n4. Simpan.\n\nSetiap cabang punya produk, stok, staf, dan laporan sendiri. **Ringkasan semua usaha** di halaman yang sama menampilkan penjualan gabungan.\n\n## Berpindah usaha\nDi menu samping, pilih usaha dari daftar **Pindah usaha**, lalu tekan **Pindah**.\n\n> Selama trial hanya 1 usaha. Untuk menambah cabang, berlangganan Pro dengan jumlah cabang yang dibutuhkan. Cabang di luar kuota ditandai **Di luar kuota**."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "riwayat-perubahan",
+    "category": "Tim & cabang",
+    "title": "Riwayat perubahan",
+    "summary": "Melihat siapa mengubah apa dan kapan.",
+    "body": "Menu **Riwayat perubahan** mencatat aksi penting lengkap dengan nama pengguna dan waktunya:\n\n- perubahan harga produk\n- koreksi stok\n- pembatalan transaksi\n- password baru untuk pengguna\n- pembuatan usaha atau cabang baru\n- perubahan jenis usaha oleh pengelola platform\n\nGunakan menu ini untuk memeriksa jika ada angka yang tidak cocok."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "pengaturan-toko",
+    "category": "Pengaturan & langganan",
+    "title": "Pengaturan toko dan pajak",
+    "summary": "Data toko di struk, pajak penjualan, dan jenis usaha.",
+    "body": "Di **Pengaturan** kamu bisa mengubah:\n\n- **Nama toko**, **Alamat**, dan **Telepon**, yang tampil di struk.\n- **Teks bawah struk**, mis. \"Terima kasih, barang yang sudah dibeli tidak bisa ditukar.\"\n- **Pajak penjualan (%)**. Isi 0 jika tidak memungut pajak, atau mis. 11 untuk PPN.\n\nJenis usaha hanya ditampilkan dan tidak bisa diubah di sini. Hubungi pengelola platform jika perlu diganti."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER"
+    ],
+    "businessTypes": [],
+    "slug": "langganan",
+    "category": "Pengaturan & langganan",
+    "title": "Trial, paket Gratis, dan langganan",
+    "summary": "Trial 7 hari, paket Gratis, paket berbayar, pengingat jatuh tempo, dan pemakaian offline di HP.",
+    "body": "## Trial 7 hari\nSetiap usaha baru mendapat **trial 7 hari** dengan semua fitur paket tertinggi untuk 1 usaha. Cabang tambahan hanya untuk pelanggan berbayar.\n\n## Paket Gratis\nSetelah trial (atau langganan) berakhir tanpa berlangganan, usaha **otomatis memakai paket Gratis**. Kasir tetap bisa dipakai dengan batas, antara lain jumlah transaksi per hari, 1 pengguna (Owner), jumlah produk, laporan beberapa hari terakhir, dan tanpa fitur seperti varian, bahan baku, harga member/grosir, atau antrean. Batas lengkapnya ada di halaman harga.\n\n- **Data tidak dihapus.** Data fitur berbayar (cabang, pengguna tambahan, varian, resep) tetap tersimpan dan aktif lagi begitu berlangganan.\n- Karyawan di luar batas pengguna tidak bisa masuk sampai paket dinaikkan.\n- Usaha Gratis yang belum pernah berlangganan dan tidak dipakai 180 hari dihapus, dengan pemberitahuan 15 hari sebelumnya.\n\n## Pengingat jatuh tempo\nPelanggan berbayar diingatkan **7, 3, dan 1 hari** sebelum langganan berakhir (notifikasi, email, dan WhatsApp untuk H-3 dan H-1). Di aplikasi HP muncul pita peringatan.\n\n## Aplikasi HP saat offline\n- Aplikasi tetap bisa berjualan offline, tetapi perlu tersambung ke internet **setidaknya sekali dalam 7 hari**. Lewat dari itu ada peringatan, lalu kasir dikunci sampai online.\n- Lewat tanggal berakhir langganan, aplikasi langsung memakai aturan paket Gratis walau sedang offline. Sudah membayar? Sambungkan internet sebentar supaya terbaca.\n- Mengubah jam HP tidak mengakali batas ini; aplikasi akan meminta online.\n- Transaksi offline tidak pernah hilang. Transaksi yang dibuat saat masih berlangganan dihitung dengan fitur paket saat itu.\n\n## Harga\nPaket berbayar dihitung **per usaha/cabang per bulan**, ada potongan bila bayar 12 bulan.\n\n## Perpanjang tidak menambah pengguna\nPerpanjang langganan (paket yang sama) **hanya menambah masa aktif**, dihitung dari sisa masa aktif sekarang. Batas pengguna tidak ikut bertambah, misalnya Pro tetap sesuai batas pengguna Pro walau dibayar 12 bulan.\n- Batas pengguna berlaku **per usaha/cabang** sesuai paket.\n- Butuh lebih banyak pengguna: **naikkan paket** ke yang batasnya lebih besar, atau **tambah jumlah cabang** saat membayar (setiap cabang punya kuota pengguna sendiri).\n\n## Cara membayar\n1. Buka **Pengaturan**, bagian **Paket langganan**, atau menu **Langganan** di aplikasi HP (Owner/Admin).\n2. Pilih paket, jumlah bulan, dan jumlah cabang.\n3. Bayar lewat transfer/VA, QRIS, atau metode lain yang tersedia.\n4. Paket aktif otomatis setelah pembayaran diterima. Riwayatnya tampil di **Riwayat pembayaran**.\n\n## Tagihan belum dibayar\nSelama ada tagihan yang belum dibayar, pita di atas halaman (dan panel di layar Langganan aplikasi HP) menampilkan tombol **Lanjutkan pembayaran**. Tombol ini membuka halaman bayar yang sama, tanpa membuat tagihan baru. Sudah membayar tapi paket belum berubah? Tekan **Sudah bayar? Cek status**. Tagihan yang tidak dibayar dalam 24 jam otomatis kedaluwarsa; buat tagihan baru bila masih ingin membayar.\n\n## Masa aktif\n- Batas langganan selalu tampil di kotak toko pada menu samping, mis. \"Pro · aktif s/d 28 Nov 2026 (30 hari lagi)\".\n- Membayar saat trial masih berjalan: sisa hari trial tidak hangus, masa aktif dihitung dari akhir trial.\n- Memperpanjang sebelum habis: bulan baru ditambahkan di atas sisa masa aktif."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [
+     "LAUNDRY",
+     "UMUM"
+    ],
+    "slug": "alur-laundry",
+    "category": "Jenis usaha",
+    "title": "Alur kerja laundry",
+    "summary": "Dari cucian diterima sampai diambil pelanggan.",
+    "body": "## Menyiapkan layanan\nTambah produk berjenis **Layanan**, mis. \"Cuci setrika\", dengan satuan **kg** dan centang **Izinkan qty desimal**. Untuk satuan potong, pakai satuan **pcs**.\n\n## Menerima cucian\n1. Di **Kasir**, pilih layanan dan isi beratnya, mis. 3,5 kg.\n2. Pilih pelanggan, lalu bayar di depan atau sesuai kebiasaan tokomu.\n3. Cetak nota untuk pelanggan.\n\n## Status pesanan\nBuka transaksinya di **Penjualan** dan ubah statusnya: **Diterima → Diproses → Selesai → Sudah diambil**. Dengan begitu tim tahu cucian mana yang siap diambil."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [
+     "BENGKEL",
+     "UMUM"
+    ],
+    "slug": "alur-bengkel",
+    "category": "Jenis usaha",
+    "title": "Alur kerja bengkel",
+    "summary": "Jasa servis, suku cadang, data kendaraan, dan status pengerjaan.",
+    "body": "## Menyiapkan produk\n- Jasa servis sebagai produk berjenis **Layanan**, mis. \"Ganti oli\", \"Servis ringan\".\n- Suku cadang sebagai **Barang** dengan stok.\n\n## Membuat nota servis\n1. Di **Kasir**, tambahkan jasa dan suku cadang yang dipakai ke keranjang.\n2. Isi **Nomor polisi** dan nama **Mekanik**.\n3. Bayar dan cetak nota. Nomor polisi dan mekanik tampil di nota.\n\n## Status pengerjaan\nDi detail transaksi, ubah status **Diterima → Diproses → Selesai → Sudah diambil**. Data kendaraan juga bisa diperbarui di sana."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [
+     "GROSIR",
+     "RETAIL",
+     "UMUM"
+    ],
+    "slug": "alur-grosir",
+    "category": "Jenis usaha",
+    "title": "Harga grosir dan member",
+    "summary": "Satu produk dengan tiga harga yang dipilih otomatis.",
+    "body": "1. Di form produk, isi **harga umum**, **harga member**, dan **harga grosir**.\n2. Di menu **Pelanggan**, atur level pelanggan menjadi Member atau Grosir.\n3. Di Kasir, pilih pelanggannya. Harga di keranjang otomatis berubah sesuai level.\n\n> Jika tidak memakai harga khusus, samakan harga member dan grosir dengan harga umum."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [
+     "CAFE",
+     "UMUM"
+    ],
+    "slug": "alur-kafe",
+    "category": "Jenis usaha",
+    "title": "Alur kerja kafe",
+    "summary": "Menu dari resep, modal dari bahan, dan stok bahan yang terjaga.",
+    "body": "1. Daftarkan bahan baku di **Bahan & Produksi**, mis. kopi, susu, gula.\n2. Buat produk menu, mis. \"Kopi susu\", lalu atur resepnya.\n3. Catat pembelian bahan setiap belanja.\n4. Untuk produk yang dibuat lebih dulu (mis. kue), catat **Produksi**.\n5. Jual seperti biasa di **Kasir**, dan lihat laba kotor di **Laporan**.\n\nBaca juga artikel **Bahan baku, resep, dan produksi** untuk penjelasan lengkap.\n\nNomor pesanan otomatis tercetak di struk. Saat pesanan selesai dibuat, tekan **Siap diambil** di menu **Antrean**. Nomornya tampil di layar TV dan dipanggil dengan suara. Baca artikel **Antrean dan layar TV**."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "antrean",
+    "category": "Antrean",
+    "title": "Antrean dan layar TV",
+    "summary": "Nomor antrean, panggil pelanggan, layar TV bersuara, ambil nomor lewat QR, dan kabar ke pelanggan.",
+    "body": "Menu **Antrean** membantu mengatur pelanggan yang menunggu dilayani atau menunggu pesanannya selesai. Menu ini otomatis aktif untuk Barbershop/salon, Bengkel, Laundry, dan Kafe. Jenis usaha lain bisa mengaktifkannya di **Pengaturan → Atur antrean**.\n\n## Cara kerja per jenis usaha\n- **Barbershop / salon**: pelanggan ambil nomor (di kasir atau lewat QR), bisa memilih kapster, lalu dipanggil. Setelah selesai, tekan **Bayar** di kartunya untuk membuka kasir. Antrean otomatis selesai setelah dibayar.\n- **Bengkel**: ambil nomor saat motor/mobil datang, isi nomor polisi, panggil, lalu **Mulai dikerjakan** dan **Siap diambil**. Bayar saat kendaraan diambil.\n- **Laundry**: setiap nota otomatis dapat nomor. Ubah status Dicuci, Siap diambil, lalu Diambil. Status pesanan di nota ikut berubah.\n- **Kafe**: setiap transaksi otomatis dapat nomor pesanan berstatus **Disiapkan**. Tekan **Siap diambil** saat pesanan jadi.\n\n## Memanggil\n1. Pilih loket/kursi kamu (dan nama kamu jika ada daftar petugas). Pilihan ini diingat di perangkat.\n2. Tekan **Panggil berikutnya**. Yang paling dulu mengambil nomor dipanggil lebih dulu. Tiket yang meminta petugas tertentu hanya dipanggil oleh petugas itu. Jika memakai layanan, loket hanya memanggil layanan yang dilayaninya.\n3. Pelanggan tidak datang? Tekan **Tidak datang**. Nomornya pindah ke daftar dilewati dan bisa **diantrekan lagi**.\n\n## Layar TV\nBuka **Antrean → Layar TV** di TV atau monitor, lalu ketuk sekali untuk menyalakan suara. Nomor yang dipanggil tampil besar dengan bunyi dan suara \"Nomor antrean A, 12, silakan ke Kursi 1\". Untuk Kafe dan Laundry, layar juga menampilkan pesanan yang **siap diambil**.\n\n## Ambil nomor sendiri (QR)\nAktifkan **Pelanggan bisa ambil nomor sendiri** di pengaturan antrean, lalu cetak **poster QR** dan tempel di lokasi. Pelanggan scan, isi nama (nomor WhatsApp boleh dikosongkan), lalu bisa memantau posisinya dari HP tanpa harus menunggu di tempat. HP bergetar dan berbunyi saat nomornya dipanggil. Satu nomor WA hanya bisa punya satu antrean aktif, dan ada batas nomor online per hari.\n\n## Kabar WhatsApp\nPesan WA dikirim seperlunya saja, karena satu nomor WA dipakai banyak toko dan terlalu banyak pesan bisa membuat nomor diblokir.\n\n- **Laundry dan Bengkel** (barang ditinggal): pelanggan dapat satu pesan saat pesanan selesai dan siap diambil.\n- **Barber, Kafe, dan usaha lain** (pelanggan menunggu di tempat): bawaannya tanpa WA. Pelanggan melihat layar TV dan memantau posisinya lewat halaman tiket (QR di kertas antrean atau setelah ambil nomor online).\n\nPesan antrean di tempat (nomor dibuat, hampir giliran, dipanggil) bisa dinyalakan oleh pengelola platform jika diperlukan.\n\n## Di aplikasi HP\nMenu **Antrean** juga ada di aplikasi Android: ambil nomor, panggil, ubah status, cetak tiket ke printer Bluetooth, dan bayar. Antrean butuh internet karena nomor dibuat oleh server. Transaksi kasir tetap bisa offline."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [],
+    "slug": "catatan",
+    "category": "Mulai",
+    "title": "Catatan",
+    "summary": "Catatan biasa dengan judul dan tanggal dibuat, untuk tim atau pribadi.",
+    "body": "Menu **Catatan** ada untuk semua peran dan semua jenis usaha, di web dan aplikasi HP.\n\n## Menulis catatan\n1. Buka **Catatan**, lalu **Catatan baru**.\n2. Isi **judul** (boleh dikosongkan) dan isi catatan. Tanggal dibuat tercatat otomatis.\n3. Centang **Sematkan** supaya selalu di paling atas, atau **Pribadi** supaya hanya kamu yang bisa melihat.\n4. Tekan **Simpan catatan**.\n\n## Siapa yang bisa melihat dan mengubah\n- **Catatan tim** (bawaan): terlihat semua pengguna di usaha ini. Yang bisa mengubah atau menghapus: penulisnya, Owner, dan Admin.\n- **Catatan pribadi**: hanya penulisnya, Owner pun tidak bisa melihat.\n\nSetiap catatan menampilkan tanggal dibuat, penulis, dan tanggal terakhir diubah. Gunakan kotak **Cari** untuk mencari di judul dan isi, atau filter **Tim** dan **Tulisan saya**."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "layanan-kios-laporan",
+    "category": "Antrean",
+    "title": "Layanan & loket, kios, dan laporan antrean",
+    "summary": "Nomor berbeda per layanan (A, B, C), tablet ambil nomor di pintu masuk, dan laporan waktu tunggu.",
+    "body": "## Layanan & loket\nDipakai bila ada beberapa jenis layanan dengan antrean sendiri, mis. Pendaftaran (A), Poli Umum (B), Poli Gigi (C), atau Teller (A) dan Customer service (B).\n1. Buka **Antrean → Pengaturan**, bagian **Layanan & loket**. Pilih contoh (Klinik, Bank, Kantor layanan) atau **Tambah layanan**.\n2. Isi nama, huruf nomor, dan loket yang melayani (pisahkan koma). Satu loket boleh melayani beberapa layanan.\n3. Simpan. Nomor tiap layanan mulai dari 1 setiap hari: A-1, A-2, B-1, …\n\nDi papan antrean, pilih loket kamu lalu tekan **Panggil berikutnya**: hanya layanan yang dilayani loket itu yang dipanggil. Tombol layanan di atas papan menyaring tampilan.\n\n## Kios ambil nomor\nTablet atau HP di pintu masuk tempat pelanggan menekan layanan yang dituju.\n1. Login di tablet dengan akun petugas (peran Kasir cukup), lalu buka **Antrean → Kios**.\n2. Ketuk **⚙ Pengaturan → Layar penuh**. Nyalakan **Cetak tiket otomatis** jika tablet tersambung ke printer struk.\n3. Pelanggan menekan layanan, nomornya tampil besar dengan QR untuk memantau giliran dari HP. Layar kembali ke awal setelah beberapa detik.\n\nKios hanya bisa dibuka oleh akun yang login, jadi orang luar tidak bisa membuat nomor dari rumah. Untuk ambil nomor dari rumah, pakai QR/tautan **ambil nomor sendiri** yang punya batas harian.\n\n## Laporan antrean\nBuka **Laporan antrean** (atau **Antrean → Laporan**): jumlah nomor, rata-rata dan terlama menunggu, lama layanan, yang tidak datang, jam ramai, dan rincian per layanan, loket, petugas, serta sumber nomor (petugas, kios, online). Pilih hari ini, 7 hari, 30 hari, atau tanggal sendiri, lalu **Unduh CSV** untuk dibuka di Excel."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [
+     "ANTREAN"
+    ],
+    "slug": "alur-antrean",
+    "category": "Jenis usaha",
+    "title": "Alur kerja usaha antrean saja (klinik, kantor, bank)",
+    "summary": "Memakai sistem antrean tanpa kasir: layanan, loket, layar TV, kios, dan laporan.",
+    "body": "Jenis usaha **Layanan antrean saja** menampilkan menu antrean tanpa kasir, produk, dan stok.\n\n1. **Atur layanan**: Antrean → Pengaturan → Layanan & loket. Contoh klinik: Pendaftaran (A: Loket 1, Loket 2), Poli Umum (B: Ruang 1), Poli Gigi (C: Ruang 2), Apotek (D).\n2. **Tambah petugas**: menu **Pengguna**. Peran Kasir cukup untuk petugas loket dan tablet kios.\n3. **Pasang layar TV**: buka **Layar TV** di TV ruang tunggu dan ketuk sekali untuk suara. TV menampilkan nomor yang dipanggil, loketnya, dan jumlah yang menunggu per layanan.\n4. **Pasang kios** di pintu masuk (tablet), atau tempel **poster QR** supaya pengunjung ambil nomor dari HP.\n5. **Petugas loket**: buka **Antrean**, pilih loket, tekan **Panggil berikutnya**, lalu **Selesai** setelah dilayani. Tidak datang? **Tidak datang**, bisa diantrekan lagi.\n6. **Pantau**: Dashboard menampilkan antrean sekarang per layanan, rata-rata menunggu, dan jam ramai. Rinciannya ada di **Laporan antrean**.\n\nPengunjung yang mengambil nomor lewat QR atau kios bisa memantau giliran di HP. HP bergetar dan berbunyi saat dipanggil, tanpa perlu WhatsApp."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [
+     "SALON",
+     "UMUM"
+    ],
+    "slug": "alur-salon",
+    "category": "Jenis usaha",
+    "title": "Alur kerja barbershop / salon",
+    "summary": "Layanan, kapster, antrean walk-in, dan bayar dari antrean.",
+    "body": "1. Tambahkan layanan di **Produk**, mis. Potong rambut, Cuci + blow, Creambath. Produk baru otomatis berjenis Layanan.\n2. Jual juga produk seperti pomade atau shampo sebagai Barang supaya stoknya tercatat.\n3. Di **Pengaturan → Atur antrean**, isi daftar kursi dan kapster. Cetak poster QR supaya pelanggan bisa ambil nomor sendiri.\n4. Pelanggan datang: ambil nomor di **Antrean**, atau pelanggan scan QR.\n5. Kapster memilih namanya, lalu tekan **Panggil berikutnya**. Nomor tampil di layar TV.\n6. Setelah selesai, tekan **Bayar** di kartu antrean. Kasir terbuka dengan nomor antreannya, dan antrean selesai setelah dibayar.\n\nGunakan **Pilihan tambahan** untuk pilihan seperti panjang rambut atau tambahan vitamin."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [],
+    "slug": "aplikasi-hp",
+    "category": "Aplikasi HP & komputer",
+    "title": "Aplikasi kasir di HP Android",
+    "summary": "Memasang aplikasi, masuk, berjualan offline, printer Bluetooth, scan kamera, dan sinkron.",
+    "body": "## Memasang\n1. Unduh aplikasi dari halaman **Unduh** di situs ini (atau tautan dari pengelola), lalu pasang. Jika HP menolak, izinkan \"Pasang aplikasi tidak dikenal\" untuk browser yang dipakai.\n2. Buka aplikasi dan masuk dengan email dan password akunmu. Beri nama perangkat, mis. \"Kasir depan\".\n\n## Berjualan\n- Menu sama dengan web, sesuai peranmu dan jenis usaha: Kasir, Penjualan, Produk, Stok, Antrean, Topup, Catatan, Panduan, dan lainnya.\n- Kotak produk menampilkan gambar produk (bila ada) atau huruf depan berwarna. Ketuk untuk menambah ke keranjang.\n- **Scan barcode**: tombol kamera di kolom cari, atau scanner Bluetooth yang dipasangkan ke HP.\n- Tombol **Bayar** di bawah membuka keranjang dan pembayaran.\n\n## Offline\nKasir tetap bisa berjualan tanpa internet. Transaksi disimpan di HP dan dikirim otomatis saat online (ikon awan di kanan atas). Katalog diperbarui saat online, atau tekan tombol sinkron. Aplikasi perlu online setidaknya sekali dalam 7 hari. Topup dan Asisten AI hanya bisa dipakai saat online.\n\n## Printer Bluetooth\n1. Pasangkan printer termal di pengaturan Bluetooth HP.\n2. Di aplikasi buka **Perangkat & printer**, pilih printernya, lalu **Tes cetak**.\n3. Android 12 ke atas meminta izin **Perangkat di sekitar**: pilih Izinkan. Tanpa izin ini aplikasi tidak bisa melihat printer.\n\n## Lainnya\n- **Langganan** (Owner/Admin): bayar paket, lanjutkan tagihan yang tertunda, dan lihat masa aktif.\n- **Asisten AI**: tanya cara memakai fitur atau ringkasan tokomu."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "aplikasi-linux",
+    "category": "Aplikasi HP & komputer",
+    "title": "Aplikasi kasir di komputer Linux",
+    "summary": "Kasir desktop untuk Ubuntu/Mint/Debian dengan printer USB dan scanner.",
+    "body": "Aplikasi kasir juga tersedia untuk komputer **Linux 64-bit** (Ubuntu 22.04 ke atas, Linux Mint 21 ke atas, Debian 12). Cara pakainya sama dengan aplikasi HP, termasuk berjualan offline.\n\n## Memasang\n1. Unduh file **kasir-linux-x64-….tar.gz**, lalu ekstrak.\n2. Buka terminal di folder hasil ekstrak, jalankan **./install.sh**. Pemasang mengecek pustaka yang kurang dan memberi tahu perintah untuk memasangnya.\n3. Buka **Kasir** dari menu aplikasi, lalu masuk dengan akunmu.\n\n## Printer dan scanner\n- Printer termal USB terbaca otomatis (perangkat /dev/usb/lp…), atau lewat printer yang dipasang di sistem (CUPS), termasuk printer jaringan. Pilih di **Perangkat & printer**, lalu **Tes cetak**.\n- Scanner barcode USB langsung bisa dipakai di kolom cari Kasir dan di Stock opname.\n\n## Tidak mau terbuka?\nJalankan ulang **./install.sh** untuk melihat pustaka yang kurang. Untuk menghapus, jalankan **./uninstall.sh**. Data offline tersimpan di folder ~/.local/share/kasir."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "logo-struk",
+    "category": "Pengaturan & langganan",
+    "title": "Logo toko di struk",
+    "summary": "Menambahkan logo di atas struk (paket berbayar).",
+    "body": "Paket berbayar (di atas Gratis) bisa mencetak **logo toko** di bagian atas struk: dari web, aplikasi HP, dan aplikasi komputer, termasuk struk offline.\n\n1. Buka **Pengaturan**, bagian **Logo di struk**.\n2. Pilih gambar logo (PNG atau JPG). Logo dengan latar putih dan garis tegas hasilnya paling bagus.\n3. Logo otomatis diubah menjadi hitam-putih untuk printer termal. Atur **Lebar** dan **Ketajaman** sambil melihat pratinjau.\n4. Tekan **Simpan logo**. Aplikasi HP memakai logo baru setelah sinkron.\n\nUntuk menghapus, tekan **Hapus logo**.\n\n> Saat usaha turun ke paket Gratis, logo tidak dicetak tetapi tetap tersimpan, dan muncul lagi begitu berlangganan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "OWNER",
+     "ADMIN",
+     "MANAGER",
+     "CASHIER"
+    ],
+    "businessTypes": [],
+    "slug": "topup",
+    "category": "Kasir",
+    "title": "Topup pulsa, paket data, token PLN, dan voucher game",
+    "summary": "Menjual produk digital dari menu Topup & Tagihan.",
+    "body": "Menu **Topup & Tagihan** muncul bila layanan ini dinyalakan oleh pengelola platform. Topup hanya bisa dipakai saat online.\n\n## Menjual\n1. Buka **Topup & Tagihan**, pilih layanan, mis. Pulsa Telkomsel, Token PLN, atau Mobile Legends.\n2. Isi nomor tujuan sesuai petunjuk di kolom, mis. nomor HP, nomor meter/ID pelanggan, atau User ID + Zone ID untuk game.\n3. Pilih nominal, lalu periksa harganya dan tekan **Jual**.\n4. Status tampil langsung: **Diproses**, lalu **Berhasil** (dengan SN/token) atau **Gagal**. Halaman memperbarui status sendiri.\n5. Cetak struk. Struk memuat nomor tujuan, status, dan SN/token.\n\n## Produk tidak bisa dipilih?\nProduk dimatikan sementara bila stok di provider habis, sedang jam cut-off (tertulis jamnya, WIB), atau sedang gangguan. Alasannya tertulis di bawah produk, dan biasanya pulih sendiri.\n\n## Riwayat\nTab **Riwayat** berisi semua transaksi topup dengan statusnya. Transaksi gagal tidak ditagihkan. Bila status lama tertahan, tunggu beberapa menit; sistem mengecek ulang otomatis."
+   },
+   {
+    "image": "",
+    "roles": [],
+    "businessTypes": [],
+    "slug": "asisten-ai",
+    "category": "Mulai",
+    "title": "Asisten AI",
+    "summary": "Bertanya cara memakai fitur, ringkasan toko, dan tips usaha.",
+    "body": "**Asisten AI** menjawab pertanyaan seputar aplikasi dan usahamu, kapan saja.\n\n## Membuka\n- Web: tombol bulat **Tanya Asisten** di pojok kanan bawah setiap halaman.\n- Aplikasi HP dan komputer: menu **Asisten AI**.\n\n## Yang bisa ditanyakan\n- Cara memakai fitur, mis. \"Cara menambah varian ukuran?\" atau \"Kenapa printer Bluetooth tidak terdeteksi?\".\n- Ringkasan tokomu (sesuai izin peranmu), mis. \"Omzet hari ini berapa?\", \"Barang apa yang hampir habis?\", \"Produk terlaris bulan ini?\".\n- Tips usaha, mis. cara menghitung HPP, ide promo, atau menata stok.\n\nAsisten hanya melihat data tokomu sendiri dan tidak bisa mengubah data, membuat transaksi, atau mengganti paket. Untuk itu, ikuti langkah yang ditunjukkan. Jawaban AI bisa keliru, jadi periksa lagi angka penting di menu **Laporan**.\n\n## Batas\nSetiap pengguna punya batas pertanyaan per hari (lebih besar untuk paket berbayar). Sisa kuota tampil di bawah kolom pertanyaan. Tekan **Mulai baru** untuk percakapan baru.\n\n> Jangan pernah menuliskan password, PIN, atau kode OTP di chat."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-kelola-toko",
+    "category": "Super Admin",
+    "title": "Super Admin: kelola toko, paket toko, dan brand",
+    "summary": "Mengatur paket, masa aktif, kuota cabang, jenis usaha, penangguhan, notifikasi, dan brand aplikasi.",
+    "body": "Menu **Kelola toko** adalah pusat kendali semua usaha yang mendaftar.\n\n## Daftar toko\nSetiap toko menampilkan pemilik, jenis usaha, paket, masa aktif, dan cabangnya. Yang bisa diubah per toko:\n- **Paket** dan **Aktif sampai** (kosong = tanpa batas). Dipakai untuk memberi paket manual, mis. toko uji coba atau pembayaran di luar iPaymu.\n- **Kuota cabang**: jumlah usaha/cabang yang boleh dibuat.\n- **Trial (hari dari sekarang)**: memperpanjang masa trial.\n- **Jenis usaha**: mengganti jenis usaha (Umum, Retail, Grosir, Kafe, Bengkel, Laundry, Salon). Menu yang tampil di toko ikut berubah.\n- **Ditangguhkan**: toko tidak bisa login sampai diaktifkan lagi. Data tetap aman.\n\nCabang ikut paket toko induknya.\n\n## Kirim notifikasi\nIsi judul dan pesan untuk satu toko. Pesan muncul di menu **Notifikasi** toko tersebut.\n\n## Brand aplikasi\n**Nama brand** dan **Logo** tampil di halaman login, menu, struk paket Gratis (\"Dibuat dengan …\"), email, dan Panduan.\n\n## Usaha yang datanya dihapus otomatis\nUsaha yang trial-nya habis lama tanpa berlangganan dihapus otomatis. Daftar ini mencatat nama dan email pemiliknya untuk follow-up.\n\n> Ganti password Super Admin di menu **Akun saya** (minimal 12 karakter)."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-pembayaran",
+    "category": "Super Admin",
+    "title": "Super Admin: pembayaran langganan (iPaymu)",
+    "summary": "Status tagihan, kedaluwarsa 24 jam, Cek ke iPaymu, tandai lunas manual, dan pengaturan iPaymu.",
+    "body": "Toko membayar langganan lewat iPaymu (QRIS, VA, dan lainnya). Setelah lunas, paket aktif otomatis, pita trial hilang, dan masa aktif bertambah. Kalau dibayar saat trial masih berjalan, sisa hari trial tidak hangus.\n\n## Status di \"Pembayaran terbaru\"\n- **Menunggu**: tagihan dibuat, belum lunas. Toko melihat tombol **Lanjutkan pembayaran** di semua halaman.\n- **Lunas**: callback iPaymu diterima (status berhasil atau escrow/dana ditahan).\n- **Kedaluwarsa**: tidak dibayar 24 jam. Kalau ternyata dibayar, callback tetap melunasinya.\n- **Gagal**: ditolak atau dibatalkan iPaymu.\n\n## Kalau toko sudah bayar tapi masih \"Menunggu\"\n1. Tekan **Cek ke iPaymu**. Sistem menanyakan status langsung dan menjelaskan alasannya: belum dibayar, ReferenceId kosong, nominal kurang, atau beda lingkungan sandbox/production.\n2. Kalau uang terbukti masuk (mutasi/dashboard iPaymu), tekan **Tandai lunas manual…**, isi bukti (no. transaksi), lalu **Tandai lunas**. Tercatat di Riwayat perubahan.\n\n## Pengaturan di server (.env)\n- `IPAYMU_VA`, `IPAYMU_API_KEY`, `IPAYMU_ENV` (`sandbox` untuk uji, `production` untuk uang sungguhan; kunci sandbox dan production berbeda).\n- `APP_URL` harus alamat publik HTTPS (mis. https://arvepos.com). Dipakai untuk alamat callback `/api/ipaymu/notify` dan halaman kembali.\n\n> Alasan callback yang tidak melunasi tercatat di log server dengan awalan `[ipaymu]`."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-paket-harga",
+    "category": "Super Admin",
+    "title": "Super Admin: paket & harga",
+    "summary": "Membuat dan mengubah paket Gratis, Basic, Pro, Bisnis: harga, batas, dan fitur.",
+    "body": "Menu **Paket & harga** mengatur paket yang dijual di halaman utama, halaman Langganan toko, dan dijawab oleh chat AI.\n\n## Isian per paket\n- **Nama**, **Keterangan singkat**, **Urutan**, dan **Dijual** (paket yang tidak dijual tetap berlaku untuk toko yang sudah memakainya).\n- **Harga / usaha / bulan (Rp)** dan **Diskon 12 bulan (%)**.\n- Batas: **Maks. pengguna aktif / usaha**, **Maks. produk / usaha**, **Maks. usaha/cabang**, **Maks. transaksi / hari / usaha**, **Riwayat laporan (hari)**. Isi -1 untuk tanpa batas.\n- **Fitur termasuk**: harga member & grosir, varian, pilihan tambahan, bahan baku & HPP, antrean & layar TV, laporan gabungan cabang.\n- **Tulisan promosi di struk** (biasanya untuk paket Gratis).\n\n## Yang perlu diketahui\n- Trial memakai paket tertinggi. Setelah trial habis tanpa membayar, toko turun ke paket Gratis dan datanya tetap aman.\n- Mengubah harga tidak mengubah tagihan yang sudah dibuat.\n- Fitur berbayar seperti **Logo di struk** hanya untuk paket selain Gratis."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-halaman-utama-panduan",
+    "category": "Super Admin",
+    "title": "Super Admin: halaman utama dan editor panduan",
+    "summary": "Mengubah isi halaman promosi, tema, SEO, kontak, FAQ, dan artikel Panduan.",
+    "body": "## Halaman utama\nMenu **Halaman utama** mengatur isi situs promosi: hero, statistik, jenis usaha, fitur, galeri, langkah, tentang, harga, testimoni, **pertanyaan umum (FAQ)**, **kontak** (WhatsApp, email, jam layanan, media sosial), dan ajakan daftar. Setiap bagian bisa disembunyikan.\n- Coba tema lain tanpa menyimpan dengan membuka `/?tema=<nama-tema>` saat login sebagai Super Admin.\n- Kalau halaman utama dimatikan, pengunjung langsung diarahkan ke halaman login.\n- FAQ dan kontak juga dipakai chat AI untuk menjawab pengunjung, jadi isi selengkap mungkin.\n\n## Editor panduan\nMenu **Editor panduan** mengubah artikel di halaman Panduan (web dan aplikasi HP).\n- Setiap artikel punya kategori, judul, ringkasan, isi, gambar, serta **peran** dan **jenis usaha** yang melihatnya (kosong = semua). Artikel dengan peran **Super Admin** saja tidak tampil untuk toko maupun pengunjung.\n- Format isi: `## Subjudul`, `1.` langkah bernomor, `-` poin, `>` tips, `**tebal**`.\n- Artikel bawaan untuk fitur baru otomatis ditambahkan, kecuali pernah dihapus.\n\n> Panduan adalah sumber utama jawaban chat AI. Kalau AI menjawab kurang tepat soal fitur, perbaiki atau lengkapi artikelnya di sini."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-whatsapp",
+    "category": "Super Admin",
+    "title": "Super Admin: notifikasi WhatsApp",
+    "summary": "Menyambungkan wa-gateway, pesan otomatis, dan pesan tes.",
+    "body": "Notifikasi WhatsApp dikirim lewat layanan **wa-gateway** (folder `wa-gateway/`) yang berjalan di server.\n\n## Menyambungkan\n1. Jalankan wa-gateway dan pindai kode QR dengan nomor WhatsApp pengirim.\n2. Isi `WA_GATEWAY_URL` dan `WA_GATEWAY_TOKEN` di `.env` POS (token sama dengan di wa-gateway), lalu restart POS.\n3. Buka menu **WhatsApp**. Bagian **Sambungan** menunjukkan status.\n\n## Pesan otomatis\nBisa dinyalakan/dimatikan, mis. **ringkasan penjualan harian pukul 21.00 WIB** ke nomor telepon setiap toko. Ada kuota per usaha per hari (lebih kecil untuk trial/Gratis) supaya nomor tidak diblokir.\n\n## Kirim pesan tes\nKirim satu pesan ke nomor sendiri untuk memastikan sambungan berjalan.\n\n> Jangan memakai fitur ini untuk blast/promosi massal: nomor WhatsApp bisa diblokir."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-topup",
+    "category": "Super Admin",
+    "title": "Super Admin: topup, saldo VIP-Reseller, dan penarikan",
+    "summary": "Menyalakan menu Topup, saldo VIP, produk & harga, transaksi yang perlu dicek, saldo toko, dan penarikan.",
+    "body": "Toko menjual pulsa, paket data, token PLN, e-money, dan voucher game lewat VIP-Reseller. Rincian teknis ada di `docs/TOPUP.md`.\n\n## Menyambungkan\n1. Isi `VIP_RESELLER_API_ID` dan `VIP_RESELLER_API_KEY` di `.env`, lalu restart.\n2. Di dashboard VIP-Reseller: whitelist IP server dan isi URL callback `https://<domain>/api/topup/vip-callback`.\n3. Menu **Topup & saldo** › **Atur produk & harga** › **Sinkron sekarang**, lalu nyalakan menu Topup.\n\nKatalog disinkron otomatis tiap 10 menit. Produk yang stoknya habis di provider, sedang jam cut-off, atau gangguan otomatis tidak dijual sementara.\n\n## Saldo VIP-Reseller\nDicek tiap 15 menit dan dari setiap transaksi. Di bawah **Saldo VIP minimal** (bawaan Rp 300.000), semua produk topup dimatikan sementara dan Super Admin diberi tahu. Produk aktif lagi otomatis setelah saldo VIP diisi (manual di dashboard VIP-Reseller).\n\n## Transaksi masih diproses\nKalau koneksi ke VIP putus saat mengirim pesanan, pesanan tidak dikirim ulang. Sistem mencocokkannya dengan riwayat VIP. Yang tidak ketemu setelah 10 menit ditandai **perlu dicek**: periksa di riwayat VIP, lalu pilih berhasil (isi SN) atau **Gagal (kembalikan saldo)**.\n\n## Saldo toko dan penarikan\n- **Saldo per usaha**: deposit toko untuk berjualan topup. **Koreksi saldo** (nominal +/− dan alasan) tercatat di riwayat.\n- **Penarikan saldo**: transfer manual ke rekening toko, lalu tekan **Sudah ditransfer** (isi no. referensi) atau tolak dengan alasan (saldo kembali).\n- **Pengaturan**: untung platform per transaksi, untung toko bawaan, minimal/maksimal isi saldo, saldo maksimal per usaha, minimal & biaya penarikan, jeda antar penarikan."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-sosmed",
+    "category": "Super Admin",
+    "title": "Super Admin: upload media sosial ke Buffer",
+    "summary": "Mengunggah gambar/video promosi ke Cloudinary lalu menyimpannya sebagai draft Buffer.",
+    "body": "Menu **Upload media sosial** (kelompok Platform) membuat **draft** di Buffer dari gambar atau video. Tidak ada yang diterbitkan otomatis: periksa dan terbitkan dari Buffer.\n\n## Yang perlu disiapkan di server\n- Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` di `.env`.\n- CLI buffer-publisher yang sudah terhubung ke akun Buffer: isi `BUFFER_PUBLISHER_CLI` (path skrip) dan `BUFFER_CREDENTIALS` (path file kredensial) di `.env`, lalu restart.\n- Opsional: `SOCIAL_MEDIA_FOLDER` untuk nama folder di Cloudinary (bawaan arvepos-social).\n\n## Membuat draft\n1. Pilih file gambar (JPG, PNG, WebP, GIF) atau video (MP4, MOV, WebM, M4V), maksimal 100 MB.\n2. Pilih channel Buffer dan tulis caption (maksimal 5.000 karakter).\n3. Tekan **Unggah & buat draft Buffer**. File langsung dari browser ke Cloudinary, lalu server mengecek file itu di Cloudinary sebelum membuat draft.\n\n> Halaman memberi tahu bila Cloudinary atau Buffer belum diatur. Kredensial tidak pernah dikirim ke browser."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "seo-harga",
+    "category": "Super Admin",
+    "title": "Super Admin: halaman harga, sitemap, dan robots",
+    "summary": "Halaman /harga, sitemap.xml, robots.txt, dan alamat canonical untuk mesin pencari.",
+    "body": "## Halaman /harga\nHalaman harga publik membaca paket dari **Paket & harga**, jadi harga, batas, dan potongan tahunan selalu sama dengan yang ditagihkan. Ubah paket di sana; halaman ikut berubah.\n\n## Sitemap dan robots\n- `/sitemap.xml` berisi halaman publik: beranda (bila aktif), harga, unduh, panduan dan artikelnya (tanpa artikel Super Admin), privasi, syarat.\n- `/robots.txt` mengizinkan halaman publik, menutup API dan halaman admin, dan menyebut alamat sitemap.\n- Alamat lengkap memakai `APP_URL` di `.env`. Pastikan terisi alamat domain (mis. https://arvepos.com).\n\n> Bila Cloudflare \"Managed robots.txt\" aktif, isi robots dari Cloudflare bisa menggantikan robots aplikasi. Daftarkan sitemap juga di Google Search Console."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-chat-ai",
+    "category": "Super Admin",
+    "title": "Super Admin: chat AI (asisten dan CS otomatis)",
+    "summary": "Menyambungkan model (mis. 9router), batas harian, info tambahan, dan memantau pertanyaan pengunjung.",
+    "body": "Chat AI tampil di tiga tempat: **CS otomatis** di halaman utama dan Panduan untuk pengunjung, **asisten** di semua halaman aplikasi web, dan menu **Asisten AI** di aplikasi HP/komputer. Semua paket bisa memakainya.\n\n## Menyambungkan model\nIsi di `.env` lalu restart:\n- `AI_BASE_URL`: alamat endpoint bergaya OpenAI sampai `/v1`, mis. 9router di VPS yang sama (cek alamat & port di dashboard 9router).\n- `AI_MODEL`: nama model yang dipakai.\n- `AI_API_KEY`: kunci API bila diminta.\n\nDi menu **Chat AI**, bagian **Model** menampilkan status dan tombol uji koneksi.\n\n## Pengaturan\n- Nyalakan/matikan chat AI dan **topik bebas**. Bawaan: AI hanya menjawab soal aplikasi dan usaha; topik lain ditolak sopan supaya kuota tidak habis.\n- **Batas pertanyaan per hari**: paket Gratis, paket berbayar, dan per pengunjung halaman utama (0 = CS halaman utama mati).\n- **Nama asisten** dan **info tambahan** (promo, jam CS manusia, kebijakan) yang ikut dipakai AI.\n\n## Dari mana AI tahu jawabannya\nArtikel Panduan yang paling cocok dengan pertanyaan, daftar paket & harga, FAQ dan kontak halaman utama, info tambahan, dan untuk pengguna toko: ringkasan data tokonya sendiri sesuai izin perannya (omzet, terlaris, stok menipis). AI tidak bisa mengubah data atau melihat toko lain.\n\n## Pemakaian\nJumlah pertanyaan hari ini dan 7 hari, serta **pertanyaan terbaru pengunjung**. Pakai daftar ini untuk melengkapi FAQ dan info tambahan. Riwayat chat disimpan 90 hari."
+   },
+   {
+    "image": "",
+    "roles": [
+     "SUPERADMIN"
+    ],
+    "businessTypes": [],
+    "slug": "sa-server-backup",
+    "category": "Super Admin",
+    "title": "Super Admin: server, pembaruan, dan backup",
+    "summary": "Isi .env, memperbarui aplikasi, migrasi database otomatis, backup harian, dan memulihkan data.",
+    "body": "## Pengaturan server (.env)\nRahasia dan kunci hanya disimpan di `.env` di server, jangan dikirim lewat chat. Yang wajib: `DATABASE_URL`, `SESSION_SECRET`, dan `APP_URL` (alamat HTTPS publik). Yang opsional: iPaymu, email SMTP (verifikasi daftar dan lupa password), Cloudinary (gambar; tanpa Cloudinary gambar disimpan di server sendiri di folder `data/uploads`), WhatsApp, VIP-Reseller, chat AI, dan unduhan APK. Daftar lengkap ada di `.env.example`.\n\n## Memperbarui aplikasi\n1. Salin kode baru ke server, `npm ci`, lalu `npm run build`.\n2. Restart (mis. `pm2 restart pos`). **Migrasi database berjalan otomatis saat start**; data lama tetap ada.\n3. Cek log dengan `pm2 logs pos`.\n\n> Jangan menimpa database server dengan \"database kosong\": semua data toko akan hilang.\n\n## Backup\n- Jadwalkan `npm run backup` setiap hari, mis. cron `0 2 * * * cd /opt/pos && npm run backup`. Hasil diperiksa (integrity check) dan backup lebih tua dari 14 hari dihapus.\n- Salin ke luar server: isi `BACKUP_COPY_CMD` (mis. `rclone copy {file} gdrive:pos-backup`) dan `BACKUP_ENCRYPT_KEY` supaya salinannya terenkripsi. Simpan kata sandinya di pengelola password.\n- **Gambar** yang disimpan di server sendiri ada di folder `data/uploads` (bukan di database). Salin juga ke luar server, mis. cron `30 2 * * * rclone sync /opt/pos/data/uploads gdrive:pos-uploads`. Tidak perlu bila memakai Cloudinary.\n- Status backup terakhir tampil di **Kelola toko** › **Backup database**. Peringatan \"Belum ada backup\" berarti jadwal belum berjalan.\n\n## Memulihkan\n`BACKUP_ENCRYPT_KEY=... npm run backup:decrypt -- file.db.enc pulih.db`, hentikan aplikasi, ganti file database dengan hasilnya, lalu jalankan lagi.\n\n## Aplikasi HP\nTaruh file APK di `data/downloads/` (atau isi `ANDROID_APK_URL`) supaya halaman /unduh menawarkannya. `MIN_APP_BUILD` memaksa aplikasi lama memperbarui."
+   }
+  ]
+ },
+ "addedDefaultSlugs": [
+  "aplikasi-hp",
+  "aplikasi-linux",
+  "logo-struk",
+  "topup",
+  "asisten-ai",
+  "sa-kelola-toko",
+  "sa-pembayaran",
+  "sa-paket-harga",
+  "sa-halaman-utama-panduan",
+  "sa-whatsapp",
+  "sa-topup",
+  "sa-chat-ai",
+  "sa-server-backup",
+  "sa-sosmed",
+  "seo-harga"
+ ]
+}

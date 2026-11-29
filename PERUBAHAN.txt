@@ -1,0 +1,65 @@
+Semua perubahan pos-go sejak paket 4 November 2026 (sudah termasuk semua perbaikan 6 November).
+Salin isi folder pos-go/ ini menimpa proyekmu, lalu: cd web && npm ci && npm run build && cd .. && go build -o pos ./cmd/pos
+(go.mod berubah: wazero v1.9.0, go build mengunduhnya sekali.)
+
+BARU (14):
+  internal/core/contact.go
+  internal/core/push.go
+  internal/core/push_events.go
+  internal/core/push_fcm.go
+  internal/core/push_test.go
+  internal/core/push_web.go
+  internal/db/drizzle/0027_push_devices.sql
+  internal/server/push_api.go
+  web/public/push-sw.js
+  web/src/components/admin-push.tsx
+  web/src/components/contact-card.tsx
+  web/src/pages/app/admin-kontak.tsx
+  web/src/pages/public/kontak.tsx
+  web/src/runtime/prefetch.ts
+
+DIUBAH (41):
+  CUTOVER.md
+  cmd/pos/main.go
+  go.mod
+  go.sum
+  internal/content/guide.json
+  internal/core/accounts.go
+  internal/core/actions.go
+  internal/core/billing.go
+  internal/core/jobs.go
+  internal/core/sales.go
+  internal/core/topup.go
+  internal/core/webadmin.go
+  internal/db/db.go
+  internal/db/drizzle/meta/_journal.json
+  internal/server/auth_api.go
+  internal/server/jobs.go
+  internal/server/pages_public.go
+  internal/server/public_api.go
+  internal/server/seo.go
+  internal/server/seo_pages.go
+  internal/server/server.go
+  internal/server/web_actions.go
+  web/src/components/icons.tsx
+  web/src/components/landing/landing-page.tsx
+  web/src/components/nav.tsx
+  web/src/components/pos-terminal.tsx
+  web/src/components/queue-board.tsx
+  web/src/components/topup-terminal.tsx
+  web/src/components/ui.tsx
+  web/src/lib/guide-content.ts
+  web/src/lib/menu.ts
+  web/src/lib/shortcuts.ts
+  web/src/pages/app/admin.tsx
+  web/src/pages/app/shell.tsx
+  web/src/pages/public/guide-layout.tsx
+  web/src/pages/public/harga.tsx
+  web/src/pages/public/unduh.tsx
+  web/src/routes.tsx
+  web/src/runtime/page.tsx
+  web/src/shims/actions/landing.ts
+  web/src/shims/next-link.tsx
+
+DIHAPUS (0):
+  -
