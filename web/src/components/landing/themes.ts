@@ -21,11 +21,11 @@ export type ThemeTokens = {
 
 export const THEME_TOKENS: Record<ThemeId, ThemeTokens> = {
   segar: {
-    bg: "#f2f5fa",
-    surface: "#ffffff",
+    bg: "#ffffff",
+    surface: "#f5f7fa",
     ink: "#0b1a2e",
-    muted: "#5b6577",
-    line: "#d8dee8",
+    muted: "#556072",
+    line: "#e1e6ee",
     accent: "#0b223d",
     tag: "#f6c928",
     band: "#0b223d",

@@ -84,7 +84,8 @@ func init() {
 			ai = gin.H{"name": s.store.AISettings().AssistantName}
 		}
 		return gin.H{"landing": jsonRaw(core.OrderedJSON(core.LandingSchema, land)), "brand": s.store.Brand(), "plans": s.planViews(true), "user": publicUser(p.U),
-			"appsAvailable": core.AppsAvailable(), "stores": core.StoreLinks(), "queueProductUrl": antreanProductURL(), "ai": ai}, nil
+			"appsAvailable": core.AppsAvailable(), "stores": core.StoreLinks(), "queueProductUrl": antreanProductURL(), "ai": ai,
+			"trialDays": s.store.TrialDays()}, nil
 	})
 	publicPage("harga", func(p *pageCtx) (any, error) {
 		return gin.H{"brand": p.s.store.Brand(), "plans": p.s.planViews(true), "user": publicUser(p.U), "base": publicBaseURL(p.c), "trialDays": p.s.store.TrialDays()}, nil

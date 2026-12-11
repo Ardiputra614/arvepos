@@ -336,31 +336,8 @@ export function LandingEditor({ initial, uploadEnabled, planCount }: { initial: 
         </div>
         <Labeled label="Gambar besar (opsional)">
           {img(c.hero.image, (image) => patch("hero", { image }), "Gambar utama")}
-          <span className="mt-1 block text-xs text-muted">Tanpa gambar, sisi kanan menampilkan struk di bawah. Dengan gambar, struk tampil kecil di atas gambar.</span>
+          <span className="mt-1 block text-xs text-muted">Tampil utuh di bawah judul, sebaiknya tangkapan layar aplikasi 16:10 (mis. 1600×1000). Tanpa gambar, tampil tangkapan layar menu Kasir bawaan.</span>
         </Labeled>
-        <div className="rounded-lg border border-line p-3">
-          <p className="mb-3 text-sm font-medium">Isi struk</p>
-          <div className="space-y-3">
-            <Text label="Judul struk" value={c.hero.receiptTitle} max={30} onChange={(receiptTitle) => patch("hero", { receiptTitle })} />
-            <ListEditor
-              items={c.hero.receiptLines}
-              onChange={(receiptLines) => patch("hero", { receiptLines })}
-              max={8}
-              blank={{ label: "", value: "✓" }}
-              addLabel="Tambah baris"
-              render={(it, set) => (
-                <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
-                  <Text label="Baris" value={it.label} max={40} onChange={(label) => set({ ...it, label })} />
-                  <Text label="Kanan" value={it.value} max={16} onChange={(value) => set({ ...it, value })} />
-                </div>
-              )}
-            />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Text label="Baris total" value={c.hero.receiptTotalLabel} max={24} onChange={(receiptTotalLabel) => patch("hero", { receiptTotalLabel })} />
-              <Text label="Nilai total (juga di label kuning)" value={c.hero.receiptTotalValue} max={20} onChange={(receiptTotalValue) => patch("hero", { receiptTotalValue })} />
-            </div>
-          </div>
-        </div>
       </Panel>
 
       <h2 className="pt-2 font-semibold">Bagian halaman</h2>

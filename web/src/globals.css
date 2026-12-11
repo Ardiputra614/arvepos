@@ -196,110 +196,85 @@ body {
   outline-color: var(--lp-tag);
 }
 .lp-display {
-  font-size: clamp(2.4rem, 5.6vw, 4.6rem);
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-  font-weight: 800;
+  font-size: clamp(2.25rem, 4.6vw, 3.75rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-weight: 750;
   text-wrap: balance;
 }
 .lp-h2 {
-  font-size: clamp(1.8rem, 3.4vw, 2.75rem);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  font-weight: 800;
+  font-size: clamp(1.6rem, 2.6vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+  font-weight: 700;
   text-wrap: balance;
 }
-
-/* Struk termal di hero: kertas dengan tepi bawah bergerigi, keluar dari mulut printer saat halaman dibuka. */
-.lp-printer {
-  height: 18px;
-  border-radius: 10px 10px 6px 6px;
-  background: #1b2b26;
-  box-shadow: inset 0 -5px 0 #0c1512;
-}
-.lp-slot {
-  overflow: hidden;
-  margin: -6px 14px 0;
-  padding-bottom: 24px;
-}
-.lp-paper {
-  font-family: var(--font-mono);
-  background: #fffef9;
-  color: #16201c;
-  padding: 26px 22px 34px;
-  font-size: 13px;
-  line-height: 1.55;
-  box-shadow: 0 18px 30px -18px rgb(6 40 32 / 0.45);
-  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
-  animation: lp-print 1.5s cubic-bezier(0.3, 0.7, 0.2, 1) 0.15s both;
-}
-@keyframes lp-print {
-  from {
-    transform: translateY(-101%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-/* Label harga kuning, menempel setelah struk selesai keluar. */
-/* Di layer components supaya kelas utilitas (mis. absolute) tetap bisa menimpanya. */
+/* Tombol halaman utama: bentuk pil, tanpa bayangan. */
 @layer components {
-  .lp-tag {
-    background: var(--lp-tag);
-    color: #0b1a2e;
-    position: relative;
-    padding: 10px 16px 10px 26px;
-    border-radius: 4px 10px 10px 4px;
-    clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%);
+  .lp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    padding: 0.8125rem 1.5rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.25;
+    border: 1px solid transparent;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .lp-btn-sm {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
   }
 }
-.lp-tag::before {
-  content: "";
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  margin-top: -3px;
-  border-radius: 50%;
-  background: rgb(0 0 0 / 0.35);
+.lp-btn-primary {
+  background: var(--lp-accent);
+  color: var(--lp-accent-ink);
 }
-.lp-tag-pro {
-  background: var(--lp-protag-bg);
-  color: var(--lp-protag-ink);
+.lp-btn-primary:hover {
+  background: color-mix(in srgb, var(--lp-accent) 86%, var(--lp-ink));
 }
-.lp-tag-pro::before {
-  background: currentColor;
-  opacity: 0.4;
+.lp-btn-ghost {
+  border-color: var(--lp-line);
+  color: var(--lp-ink);
 }
-.lp-tag-in {
-  animation: lp-stick 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) 1.55s both;
+.lp-btn-ghost:hover {
+  border-color: var(--lp-ink);
 }
-@keyframes lp-stick {
-  from {
-    opacity: 0;
-    transform: rotate(-6deg) scale(1.25);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-6deg) scale(1);
-  }
+.lp-btn-tag {
+  background: var(--lp-tag);
+  color: #0b1a2e;
 }
-@media (prefers-reduced-motion: reduce) {
-  .lp-paper,
-  .lp-tag-in {
-    animation: none;
-  }
-  .lp-tag-in {
-    transform: rotate(-6deg);
-  }
+.lp-btn-tag:hover {
+  background: color-mix(in srgb, var(--lp-tag) 88%, #000);
 }
+/* Tombol di atas pita gelap (hero dan ajakan penutup). */
+.lp-btn-onband {
+  border-color: color-mix(in srgb, var(--lp-band-ink) 45%, transparent);
+  color: var(--lp-band-ink);
+}
+.lp-btn-onband:hover {
+  border-color: var(--lp-band-ink);
+}
+.lp-band {
+  background: var(--lp-band);
+  color: var(--lp-band-ink);
+}
+.lp-band-muted {
+  color: color-mix(in srgb, var(--lp-band-ink) 72%, transparent);
+}
+/* Bingkai tangkapan layar. */
+.lp-shot {
+  box-shadow: 0 30px 60px -40px rgb(11 26 46 / 0.45);
+}
+
 .lp-faq summary::-webkit-details-marker {
   display: none;
 }
 .lp-faq details[open] .lp-faq-icon {
-  transform: rotate(45deg);
+  transform: rotate(180deg);
 }
 
 /* Kotak inisial produk tanpa gambar di kasir: warna lembut berbeda per huruf awal. */

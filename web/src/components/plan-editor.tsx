@@ -89,7 +89,7 @@ export function PlanEditor({ plan, users }: { plan: PlanRow; users: number }) {
         ))}
       </fieldset>
       <div className="space-y-2">
-        {plan.isFree ? null : <Check name="highlight" label='Tandai "Paling populer"' defaultChecked={plan.highlight} />}
+        {plan.isFree ? null : <Check name="highlight" label='Tandai "Disarankan"' defaultChecked={plan.highlight} />}
         <Check name="receiptBranding" label="Tulisan promosi di struk" hint='Contoh: "Dibuat dengan Kasirku" di bawah struk.' defaultChecked={plan.receiptBranding} />
         <Check name="active" label="Dijual" defaultChecked={plan.active} hint="Paket yang tidak dijual tetap berlaku dan bisa diperpanjang oleh pelanggan lamanya." />
       </div>
