@@ -374,7 +374,7 @@ export function LandingPage({ content: c, theme, brand, plans, trialDays, appHre
           </FooterCol>
         </div>
         <div className="mx-auto mt-12 flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-2 border-t border-[var(--lp-line)] pt-6 text-xs text-[var(--lp-muted)]">
-          <span>© {new Date().getFullYear()} {brand.name}</span>
+          <span>© {new Date().getFullYear()} {brand.name} · uji deploy</span>
           {queueProductUrl ? (
             <a href={queueProductUrl} className="hover:text-[var(--lp-ink)] hover:underline">
               Butuh antrean saja (klinik, bank, kantor)? Lihat aplikasi antrean kami
