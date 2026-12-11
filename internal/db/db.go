@@ -28,6 +28,9 @@ var migrations embed.FS
 
 // Open membuka (atau membuat) file database dan menjalankan migrasi yang belum dijalankan.
 func Open(path string) (*sql.DB, error) {
+	if IsPostgresURL(path) {
+		return openPostgres(path)
+	}
 	if path != ":memory:" && !strings.HasPrefix(path, "file:") {
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			return nil, err
@@ -103,7 +106,13 @@ func Migrate(d *sql.DB) error {
 		if err != nil {
 			return fmt.Errorf("file migrasi %s tidak ada: %w", e.Tag, err)
 		}
-		for _, stmt := range strings.Split(string(body), "--> statement-breakpoint") {
+		stmts := strings.Split(string(body), "--> statement-breakpoint")
+		if e.Tag == "0030_product_units" {
+			if stmts, err = adaptSellUnits(tx, stmts); err != nil {
+				return err
+			}
+		}
+		for _, stmt := range stmts {
 			if strings.TrimSpace(stmt) == "" {
 				continue
 			}
@@ -117,4 +126,40 @@ func Migrate(d *sql.DB) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// adaptSellUnits: database dari varian 1.5.24 lain (tabel sell_units, kolom sale_items.unit_name/unit_factor sudah ada)
+// dipindahkan ke struktur product_packagings. Satuan dengan isi pecahan dibulatkan (minimal 2).
+// Database tanpa sell_units menjalankan migrasi 0030 apa adanya.
+func adaptSellUnits(tx *sql.Tx, stmts []string) ([]string, error) {
+	var n int
+	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'sell_units'`).Scan(&n); err != nil || n == 0 {
+		return stmts, err
+	}
+	out := []string{}
+	for _, s := range stmts {
+		t := strings.TrimSpace(s)
+		if strings.HasPrefix(t, "ALTER TABLE sale_items ADD COLUMN unit_") {
+			continue // sudah ada
+		}
+		out = append(out, s)
+	}
+	out = append(out,
+		`INSERT INTO product_packagings (id, tenant_id, product_id, name, factor, barcode, price, member_price, wholesale_price,
+			effective_price, effective_member_price, effective_wholesale_price, created_at)
+		WITH b AS (
+			SELECT su.*, su.rowid AS rid, max(2, CAST(round(su.factor) AS INTEGER)) AS f, p.price AS bp, p.member_price AS bm, p.wholesale_price AS bw
+			FROM sell_units su JOIN products p ON p.id = su.product_id AND p.tenant_id = su.tenant_id
+		), e AS (
+			SELECT *, CASE WHEN price > 0 THEN price ELSE bp * f END AS ep FROM b
+		), m AS (
+			SELECT *, CASE WHEN member_price > 0 THEN member_price WHEN bm > 0 AND bm <> bp THEN bm * f ELSE ep END AS em FROM e
+		)
+		SELECT id, tenant_id, product_id, name, f, coalesce(barcode, ''), nullif(price, 0), nullif(member_price, 0), nullif(wholesale_price, 0),
+			ep, em, CASE WHEN wholesale_price > 0 THEN wholesale_price WHEN bw > 0 AND bw <> bm THEN bw * f ELSE em END, unixepoch()
+		FROM m ORDER BY rid`,
+		`UPDATE sale_items SET unit_factor = max(1, CAST(round(unit_factor) AS INTEGER)) WHERE unit_factor IS NOT NULL`,
+		`DROP TABLE sell_units`,
+	)
+	return out, nil
 }

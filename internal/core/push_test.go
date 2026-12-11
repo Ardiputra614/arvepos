@@ -52,9 +52,14 @@ func TestWebPushEncryptAndVapid(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer srv.Close()
+	if webPushHostAllowed("169.254.169.254") || webPushHostAllowed("10.0.0.5") || webPushHostAllowed("fcm.googleapis.com.jahat.example") ||
+		webPushHostAllowed("jahatpush.apple.com") || !webPushHostAllowed("fcm.googleapis.com") || !webPushHostAllowed("updates.push.services.mozilla.com") {
+		t.Fatal("daftar layanan push resmi salah")
+	}
 	old := pushHTTP
 	pushHTTP = srv.Client()
-	defer func() { pushHTTP = old }()
+	webPushAllowAny = true
+	defer func() { pushHTTP = old; webPushAllowAny = false }()
 	keys := `{"p256dh":"` + b64url(ua.PublicKey().Bytes()) + `","auth":"` + b64url(auth) + `"}`
 	endpoint := srv.URL + "/push/abc"
 	if !ValidWebSubscription(endpoint, b64url(ua.PublicKey().Bytes()), b64url(auth)) || ValidWebSubscription("http://x/y", b64url(ua.PublicKey().Bytes()), b64url(auth)) {
@@ -280,5 +285,40 @@ func TestBuildShiftReport(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Fatalf("laporan tanpa %q", want)
 		}
+	}
+}
+
+func TestWilayah(t *testing.T) {
+	if n := len(Regions("")); n != 38 {
+		t.Fatalf("provinsi %d", n)
+	}
+	bdg := ""
+	for _, r := range Regions("32") {
+		if r.Name == "Kota Bandung" {
+			bdg = r.Code
+		}
+	}
+	if bdg == "" || len(Regions(bdg)) < 10 {
+		t.Fatalf("Kota Bandung %q", bdg)
+	}
+	d := Regions(bdg)[0].Code
+	if err := ValidateRegion("32", bdg, d); err != nil {
+		t.Fatal(err)
+	}
+	if ValidateRegion("31", bdg, d) == nil || ValidateRegion("32", bdg, "32.01.01") == nil || ValidateRegion("", "", "") == nil {
+		t.Fatal("wilayah tidak cocok harus ditolak")
+	}
+	for raw, want := range map[string]string{"0812 3456 7890": "081234567890", "+62-812-3456-7890": "+6281234567890"} {
+		if got, err := NormalizeStorePhone(raw); err != nil || got != want {
+			t.Fatalf("%q → %q %v", raw, got, err)
+		}
+	}
+	for _, bad := range []string{"", "12345", "0012345678", "08abc"} {
+		if _, err := NormalizeStorePhone(bad); err == nil {
+			t.Fatalf("%q harus ditolak", bad)
+		}
+	}
+	if !strings.Contains(RegionText(d, bdg, "32"), "Kota Bandung, Jawa Barat") {
+		t.Fatal(RegionText(d, bdg, "32"))
 	}
 }

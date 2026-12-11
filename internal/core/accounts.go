@@ -76,6 +76,8 @@ func (s *Store) SendVerifyEmail(userID, name, email string) bool {
 type RegisterInput struct {
 	StoreName, Name, Email, Password, BusinessType string
 	Sample                                         bool
+	// Alamat toko lengkap, wajib saat daftar (web dan aplikasi HP).
+	Location StoreLocation
 }
 
 type Registered struct {
@@ -106,6 +108,10 @@ func (s *Store) Register(in RegisterInput, allowIP func() (bool, int)) (*Registe
 	case JSLen(in.Password) > 72 || len(in.Password) > 72:
 		return nil, BusinessError("Password maksimal 72 karakter")
 	}
+	loc := in.Location
+	if err := loc.Validate(); err != nil {
+		return nil, err
+	}
 	btype := "UMUM"
 	if IsBusinessType(in.BusinessType) && in.BusinessType != "ANTREAN" {
 		btype = in.BusinessType
@@ -132,8 +138,9 @@ func (s *Store) Register(in RegisterInput, allowIP func() (bool, int)) (*Registe
 	out := &Registered{TenantID: NewUUID(), UserID: NewUUID(), Role: "OWNER", Name: name, PasswordHash: hash, NeedsVerify: verifyNeeded}
 	now := Now()
 	err = s.tx(func(tx *sql.Tx) error {
-		if _, e := tx.Exec(`INSERT INTO tenants (id, name, slug, business_type, trial_ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			out.TenantID, store, slug, btype, now.Add(TrialDays*24*time.Hour).Unix(), now.Unix()); e != nil {
+		if _, e := tx.Exec(`INSERT INTO tenants (id, name, slug, business_type, trial_ends_at, created_at, address, phone, province_code, regency_code, district_code)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			out.TenantID, store, slug, btype, now.Add(time.Duration(s.TrialDays())*24*time.Hour).Unix(), now.Unix(), loc.Address, loc.Phone, loc.Province, loc.Regency, loc.District); e != nil {
 			return e
 		}
 		var verified any

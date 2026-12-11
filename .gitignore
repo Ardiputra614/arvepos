@@ -2,11 +2,15 @@
 .env
 .env.neon
 .env.neon.bak
+.env.*
 
-# Binaries
-pos
-pos.pre-ai-fix
-pos.pre-nav-opt
+# Rahasia push notifikasi (lihat PANDUAN-NOTIFIKASI.md)
+firebase-akun-layanan.json
+google-services.json
+
+# Binaries (hanya di akar repo, supaya folder cmd/pos tetap masuk)
+/pos
+/pos.pre-*
 *.exe
 
 # Node modules

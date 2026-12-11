@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatRupiah } from "@/lib/format";
 import { Card, Empty, PageHeader, StatCard } from "@/components/ui";
+import { BetaCard, type BetaStatus } from "@/components/beta-card";
 import { Icon } from "@/components/icons";
 import { BUSINESS_TYPE_INFO, type BusinessType } from "@/lib/business-types";
 import { QueueDashboard, type QueueDashboardData } from "@/components/queue-dashboard";
@@ -8,7 +9,7 @@ import { WithPage, useTitle } from "@/runtime/page";
 import { useUser } from "@/pages/app/shell";
 
 // Padanan app/(app)/dashboard/page.tsx.
-const METHOD_LABEL: Record<string, string> = { CASH: "Tunai", QRIS: "QRIS", CARD: "Kartu", TRANSFER: "Transfer" };
+const METHOD_LABEL: Record<string, string> = { CASH: "Tunai", QRIS: "QRIS", CARD: "Kartu", TRANSFER: "Transfer", TEMPO: "Tempo (piutang)" };
 const METHOD_COLOR: Record<string, string> = { CASH: "bg-brand", QRIS: "bg-tag", CARD: "bg-[#3d6fd8]", TRANSFER: "bg-[#8a5cd1]" };
 
 type Summary = {
@@ -19,7 +20,8 @@ type Summary = {
   paymentMethods: { method: string; total: number }[];
   highlights: { key: string; label: string; value: string; hint?: string; tone: "green" | "yellow" | "blue" | "purple" | "coral" | "white"; href?: string }[];
 };
-type Data = ({ queueOnly: false; summary: Summary; unread: number; hour: number }) | ({ queueOnly: true } & QueueDashboardData);
+type Attention = Summary["highlights"];
+type Data = ({ queueOnly: false; summary: Summary; unread: number; hour: number; attention?: Attention; beta?: BetaStatus | null }) | ({ queueOnly: true } & QueueDashboardData);
 
 export default function DashboardPage() {
   useTitle("Dashboard");
@@ -27,7 +29,7 @@ export default function DashboardPage() {
   return <WithPage<Data> name="dashboard">{(data) => (data.queueOnly ? <QueueDashboard user={user} data={data} /> : <Dashboard data={data} />)}</WithPage>;
 }
 
-function Dashboard({ data }: { data: { summary: Summary; unread: number; hour: number } }) {
+function Dashboard({ data }: { data: { summary: Summary; unread: number; hour: number; attention?: Attention; beta?: BetaStatus | null } }) {
   const user = useUser();
   const summary = data.summary;
   const { lowStock } = summary;
@@ -44,6 +46,7 @@ function Dashboard({ data }: { data: { summary: Summary; unread: number; hour: n
 
   const showProfit = user.role !== "CASHIER";
   const highlights = summary.highlights ?? [];
+  const attention = data.attention ?? [];
   const notifications = { length: data.unread };
   const hour = data.hour;
   const greeting = hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang" : hour < 18 ? "Selamat sore" : "Selamat malam";
@@ -79,6 +82,21 @@ function Dashboard({ data }: { data: { summary: Summary; unread: number; hour: n
           {lowStock > 0 ? <Link href="/stock" className="inline-flex rounded-full bg-white/20 px-3 py-1 text-xs font-semibold hover:bg-white/30">Lihat produk →</Link> : null}
         </StatCard>
       </div>
+
+      {attention.length ? (
+        <section className="mt-6" data-testid="attention">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.14em] text-muted">Perlu perhatian</h2>
+          <div className={`grid gap-4 sm:grid-cols-2 ${attention.length >= 3 ? "lg:grid-cols-4" : ""}`}>
+            {attention.map((h) => (
+              <StatCard key={h.key} tone={h.tone} label={h.label} value={h.value} hint={h.hint}>
+                {h.href ? <Link href={h.href} className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${h.tone === "white" || h.tone === "yellow" ? "bg-ink/10 hover:bg-ink/15" : "bg-white/20 hover:bg-white/30"}`}>Buka →</Link> : null}
+              </StatCard>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {data.beta ? <BetaCard beta={data.beta} /> : null}
 
       {highlights.length ? (
         <section className="mt-6">

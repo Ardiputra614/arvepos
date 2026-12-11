@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -285,6 +286,10 @@ func (s *Server) webReceipt(c *gin.Context) {
 		c.String(404, "Struk tidak ditemukan")
 		return
 	}
+	if doc := notaDoc(c); doc != "" {
+		writeNota(c, d, doc)
+		return
+	}
 	width := 80
 	if n, _ := strconv.ParseFloat(c.Query("width"), 64); n == 58 {
 		width = 58
@@ -333,6 +338,27 @@ func (s *Server) downloadAndroid(c *gin.Context) {
 	h.Set("Cache-Control", "no-cache")
 	h.Set("X-Content-Type-Options", "nosniff")
 	c.DataFromReader(200, local.Size, "application/vnd.android.package-archive", f, nil)
+}
+
+// downloadPrintHelper: GET /unduh/cetak-windows. Program bantu cetak untuk Windows (arvepos-cetak.exe), ditaruh admin
+// di folder unduhan (DOWNLOAD_DIR) berdampingan dengan APK.
+func (s *Server) downloadPrintHelper(c *gin.Context) {
+	f, err := os.Open(filepath.Join(core.DownloadDir(), "arvepos-cetak.exe"))
+	if err != nil {
+		c.Data(404, "text/plain; charset=utf-8", []byte("ARVEPoS Cetak untuk Windows belum tersedia di server ini. Minta file arvepos-cetak.exe ke admin."))
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		c.Data(404, "text/plain; charset=utf-8", []byte("ARVEPoS Cetak untuk Windows belum tersedia di server ini."))
+		return
+	}
+	h := c.Writer.Header()
+	h.Set("Content-Disposition", `attachment; filename="arvepos-cetak.exe"`)
+	h.Set("Cache-Control", "no-cache")
+	h.Set("X-Content-Type-Options", "nosniff")
+	c.DataFromReader(200, st.Size(), "application/octet-stream", f, nil)
 }
 
 var _ = json.Marshal

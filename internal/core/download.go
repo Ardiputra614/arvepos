@@ -17,11 +17,10 @@ import (
 // Padanan lib/app-download.ts: unduhan APK Android dan tautan toko aplikasi.
 
 func DownloadDir() string {
-	db := os.Getenv("DATABASE_URL")
-	if db == "" {
-		db = "./data/pos.db"
+	if dir := strings.TrimSpace(os.Getenv("DOWNLOAD_DIR")); dir != "" {
+		return dir
 	}
-	return filepath.Join(filepath.Dir(db), "downloads")
+	return filepath.Join(serverDataDir(), "downloads")
 }
 
 func externalApkURL() string {

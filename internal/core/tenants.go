@@ -2,16 +2,23 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"math"
+	"os"
+	"strconv"
 	"strings"
 	"time"
+
+	"posgo/internal/content"
 )
 
 // Padanan lib/plans.ts, lib/subscription.ts, lib/company.ts, lib/config.ts.
 
 const (
 	PlatformSlug       = "platform"
-	TrialDays          = 7
+	TrialDays          = 14 // bawaan; Super Admin bisa mengubah lewat Admin › Paket (Store.TrialDays)
+	MinTrialDays       = 1
+	MaxTrialDays       = 60
 	InactiveDays       = 180
 	InactiveNoticeDays = 15
 	OfflineLeaseDays   = 7
@@ -41,6 +48,9 @@ type Tenant struct {
 	TaxRate                 float64
 	ServiceRate             float64 // biaya layanan (service charge) %, 0 = mati
 	ServiceLabel            *string
+	ProvinceCode            *string
+	RegencyCode             *string
+	DistrictCode            *string
 	Plan, BusinessType      string
 	ParentTenantID          *string
 	BranchQuota             int
@@ -59,12 +69,13 @@ type Tenant struct {
 	DepositBalance          int64
 	TopupSettings           *string
 	CreatedAt               time.Time
+	PosSettings             *string
 }
 
 const tenantCols = `id, name, slug, address, phone, tax_rate, plan, business_type, parent_tenant_id, branch_quota,
 	receipt_footer, receipt_logo, plan_expires_at, status, trial_ends_at, trial_notice_level, queue_settings, queue_key,
 	feature_settings, plan_code, renew_notice_level, renew_notice_for, last_login_at, deposit_balance, topup_settings, created_at,
-	service_rate, service_label`
+	service_rate, service_label, province_code, regency_code, district_code, pos_settings`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -75,7 +86,7 @@ func scanTenant(r scanner) (*Tenant, error) {
 	if err := r.Scan(&t.ID, &t.Name, &t.Slug, &t.Address, &t.Phone, &t.TaxRate, &t.Plan, &t.BusinessType, &t.ParentTenantID,
 		&t.BranchQuota, &t.ReceiptFooter, &t.ReceiptLogo, &exp, &t.Status, &trial, &t.TrialNoticeLevel, &t.QueueSettings,
 		&t.QueueKey, &t.FeatureSettings, &t.PlanCode, &t.RenewNoticeLevel, &renewFor, &lastLogin, &t.DepositBalance,
-		&t.TopupSettings, &created, &t.ServiceRate, &t.ServiceLabel); err != nil {
+		&t.TopupSettings, &created, &t.ServiceRate, &t.ServiceLabel, &t.ProvinceCode, &t.RegencyCode, &t.DistrictCode, &t.PosSettings); err != nil {
 		return nil, err
 	}
 	t.PlanExpiresAt, t.TrialEndsAt, t.RenewNoticeFor, t.LastLoginAt = toTime(exp), toTime(trial), toTime(renewFor), toTime(lastLogin)
@@ -435,4 +446,125 @@ func ServiceAndTax(taxable, serviceRate, taxRate float64) (service, tax float64)
 	}
 	tax = JSRound((taxable + service) * taxRate / 100)
 	return service, tax
+}
+
+// LocationComplete: alamat jalan, nomor HP, dan wilayah (provinsi, kab/kota, kecamatan) sudah terisi.
+func (t *Tenant) LocationComplete() bool {
+	nz := func(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
+	return t != nil && nz(t.Address) && nz(t.Phone) && nz(t.ProvinceCode) && nz(t.RegencyCode) && nz(t.DistrictCode)
+}
+
+// RegionText: "Kec. …, Kota …, Provinsi" atau "" bila belum diisi.
+func (t *Tenant) RegionText() string {
+	if t == nil || t.DistrictCode == nil || t.RegencyCode == nil || t.ProvinceCode == nil {
+		return ""
+	}
+	return RegionText(*t.DistrictCode, *t.RegencyCode, *t.ProvinceCode)
+}
+
+// TrialDays: lama trial untuk usaha yang baru mendaftar (pengaturan Super Admin, bawaan 14 hari).
+// Usaha yang sudah terdaftar tetap memakai tanggal akhir trial yang tercatat saat mendaftar.
+func (s *Store) TrialDays() int {
+	if n, err := strconv.Atoi(strings.TrimSpace(s.Setting("trial_days"))); err == nil && n >= MinTrialDays && n <= MaxTrialDays {
+		return n
+	}
+	return TrialDays
+}
+
+func (s *Store) SetTrialDays(raw string) error {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < MinTrialDays || n > MaxTrialDays {
+		return BusinessError("Lama trial harus " + itoa(MinTrialDays) + "–" + itoa(MaxTrialDays) + " hari")
+	}
+	return s.SetSetting("trial_days", itoa(n))
+}
+
+// Info pembelian paket di aplikasi versi Play Store (pengaturan Super Admin, bawaan mati).
+// Bila nyala, layar Langganan aplikasi Play menampilkan daftar paket dan harga serta tulisan "Pembelian paket
+// melalui: <situs>" (tanpa tombol atau tautan), dan notifikasi langganan ikut menyebut situs itu.
+// Bisa dimatikan kapan saja dari server tanpa memperbarui aplikasi (misalnya bila diminta Google).
+func (s *Store) PlayPurchaseInfo() bool { return s.Setting("play_purchase_info") == "1" }
+
+func (s *Store) SetPlayPurchaseInfo(on bool) error {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	return s.SetSetting("play_purchase_info", v)
+}
+
+// PurchaseSite: nama situs untuk ditulis di aplikasi, mis. "arvepos.com" (dari APP_URL, tanpa https:// dan www.).
+func PurchaseSite() string {
+	u := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_URL")), "/")
+	for _, p := range []string{"https://", "http://", "www."} {
+		u = strings.TrimPrefix(u, p)
+	}
+	return u
+}
+
+// TrialPlaceholder: teks halaman utama dan panduan bawaan memakai "{trialDays}" supaya ikut pengaturan lama trial.
+const TrialPlaceholder = "{trialDays}"
+
+func (s *Store) FillTrial(text string) string {
+	return strings.ReplaceAll(text, TrialPlaceholder, itoa(s.TrialDays()))
+}
+
+// LandingPublic: isi halaman utama untuk pengunjung ({trialDays} sudah diganti angka). Editor admin memakai Landing().
+func (s *Store) LandingPublic() map[string]any {
+	land := s.Landing()
+	b, err := json.Marshal(land)
+	if err != nil || !strings.Contains(string(b), TrialPlaceholder) {
+		return land
+	}
+	var out map[string]any
+	if json.Unmarshal([]byte(strings.ReplaceAll(string(b), TrialPlaceholder, itoa(s.TrialDays()))), &out) != nil {
+		return land
+	}
+	out["order"] = NormalizeOrder(out["order"])
+	return out
+}
+
+// GuidePublic: panduan untuk pembaca ({trialDays} sudah diganti angka). Editor admin memakai Guide().
+func (s *Store) GuidePublic() content.Guide {
+	g := s.Guide()
+	arts := make([]content.GuideArticle, len(g.Articles))
+	for i, a := range g.Articles {
+		a.Title, a.Summary, a.Body = s.FillTrial(a.Title), s.FillTrial(a.Summary), s.FillTrial(a.Body)
+		arts[i] = a
+	}
+	g.Articles = arts
+	return g
+}
+
+// SetBranchActive: Owner menonaktifkan atau mengaktifkan kembali cabang (bukan usaha induk). Data cabang tetap tersimpan
+// dan cabang yang nonaktif tidak dihitung dalam kuota dipakai.
+func (s *Store) SetBranchActive(actor *CurrentUser, branchID string, active bool) error {
+	if actor.Role != "OWNER" {
+		return BusinessError("Hanya Owner yang bisa mengatur cabang.")
+	}
+	company, _ := s.CompanyOf(actor.TenantID)
+	if company == nil {
+		return BusinessError("Usaha tidak ditemukan.")
+	}
+	if branchID == company.ID {
+		return BusinessError("Usaha induk tidak bisa dinonaktifkan. Yang bisa dinonaktifkan hanya cabangnya.")
+	}
+	if !active && branchID == actor.TenantID {
+		return BusinessError("Pindah ke usaha lain dulu sebelum menonaktifkan usaha ini.")
+	}
+	if active && s.UsedQuota(company.ID) >= s.EffectiveQuota(company, Now()) {
+		return BusinessError("Kuota cabang penuh. Naikkan kuota di Langganan dulu.")
+	}
+	status := "suspended"
+	if active {
+		status = "active"
+	}
+	res, err := s.DB.Exec(`UPDATE tenants SET status = ? WHERE id = ? AND parent_tenant_id = ?`, status, branchID, company.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return BusinessError("Cabang tidak ditemukan.")
+	}
+	return nil
 }

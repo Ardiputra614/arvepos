@@ -24,6 +24,11 @@ export function CustomerForm() {
       <Field label="Email">
         <Input name="email" type="email" />
       </Field>
+      <div className="sm:col-span-2">
+        <Field label="Alamat (untuk nota besar dan surat jalan)">
+          <Input name="address" maxLength={200} />
+        </Field>
+      </div>
       <Field label="Level harga">
         <Select name="customerType" defaultValue="GENERAL">
           <option value="GENERAL">Umum</option>

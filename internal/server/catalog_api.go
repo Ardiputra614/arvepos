@@ -3,6 +3,7 @@ package server
 import (
 	"net/mail"
 	"os"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -18,14 +19,14 @@ func publicBaseURL(c *gin.Context) string {
 	if v := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_URL")), "/"); v != "" {
 		return v
 	}
-	host := c.GetHeader("X-Forwarded-Host")
+	host := forwardedHeader(c, "X-Forwarded-Host")
 	if host == "" {
 		host = c.Request.Host
 	}
 	if host == "" {
 		host = "localhost:3000"
 	}
-	proto := c.GetHeader("X-Forwarded-Proto")
+	proto := forwardedHeader(c, "X-Forwarded-Proto")
 	if proto == "" {
 		proto = "https"
 		if strings.HasPrefix(host, "localhost") || strings.HasPrefix(host, "127.") {
@@ -64,6 +65,7 @@ type productRow struct {
 	VariantLabel   *string            `json:"variantLabel"`
 	HasVariants    bool               `json:"hasVariants"`
 	VariantAttrs   []core.VariantAttr `json:"variantAttrs"`
+	Units          []core.ProductUnit `json:"units"`
 	OptionGroupIDs []string           `json:"optionGroupIds"`
 }
 
@@ -78,8 +80,8 @@ func (s *Server) apiProducts(c *gin.Context) {
 	where, args := `p.tenant_id = ? AND p.deleted_at IS NULL`, []any{a.User.TenantID}
 	if q != "" {
 		like := "%" + q + "%"
-		where += ` AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ?)`
-		args = append(args, like, like, like)
+		where += ` AND (lower(p.name) LIKE lower(?) OR lower(p.sku) LIKE lower(?) OR lower(p.barcode) LIKE lower(?) OR EXISTS (SELECT 1 FROM product_packagings u WHERE u.tenant_id = p.tenant_id AND u.product_id = p.id AND u.retired_at IS NULL AND lower(u.barcode) LIKE lower(?)))`
+		args = append(args, like, like, like, like)
 	}
 	args = append(args, limit, offset)
 	rows, err := s.db.Query(`SELECT p.id, p.sku, p.barcode, p.name, p.product_type, p.unit, p.price, p.member_price, p.wholesale_price,
@@ -90,7 +92,7 @@ func (s *Server) apiProducts(c *gin.Context) {
 		return
 	}
 	items := []productRow{}
-	var parents []string
+	var parents, ids []string
 	for rows.Next() {
 		var p productRow
 		var opts *string
@@ -108,11 +110,18 @@ func (s *Server) apiProducts(c *gin.Context) {
 			parents = append(parents, p.ID)
 		}
 		items = append(items, p)
+		ids = append(ids, p.ID)
 	}
 	rows.Close()
 	groups, _ := core.ProductGroupIDs(s.db, a.User.TenantID, parents)
+	units, err := core.ListProductUnits(s.db, a.User.TenantID, ids)
+	if err != nil {
+		apiError(c, 500, "internal", "Data gagal dimuat.")
+		return
+	}
 	base := publicBaseURL(c)
 	for i := range items {
+		items[i].Units = units[items[i].ID]
 		items[i].OptionGroupIDs = []string{}
 		if items[i].ParentID == nil && groups[items[i].ID] != nil {
 			items[i].OptionGroupIDs = groups[items[i].ID]
@@ -171,11 +180,11 @@ func (s *Server) apiCustomers(c *gin.Context) {
 	where, args := `tenant_id = ?`, []any{a.User.TenantID}
 	if q != "" {
 		like := "%" + q + "%"
-		where += ` AND (name LIKE ? OR phone LIKE ?)`
+		where += ` AND (lower(name) LIKE lower(?) OR lower(phone) LIKE lower(?))`
 		args = append(args, like, like)
 	}
 	args = append(args, limit, offset)
-	rows, err := s.db.Query(`SELECT id, name, phone, email, customer_type, points FROM customers WHERE `+where+` ORDER BY name ASC, id ASC LIMIT ? OFFSET ?`, args...)
+	rows, err := s.db.Query(`SELECT id, name, phone, email, customer_type, points, address FROM customers WHERE `+where+` ORDER BY name ASC, id ASC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		apiError(c, 500, "internal", "Data gagal dimuat.")
 		return
@@ -188,11 +197,12 @@ func (s *Server) apiCustomers(c *gin.Context) {
 		Email        *string `json:"email"`
 		CustomerType string  `json:"customerType"`
 		Points       int64   `json:"points"`
+		Address      *string `json:"address"`
 	}
 	items := []cust{}
 	for rows.Next() {
 		var x cust
-		if rows.Scan(&x.ID, &x.Name, &x.Phone, &x.Email, &x.CustomerType, &x.Points) == nil {
+		if rows.Scan(&x.ID, &x.Name, &x.Phone, &x.Email, &x.CustomerType, &x.Points, &x.Address) == nil {
 			items = append(items, x)
 		}
 	}
@@ -202,6 +212,8 @@ func (s *Server) apiCustomers(c *gin.Context) {
 	}
 	c.JSON(200, gin.H{"items": items, "nextOffset": next})
 }
+
+var customerIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func (s *Server) apiCreateCustomer(c *gin.Context) {
 	a := s.authenticate(c, core.PermCustomersManage)
@@ -225,6 +237,11 @@ func (s *Server) apiCreateCustomer(c *gin.Context) {
 	phone, ok2 := str("phone")
 	email, ok3 := str("email")
 	ctype, ok4 := str("customerType")
+	address, ok5 := str("address")
+	if !ok5 || utf8.RuneCountInString(address) > 200 {
+		apiError(c, 422, "invalid_request", "Alamat maksimal 200 karakter")
+		return
+	}
 	if !ok1 || name == "" {
 		apiError(c, 422, "invalid_request", "Nama wajib diisi")
 		return
@@ -247,14 +264,32 @@ func (s *Server) apiCreateCustomer(c *gin.Context) {
 		return
 	}
 	id := core.NewUUID()
+	// Pelanggan yang dibuat di HP saat offline membawa id sendiri (UUID), supaya nota offline yang memakainya tetap
+	// cocok. Kiriman ulang dengan id yang sama tidak membuat pelanggan kedua.
+	if cid, okID := str("id"); okID && cid != "" {
+		if !customerIDRe.MatchString(cid) {
+			apiError(c, 422, "invalid_request", "Id pelanggan tidak valid")
+			return
+		}
+		var owner string
+		if s.db.QueryRow(`SELECT tenant_id FROM customers WHERE id = ?`, cid).Scan(&owner) == nil {
+			if owner != a.User.TenantID {
+				apiError(c, 422, "invalid_request", "Id pelanggan tidak valid")
+				return
+			}
+			c.JSON(200, gin.H{"id": cid, "existing": true})
+			return
+		}
+		id = cid
+	}
 	nullable := func(v string) any {
 		if v == "" {
 			return nil
 		}
 		return v
 	}
-	if _, err := s.db.Exec(`INSERT INTO customers (id, tenant_id, name, phone, email, customer_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, a.User.TenantID, name, nullable(phone), nullable(email), ctype, core.Now().Unix()); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO customers (id, tenant_id, name, phone, email, customer_type, created_at, address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, a.User.TenantID, name, nullable(phone), nullable(email), ctype, core.Now().Unix(), nullable(address)); err != nil {
 		apiError(c, 500, "internal", "Pelanggan gagal disimpan.")
 		return
 	}

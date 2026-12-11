@@ -1,0 +1,598 @@
+{
+ "note": "Kasus uji bersama mesin promo: server Go (promo_test.go), aplikasi HP (test/promo_test.dart), web (lib/promo.ts). Waktu UTC; promo memakai jam WIB.",
+ "promos": [
+  {
+   "id": "p1",
+   "name": "Minyak murah",
+   "kind": "PRICE",
+   "active": true,
+   "productId": "minyak",
+   "promoPrice": 29900
+  },
+  {
+   "id": "p2",
+   "name": "Minyak lebih murah (Sabtu)",
+   "kind": "PRICE",
+   "active": true,
+   "productId": "minyak",
+   "promoPrice": 28000,
+   "days": "6"
+  },
+  {
+   "id": "p3",
+   "name": "Kopi beli 2 gratis 1",
+   "kind": "BXGY",
+   "active": true,
+   "productId": "kopi",
+   "buyQty": 2,
+   "getQty": 1
+  },
+  {
+   "id": "p4",
+   "name": "Beli roti gratis susu",
+   "kind": "BXGY",
+   "active": true,
+   "productId": "roti",
+   "getProductId": "susu",
+   "buyQty": 1,
+   "getQty": 1,
+   "limitPerSale": 2
+  },
+  {
+   "id": "p5",
+   "name": "Tebus gula",
+   "kind": "TEBUS",
+   "active": true,
+   "productId": "gula",
+   "promoPrice": 9900,
+   "minSpend": 50000,
+   "limitPerSale": 1
+  },
+  {
+   "id": "p6",
+   "name": "Potong 10rb",
+   "kind": "MIN_SPEND",
+   "active": true,
+   "minSpend": 100000,
+   "discountType": "AMOUNT",
+   "discountValue": 10000
+  },
+  {
+   "id": "p7",
+   "name": "Diskon 5% maks 7rb",
+   "kind": "MIN_SPEND",
+   "active": true,
+   "minSpend": 100000,
+   "discountType": "PERCENT",
+   "discountValue": 5,
+   "maxDiscount": 7000
+  },
+  {
+   "id": "p8",
+   "name": "Happy hour es teh",
+   "kind": "PRICE",
+   "active": true,
+   "productId": "esteh",
+   "promoPrice": 3000,
+   "timeFrom": "14:00",
+   "timeTo": "16:00"
+  },
+  {
+   "id": "p9",
+   "name": "Promo mati",
+   "kind": "PRICE",
+   "active": false,
+   "productId": "kopi",
+   "promoPrice": 1
+  },
+  {
+   "id": "p10",
+   "name": "Promo Desember",
+   "kind": "PRICE",
+   "active": true,
+   "productId": "susu",
+   "promoPrice": 5000,
+   "startDate": "2026-12-01",
+   "endDate": "2026-12-31"
+  }
+ ],
+ "cases": [
+  {
+   "name": "harga promo dasar",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "minyak",
+     "qty": 2,
+     "price": 32000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     29900
+    ],
+    "promoDiscount": 0,
+    "spend": 59800,
+    "applied": [
+     [
+      "p1",
+      4200
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "harga promo Sabtu lebih murah dipilih",
+   "at": "2026-11-21T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "minyak",
+     "qty": 1,
+     "price": 32000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     28000
+    ],
+    "promoDiscount": 0,
+    "spend": 28000,
+    "applied": [
+     [
+      "p2",
+      4000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "harga promo tidak untuk satuan dus",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "minyak",
+     "qty": 1,
+     "price": 380000,
+     "baseUnit": false
+    }
+   ],
+   "want": {
+    "prices": [
+     380000
+    ],
+    "promoDiscount": 10000,
+    "spend": 380000,
+    "applied": [
+     [
+      "p6",
+      10000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "harga promo varian lewat induk + pilihan tambahan",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "minyak-2l",
+     "parentId": "minyak",
+     "qty": 1,
+     "price": 33000,
+     "extra": 1000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     30900
+    ],
+    "promoDiscount": 0,
+    "spend": 30900,
+    "applied": [
+     [
+      "p1",
+      2100
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "beli 2 gratis 1 produk sama, 7 kopi = 2 gratis",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "kopi",
+     "qty": 4,
+     "price": 5000,
+     "baseUnit": true
+    },
+    {
+     "productId": "kopi",
+     "qty": 3,
+     "price": 6000,
+     "extra": 1000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     5000,
+     6000
+    ],
+    "promoDiscount": 10000,
+    "spend": 28000,
+    "applied": [
+     [
+      "p3",
+      10000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "beli roti gratis susu, batas 2",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "roti",
+     "qty": 3,
+     "price": 8000,
+     "baseUnit": true
+    },
+    {
+     "productId": "susu",
+     "qty": 3,
+     "price": 6000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     8000,
+     6000
+    ],
+    "promoDiscount": 12000,
+    "spend": 30000,
+    "applied": [
+     [
+      "p4",
+      12000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "beli roti tanpa susu di keranjang: tidak ada gratis",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "roti",
+     "qty": 2,
+     "price": 8000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     8000
+    ],
+    "promoDiscount": 0,
+    "spend": 16000,
+    "applied": [],
+    "errors": 0
+   }
+  },
+  {
+   "name": "tebus murah memenuhi syarat",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 5000,
+   "lines": [
+    {
+     "productId": "beras",
+     "qty": 1,
+     "price": 60000,
+     "baseUnit": true
+    },
+    {
+     "productId": "gula",
+     "qty": 1,
+     "price": 16000,
+     "baseUnit": true,
+     "promoId": "p5"
+    }
+   ],
+   "want": {
+    "prices": [
+     60000,
+     9900
+    ],
+    "promoDiscount": 0,
+    "spend": 65000,
+    "applied": [
+     [
+      "p5",
+      6100
+     ]
+    ],
+    "errors": 0,
+    "offerEligible": {
+     "p5": true
+    }
+   }
+  },
+  {
+   "name": "tebus murah belanja kurang",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "beras",
+     "qty": 1,
+     "price": 40000,
+     "baseUnit": true
+    },
+    {
+     "productId": "gula",
+     "qty": 1,
+     "price": 16000,
+     "baseUnit": true,
+     "promoId": "p5"
+    }
+   ],
+   "want": {
+    "prices": [
+     40000,
+     16000
+    ],
+    "promoDiscount": 0,
+    "spend": 40000,
+    "applied": [],
+    "errors": 1,
+    "offerEligible": {
+     "p5": false
+    }
+   }
+  },
+  {
+   "name": "tebus murah melebihi batas",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "beras",
+     "qty": 2,
+     "price": 60000,
+     "baseUnit": true
+    },
+    {
+     "productId": "gula",
+     "qty": 2,
+     "price": 16000,
+     "baseUnit": true,
+     "promoId": "p5"
+    }
+   ],
+   "want": {
+    "prices": [
+     60000,
+     16000
+    ],
+    "promoDiscount": 10000,
+    "spend": 120000,
+    "applied": [
+     [
+      "p6",
+      10000
+     ]
+    ],
+    "errors": 1
+   }
+  },
+  {
+   "name": "minimal belanja: pilih potongan terbesar (10rb vs 5% maks 7rb)",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "beras",
+     "qty": 2,
+     "price": 75000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     75000
+    ],
+    "promoDiscount": 10000,
+    "spend": 150000,
+    "applied": [
+     [
+      "p6",
+      10000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "minimal belanja dihitung sesudah beli X gratis Y",
+   "at": "2026-11-16T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "kopi",
+     "qty": 3,
+     "price": 36000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     36000
+    ],
+    "promoDiscount": 36000,
+    "spend": 72000,
+    "applied": [
+     [
+      "p3",
+      36000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "happy hour 14:00-16:00 WIB berlaku 15:30",
+   "at": "2026-11-16T08:30:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "esteh",
+     "qty": 2,
+     "price": 5000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     3000
+    ],
+    "promoDiscount": 0,
+    "spend": 6000,
+    "applied": [
+     [
+      "p8",
+      4000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "happy hour tidak berlaku 16:00 WIB",
+   "at": "2026-11-16T09:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "esteh",
+     "qty": 2,
+     "price": 5000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     5000
+    ],
+    "promoDiscount": 0,
+    "spend": 10000,
+    "applied": [],
+    "errors": 0
+   }
+  },
+  {
+   "name": "promo periode Desember belum berlaku",
+   "at": "2026-11-30T16:59:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "susu",
+     "qty": 1,
+     "price": 6000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     6000
+    ],
+    "promoDiscount": 0,
+    "spend": 6000,
+    "applied": [],
+    "errors": 0
+   }
+  },
+  {
+   "name": "promo periode Desember berlaku 1 Des 00:00 WIB",
+   "at": "2026-11-30T17:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "susu",
+     "qty": 1,
+     "price": 6000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     5000
+    ],
+    "promoDiscount": 0,
+    "spend": 5000,
+    "applied": [
+     [
+      "p10",
+      1000
+     ]
+    ],
+    "errors": 0
+   }
+  },
+  {
+   "name": "harga promo + gratis susu memakai harga promo",
+   "at": "2026-12-05T03:00:00Z",
+   "custom": 0,
+   "lines": [
+    {
+     "productId": "roti",
+     "qty": 1,
+     "price": 8000,
+     "baseUnit": true
+    },
+    {
+     "productId": "susu",
+     "qty": 1,
+     "price": 6000,
+     "baseUnit": true
+    }
+   ],
+   "want": {
+    "prices": [
+     8000,
+     5000
+    ],
+    "promoDiscount": 5000,
+    "spend": 8000,
+    "applied": [
+     [
+      "p10",
+      1000
+     ],
+     [
+      "p4",
+      5000
+     ]
+    ],
+    "errors": 0
+   }
+  }
+ ]
+}

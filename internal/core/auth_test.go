@@ -62,7 +62,7 @@ func TestRolesAndAccess(t *testing.T) {
 	now := time.Now()
 	future := now.Add(48 * time.Hour)
 	c := &Tenant{Slug: "toko", Plan: "free", CreatedAt: now.Add(-time.Hour)}
-	if a := AccessOf(c, now); a.State != "trial" || *a.TrialDaysLeft != 7 {
+	if a := AccessOf(c, now); a.State != "trial" || *a.TrialDaysLeft != TrialDays {
 		t.Fatalf("trial: %+v", a)
 	}
 	c.Plan, c.PlanExpiresAt = "pro", &future

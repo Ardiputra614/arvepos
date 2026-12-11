@@ -1,7 +1,8 @@
+import { MyPinCard } from "@/components/pos-settings-card";
 import Link from "next/link";
 import { saveCategory } from "@/app/actions/categories";
 import { addMaterial, purchaseMaterial, saveRecipe, produce, recordMaterialWaste } from "@/app/actions/materials";
-import { markAllNotificationsRead, markNotificationRead } from "@/app/actions/notifications";
+import { deleteNotification, deleteReadNotifications, markAllNotificationsRead, markNotificationRead } from "@/app/actions/notifications";
 import { addExpense, addSupplier } from "@/app/actions/operations";
 import { ShiftPanel, type ShiftReport } from "@/components/shift-panel";
 import { updateUser } from "@/app/actions/users";
@@ -12,7 +13,7 @@ import { Badge, Button, Card, Empty, Field, Input, PageHeader } from "@/componen
 import { CustomerForm } from "@/components/customer-form";
 import { ExportLink } from "@/components/export-panel";
 import { UserForm } from "@/components/user-form";
-import { StockForm } from "@/components/stock-form";
+import { StockForm, type StockProduct } from "@/components/stock-form";
 import { StockOpnameForm } from "@/components/stock-opname-form";
 import { CategoryRow } from "@/components/category-row";
 import { Icon } from "@/components/icons";
@@ -87,11 +88,19 @@ export function MaterialsPage() {
 
 export function NotificationsPage() {
   useTitle("Notifikasi");
+  const user = useUser();
+  // Notifikasi berlaku untuk seluruh pengguna toko: hanya Owner/Admin yang bisa menghapus.
+  const canDelete = user.role === "OWNER" || user.role === "ADMIN";
   return (
     <WithPage<Row<{ id: string; title: string; message: string; readAt: string | null }>> name="notifications">
       {({ rows }) => (
         <>
-          <PageHeader title="Notifikasi">{rows.some((n) => !n.readAt) ? <form action={markAllNotificationsRead}><button className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-semibold hover:bg-brand-soft">Tandai semua dibaca</button></form> : null}</PageHeader>
+          <PageHeader title="Notifikasi">
+            <div className="flex flex-wrap gap-2">
+              {rows.some((n) => !n.readAt) ? <form action={markAllNotificationsRead}><button className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-semibold hover:bg-brand-soft">Tandai semua dibaca</button></form> : null}
+              {canDelete && rows.some((n) => n.readAt) ? <form action={deleteReadNotifications}><button data-testid="notif-delete-read" className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-semibold text-danger hover:bg-danger-soft">Hapus yang sudah dibaca</button></form> : null}
+            </div>
+          </PageHeader>
           <Card>
             {rows.length === 0 ? <Empty title="Belum ada notifikasi" /> : (
               <ul className="divide-y divide-line">
@@ -99,7 +108,10 @@ export function NotificationsPage() {
                   <li key={n.id} className={`p-4 ${!n.readAt ? "bg-brand-soft/40" : ""}`}>
                     <div className="flex justify-between gap-3">
                       <div><b>{n.title}</b><p className="mt-1 text-sm text-muted whitespace-pre-wrap">{n.message}</p></div>
-                      {!n.readAt ? <form action={markNotificationRead.bind(null, n.id)}><button className="shrink-0 whitespace-nowrap text-xs text-brand underline">Tandai dibaca</button></form> : null}
+                      <div className="flex shrink-0 flex-col items-end gap-2">
+                        {!n.readAt ? <form action={markNotificationRead.bind(null, n.id)}><button className="whitespace-nowrap text-xs text-brand underline">Tandai dibaca</button></form> : null}
+                        {canDelete ? <form action={deleteNotification.bind(null, n.id)}><button aria-label={`Hapus notifikasi ${n.title}`} className="whitespace-nowrap text-xs text-danger underline">Hapus</button></form> : null}
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -128,9 +140,9 @@ export function OperationsPage() {
           <>
             <Title t={all ? "Operasional" : "Shift kasir"} />
             <PageHeader title={all ? "Operasional" : "Shift kasir"} />
-            <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
               {canSupplier ? <Card className="p-4"><h2 className="mb-3 font-semibold">Supplier</h2><ActionForm action={addSupplier} className="grid gap-3 sm:grid-cols-2"><Field label="Nama"><Input name="name" required /></Field><Field label="Telepon"><Input name="phone" /></Field><Field label="Alamat"><Input name="address" /></Field><Button type="submit">Tambah supplier</Button></ActionForm><ul className="mt-4 divide-y divide-line">{suppliers.map((s) => <li key={s.id} className="py-2 text-sm"><b>{s.name}</b>{s.phone ? ` · ${s.phone}` : ""}</li>)}</ul></Card> : null}
-              {canExpense ? <Card className="p-4"><h2 className="mb-3 font-semibold">Biaya operasional</h2><ActionForm action={addExpense} className="grid gap-3 sm:grid-cols-2"><Field label="Kategori"><Input name="category" placeholder="Listrik / sewa / gaji" required /></Field><Field label="Jumlah"><Input name="amount" type="number" min="1" required /></Field><Field label="Keterangan"><Input name="note" /></Field><Button type="submit">Catat biaya</Button></ActionForm><ul className="mt-4 divide-y divide-line">{expenses.map((e) => <li key={e.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span className="min-w-0 break-words">{e.category}<small className="ml-2 text-muted">{e.note}</small></span><b className="shrink-0">{formatRupiah(e.amount)}</b></li>)}</ul></Card> : null}
+              {canExpense ? <Card className="p-4"><h2 className="mb-3 font-semibold">Biaya operasional</h2><ActionForm action={addExpense} className="grid gap-3 sm:grid-cols-2"><Field label="Kategori"><Input name="category" placeholder="Listrik / sewa / gaji" required /></Field><Field label="Jumlah"><Input name="amount" type="number" min="1" required /></Field><Field label="Keterangan"><Input name="note" /></Field><Button type="submit">Catat biaya</Button></ActionForm><ul className="mt-4 divide-y divide-line">{expenses.map((e) => <li key={e.id} className="flex justify-between py-2 text-sm"><span>{e.category}<small className="ml-2 text-muted">{e.note}</small></span><b>{formatRupiah(e.amount)}</b></li>)}</ul></Card> : null}
               {canShift ? <ShiftPanel current={current} shifts={shifts} showUser={all} /> : null}
             </div>
           </>
@@ -150,7 +162,7 @@ const CUSTOMER_TYPE: Record<string, string> = { GENERAL: "Umum", MEMBER: "Member
 export function CustomersPage() {
   useTitle("Pelanggan");
   return (
-    <WithPage<Row<{ id: string; name: string; customerType: string; points: number; phone: string | null; email: string | null; visits: number; spent: number }>> name="customers">
+    <WithPage<Row<{ id: string; name: string; customerType: string; points: number; phone: string | null; email: string | null; visits: number; spent: number; address: string | null; due: number }>> name="customers">
       {({ rows }) => (
         <>
           <PageHeader title="Pelanggan">
@@ -172,15 +184,17 @@ export function CustomersPage() {
                       <th className="px-4 py-3 font-medium">Level</th><th className="px-4 py-3 font-medium">Poin</th><th className="px-4 py-3 font-medium">Kontak</th>
                       <th className="px-4 py-3 text-right font-medium">Transaksi</th>
                       <th className="px-4 py-3 text-right font-medium">Total belanja</th>
+                      <th className="px-4 py-3 text-right font-medium">Piutang</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((c) => (
                       <tr key={c.id} className="border-b border-line last:border-0">
-                        <td className="px-4 py-3 font-medium">{c.name}</td>
+                        <td className="px-4 py-3 font-medium">{c.name}{c.address ? <span className="block text-xs font-normal text-muted">{c.address}</span> : null}</td>
                         <td className="px-4 py-3 text-muted">{CUSTOMER_TYPE[c.customerType] ?? c.customerType}</td><td className="px-4 py-3 text-right font-semibold">{c.points}</td><td className="px-4 py-3 text-muted">{[c.phone, c.email].filter(Boolean).join(" · ") || "-"}</td>
                         <td className="px-4 py-3 text-right">{c.visits}</td>
                         <td className="px-4 py-3 text-right">{formatRupiah(c.spent)}</td>
+                        <td className="px-4 py-3 text-right">{c.due > 0 ? <Link href={`/receivables?q=${encodeURIComponent(c.name)}`} className="font-semibold text-danger underline">{formatRupiah(c.due)}</Link> : "-"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -297,7 +311,7 @@ export function AuditPage() {
 
 const STOCK_TYPE: Record<string, string> = { SALE: "Terjual", RESTOCK: "Barang masuk", ADJUST: "Koreksi", VOID: "Transaksi dibatalkan", RETURN: "Retur penjualan" };
 type StockData = {
-  products: { id: string; name: string; sku: string; stock: number; barcode: string | null }[];
+  products: StockProduct[];
   low: { id: string; name: string; stock: number; minStock: number }[];
   history: { id: string; type: string; qty: number; note: string | null; createdAt: string; product: string; user: string }[];
 };
@@ -322,7 +336,7 @@ export function StockPage() {
                   {low.map((p) => (
                     <li key={p.id} className="flex items-center justify-between px-4 py-3 text-sm">
                       <span>{p.name}</span>
-                      <span className="rounded-full bg-warn-soft px-2.5 py-0.5 font-semibold text-[#6b4f00]">sisa {p.stock} (batas {p.minStock})</span>
+                      {p.stock < 0 ? <span className="rounded-full bg-danger-soft px-2.5 py-0.5 font-semibold text-danger">minus {p.stock}: input barang masuk / opname</span> : <span className="rounded-full bg-warn-soft px-2.5 py-0.5 font-semibold text-[#6b4f00]">sisa {p.stock} (batas {p.minStock})</span>}
                     </li>
                   ))}
                 </ul>
@@ -377,6 +391,7 @@ export function AccountPage() {
         </ActionForm>
         <p className="text-xs text-muted">Setelah diganti, semua HP dan browser lain yang memakai akun ini otomatis keluar. Browser ini tetap masuk.</p>
       </Card>
+      {user.role === "SUPERADMIN" ? null : <MyPinCard />}
     </div>
   );
 }

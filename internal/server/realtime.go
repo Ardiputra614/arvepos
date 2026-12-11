@@ -17,12 +17,35 @@ import (
 
 const maxSubsPerTenant = 300
 
+// maxSubsPerIP: satu alamat (satu toko di balik satu wifi) paling banyak 40 layar terhubung sekaligus.
+// Tanpa batas ini satu pengunjung bisa membuka 300 sambungan ke papan antrean publik dan menghabiskan jatah
+// satu toko, sehingga layar TV dan kasir toko itu tidak lagi menerima pembaruan.
+const maxSubsPerIP = 40
+
 type hub struct {
 	mu   sync.Mutex
 	subs map[string]map[chan string]struct{}
+	ips  map[string]int
 }
 
-func newHub() *hub { return &hub{subs: map[string]map[chan string]struct{}{}} }
+func newHub() *hub { return &hub{subs: map[string]map[chan string]struct{}{}, ips: map[string]int{}} }
+
+// acquireIP: satu sambungan baru dari alamat ini; false bila sudah mencapai batas.
+func (h *hub) acquireIP(ip string) (release func(), ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ips[ip] >= maxSubsPerIP {
+		return nil, false
+	}
+	h.ips[ip]++
+	return func() {
+		h.mu.Lock()
+		if h.ips[ip]--; h.ips[ip] <= 0 {
+			delete(h.ips, ip)
+		}
+		h.mu.Unlock()
+	}, true
+}
 
 func (h *hub) subscribe(tenantID string) (<-chan string, func(), bool) {
 	h.mu.Lock()
@@ -61,6 +84,12 @@ func (s *Server) publish(tenantID, topic string) { s.hub.publish(tenantID, topic
 
 // stream: kirim sinyal SSE sampai klien pergi (diputus tiap 30 menit; peramban menyambung ulang sendiri).
 func (s *Server) stream(c *gin.Context, tenantID string, topics map[string]bool) {
+	release, okIP := s.hub.acquireIP(clientIP(c))
+	if !okIP {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": gin.H{"code": "rate_limited", "message": "Terlalu banyak layar terhubung dari jaringan ini."}})
+		return
+	}
+	defer release()
 	ch, done, ok := s.hub.subscribe(tenantID)
 	if !ok {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"code": "busy", "message": "Terlalu banyak layar terhubung."}})

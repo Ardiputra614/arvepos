@@ -82,7 +82,7 @@ func (s *Store) ListNotes(actor *CurrentUser, q, only string, limit, offset int)
 	}
 	where, args := noteSelect, []any{actor.TenantID, actor.ID}
 	if q != "" {
-		where += ` AND (n.title LIKE ? OR n.body LIKE ?)`
+		where += ` AND (lower(n.title) LIKE lower(?) OR lower(n.body) LIKE lower(?))`
 		args = append(args, "%"+q+"%", "%"+q+"%")
 	}
 	switch only {

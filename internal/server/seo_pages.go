@@ -101,7 +101,7 @@ func cldImage(u string, width int) string {
 
 type faq struct{ q, a string }
 
-func pricingFAQ(plans []core.Plan) []faq {
+func pricingFAQ(plans []core.Plan, trialDays int) []faq {
 	var free *core.Plan
 	pcts := map[int64]bool{}
 	for i := range plans {
@@ -117,7 +117,7 @@ func pricingFAQ(plans []core.Plan) []faq {
 		after = "Kalau belum berlangganan, usaha otomatis pindah ke paket " + free.Name + " dan tetap bisa berjualan dengan batas paket itu. Data tidak dihapus."
 	}
 	out := []faq{
-		{"Apakah ada masa coba?", "Ya. Setiap usaha baru mendapat trial " + itoa(core.TrialDays) + " hari dengan semua fitur paket tertinggi, tanpa perlu membayar di depan."},
+		{"Apakah ada masa coba?", "Ya. Setiap usaha baru mendapat trial " + itoa(trialDays) + " hari dengan semua fitur paket tertinggi, tanpa perlu membayar di depan."},
 		{"Apa yang terjadi setelah trial selesai?", after},
 		{"Harga dihitung per apa?", "Harga paket berlaku per usaha (toko atau cabang) per bulan. Punya beberapa cabang? Pilih jumlah cabang saat membayar; totalnya harga paket dikali jumlah cabang."},
 		{"Kalau memperpanjang, apakah jumlah pengguna bertambah?", "Tidak. Memperpanjang menambah masa aktif saja. Jumlah pengguna dan produk mengikuti batas paket yang dipilih; naikkan paket bila butuh lebih banyak."},
@@ -167,7 +167,7 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 
 	switch {
 	case p == "/":
-		land := s.store.Landing()
+		land := s.store.LandingPublic()
 		if land["enabled"] != true {
 			return "", "", false
 		}
@@ -220,7 +220,7 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 		if rng != "" {
 			d += ", paket berbayar " + rng + " per usaha per bulan"
 		}
-		m.description = d + ". Coba semua fitur " + itoa(core.TrialDays) + " hari."
+		m.description = d + ". Coba semua fitur " + itoa(s.store.TrialDays()) + " hari."
 		m.canonical, m.og = "/harga", true
 
 		type spec struct {
@@ -264,7 +264,7 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 		}
 		qs := []question{}
 		body.WriteString("<h2>Pertanyaan umum</h2>")
-		for _, f := range pricingFAQ(plans) {
+		for _, f := range pricingFAQ(plans, s.store.TrialDays()) {
 			qs = append(qs, question{"Question", f.q, answer{"Answer", f.a}})
 			body.WriteString("<h3>" + esc(f.q) + "</h3><p>" + esc(f.a) + "</p>")
 		}
@@ -286,7 +286,7 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 		}
 		nav()
 	case p == "/panduan":
-		g := s.store.Guide()
+		g := s.store.GuidePublic()
 		m = seoMeta{title: fill(g.Title), description: fill(g.Intro), canonical: "/panduan"}
 		h1(m.title)
 		para(m.description)
@@ -299,7 +299,7 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 		body.WriteString("</ul>")
 	case strings.HasPrefix(p, "/panduan/") && strings.Count(p, "/") == 2:
 		slug, _ := url.PathUnescape(strings.TrimPrefix(p, "/panduan/"))
-		g := s.store.Guide()
+		g := s.store.GuidePublic()
 		var art *content.GuideArticle
 		for i := range g.Articles {
 			if g.Articles[i].Slug == slug {
@@ -378,6 +378,11 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 	case p == "/hapus-akun":
 		m = seoMeta{title: "Hapus akun · " + brand, description: "Cara meminta penghapusan akun dan data " + brand + " dari web atau aplikasi HP.", canonical: "/hapus-akun"}
 		h1("Hapus akun " + brand)
+		para(m.description)
+		nav()
+	case p == "/penguji":
+		m = seoMeta{title: "Jadi penguji aplikasi · " + brand, description: "Bantu uji aplikasi kasir " + brand + " di Google Play: gabung grup penguji, ketuk Jadi penguji, lalu pasang aplikasinya.", canonical: "/penguji"}
+		h1("Jadi penguji aplikasi " + brand)
 		para(m.description)
 		nav()
 	case p == "/unduh":

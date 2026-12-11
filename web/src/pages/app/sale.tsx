@@ -5,6 +5,8 @@ import Link from "next/link";
 import { can } from "@/lib/roles";
 import { voidSale } from "@/app/actions/sales";
 import { ReturnForm } from "@/components/return-form";
+import { PinVoidButton } from "@/components/pin-void-button";
+import type { Supervisor } from "@/components/supervisor-pin";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import { PrintButton } from "@/components/print-button";
 import { ReceiptHotkeys } from "@/components/receipt-hotkeys";
@@ -12,12 +14,15 @@ import { SendReceiptWa } from "@/components/wa-widgets";
 import { Button, PageHeader } from "@/components/ui";
 import { statusLabel, ticketLabel } from "@/lib/queue-shared";
 import { ActionForm } from "@/components/action-form";
+import { NotaButtons } from "@/components/nota-buttons";
+import { ReceivablePayForm } from "@/components/receivable-pay";
 import { updateOrderStatus, updateServiceInfo } from "@/app/actions/sales";
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TYPES, ORDER_STATUSES, type BusinessType } from "@/lib/business-types";
 const METHOD_LABEL: Record<string, string> = { CASH: "Tunai", QRIS: "QRIS", CARD: "Kartu", TRANSFER: "Transfer" };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-type Data = { sale: any; items: any[]; cashier: { name: string } | null; customer: { name: string; phone: string | null } | null; tenant: any; branding: string | null; logo: any; returnItems: any[]; returns: any[]; ticket: any };
+type Data = { sale: any; items: any[]; cashier: { name: string } | null; customer: { name: string; phone: string | null } | null; tenant: any; branding: string | null; logo: any; returnItems: any[]; returns: any[]; ticket: any;
+  promos?: { name: string; kind: string; amount: number }[]; pinVoid?: boolean; supervisors?: Supervisor[] };
 const DINE_LABEL: Record<string, string> = { DINE_IN: "Makan di sini", TAKE_AWAY: "Bawa pulang" };
 const formatTime = (d: Date) => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" }).format(d);
 
@@ -32,6 +37,10 @@ export default function SaleDetailPage() {
   const isNew = sp.get("baru") === "1";
   const sale = { ...data.sale, createdAt: d(data.sale.createdAt) };
   const { items, cashier, customer, tenant, branding, logo, returnItems } = data;
+  const promos = data.promos ?? [];
+  const saved = promos.reduce((s, p) => s + p.amount, 0);
+  const manualDiscount = Math.max(0, sale.discount - (sale.promoDiscount ?? 0));
+  const canVoid = can(user.role, "sales.void") || !!data.pinVoid;
   const returns = data.returns.map((r) => ({ ...r, createdAt: d(r.createdAt) }));
   const ticket = data.ticket ? { ...data.ticket, createdAt: d(data.ticket.createdAt) } : null;
   const voided = sale.status === "VOID";
@@ -56,6 +65,7 @@ export default function SaleDetailPage() {
               </Button>
             </ActionForm>
           ) : null}
+          {!can(user.role, "sales.void") && data.pinVoid && !voided ? <PinVoidButton saleId={sale.id} supervisors={data.supervisors ?? []} /> : null}
         </div>
       </PageHeader>
 
@@ -77,11 +87,54 @@ export default function SaleDetailPage() {
         </div>
       ) : null}
 
-      {can(user.role, "sales.void") && !voided && returnItems.length > 0 ? (
+      {sale.creditAmount > 0 ? (
+        <div className="mb-4 max-w-3xl rounded-md border border-line bg-surface p-3 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-medium">
+              Jual tempo{sale.dueAt ? ` · jatuh tempo ${new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }).format(d(sale.dueAt))}` : ""}
+            </p>
+            <p>
+              Sisa piutang <b className="text-base">{formatRupiah(sale.dueAmount)}</b> <span className="text-muted">dari {formatRupiah(sale.creditAmount)}</span>
+            </p>
+          </div>
+          {(sale.receivablePayments ?? []).length > 0 ? (
+            <ul className="mt-2 space-y-1 border-t border-line pt-2">
+              {sale.receivablePayments.map((p: any) => (
+                <li key={p.id} className="flex flex-wrap justify-between gap-2">
+                  <span>{p.createdAt} · {p.method}{p.userName ? ` · ${p.userName}` : ""}{p.note ? ` · ${p.note}` : ""}</span>
+                  <span className="font-medium">{formatRupiah(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {!voided && sale.dueAmount > 0 && can(user.role, "pos.use") ? (
+            <div className="mt-3 border-t border-line pt-3">
+              <ReceivablePayForm saleId={sale.id} due={sale.dueAmount} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {sale.rxNumber || sale.rxDoctor || sale.rxPatient ? (
+        <p className="mb-4 max-w-3xl rounded-md border border-line bg-surface p-3 text-sm"><b>Resep:</b> pasien {sale.rxPatient ?? "-"} · dokter {sale.rxDoctor ?? "-"}{sale.rxNumber ? ` · no. ${sale.rxNumber}` : ""}</p>
+      ) : null}
+      {(sale.batches ?? []).length > 0 ? (
+        <details className="mb-4 max-w-3xl rounded-md border border-line bg-surface p-3 text-sm">
+          <summary className="cursor-pointer font-medium">Batch yang keluar</summary>
+          <ul className="mt-2 space-y-1">
+            {sale.batches.map((b: any, i: number) => (
+              <li key={i}>{b.qty} × {b.name} · batch {b.batchNo || "-"}{b.expiresAt ? ` · kedaluwarsa ${new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }).format(d(b.expiresAt))}` : ""}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {sale.deliveryAddress ? <p className="mb-4 max-w-3xl rounded-md border border-line bg-surface p-3 text-sm"><b>Alamat kirim:</b> {sale.deliveryAddress}</p> : null}
+      {!voided ? <NotaButtons saleId={sale.id} /> : null}
+
+      {canVoid && !voided && returnItems.length > 0 ? (
         <details className="mb-4 rounded-md border border-line bg-surface p-3 text-sm">
           <summary className="cursor-pointer font-medium">Retur sebagian (pelanggan mengembalikan sebagian barang)</summary>
           <div className="mt-3">
-            <ReturnForm saleId={sale.id} items={returnItems} />
+            <ReturnForm saleId={sale.id} items={returnItems} supervisors={can(user.role, "sales.void") ? undefined : data.supervisors ?? []} />
           </div>
         </details>
       ) : null}
@@ -166,7 +219,7 @@ export default function SaleDetailPage() {
             {it.options ? <p className="pl-2 text-xs">+ {it.options}</p> : null}
             <p className="flex justify-between">
               <span>
-                {it.qty} x {formatRupiah(it.price)}
+                {it.qty}{it.unit ? ` ${it.unit}` : ""} x {formatRupiah(it.price)}
               </span>
               <span>{formatRupiah(it.subtotal)}</span>
             </p>
@@ -177,10 +230,22 @@ export default function SaleDetailPage() {
           <span>Subtotal</span>
           <span>{formatRupiah(sale.subtotal)}</span>
         </p>
-        {sale.discount > 0 ? (
+        {promos.filter((p) => p.kind === "BXGY" || p.kind === "MIN_SPEND").map((p) => (
+          <p key={p.name} className="flex justify-between">
+            <span>Promo {p.name}</span>
+            <span>-{formatRupiah(p.amount)}</span>
+          </p>
+        ))}
+        {manualDiscount > 0 ? (
           <p className="flex justify-between">
             <span>Diskon</span>
-            <span>-{formatRupiah(sale.discount)}</span>
+            <span>-{formatRupiah(manualDiscount)}</span>
+          </p>
+        ) : null}
+        {sale.rounding > 0 ? (
+          <p className="flex justify-between">
+            <span>Pembulatan</span>
+            <span>-{formatRupiah(sale.rounding)}</span>
           </p>
         ) : null}
         {sale.serviceCharge > 0 ? (
@@ -199,14 +264,41 @@ export default function SaleDetailPage() {
           <span>TOTAL</span>
           <span>{formatRupiah(sale.total)}</span>
         </p>
-        <p className="flex justify-between">
-          <span>{METHOD_LABEL[sale.paymentMethod] ?? sale.paymentMethod}</span>
-          <span>{formatRupiah(sale.paid)}</span>
-        </p>
-        <p className="flex justify-between">
-          <span>Kembalian</span>
-          <span>{formatRupiah(sale.change)}</span>
-        </p>
+        {saved > 0 ? (
+          <p className="flex justify-between text-success">
+            <span>Anda hemat</span>
+            <span>{formatRupiah(saved)}</span>
+          </p>
+        ) : null}
+        {sale.creditAmount > 0 ? (
+          <>
+            <p className="flex justify-between">
+              <span>Uang muka ({METHOD_LABEL[sale.paymentMethod] ?? sale.paymentMethod})</span>
+              <span>{formatRupiah(sale.paid)}</span>
+            </p>
+            {sale.creditAmount - sale.dueAmount > 0 ? (
+              <p className="flex justify-between">
+                <span>Sudah dicicil</span>
+                <span>{formatRupiah(sale.creditAmount - sale.dueAmount)}</span>
+              </p>
+            ) : null}
+            <p className="flex justify-between font-bold">
+              <span>Sisa piutang</span>
+              <span>{formatRupiah(sale.dueAmount)}</span>
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="flex justify-between">
+              <span>{METHOD_LABEL[sale.paymentMethod] ?? sale.paymentMethod}</span>
+              <span>{formatRupiah(sale.paid)}</span>
+            </p>
+            <p className="flex justify-between">
+              <span>Kembalian</span>
+              <span>{formatRupiah(sale.change)}</span>
+            </p>
+          </>
+        )}
         <hr />
         {ticket ? (
           // Struk sekaligus tiket antrean: nomor besar di bawah, lalu perkiraan siap (kafe).
@@ -222,7 +314,7 @@ export default function SaleDetailPage() {
             <hr />
           </>
         ) : null}
-        <p className="text-center">Terima kasih sudah berbelanja</p>
+        <p className="text-center">{tenant?.receiptFooter?.trim() ? tenant.receiptFooter : "Terima kasih sudah berbelanja"}</p>
         {branding ? <p className="text-center text-[10px] text-muted">{branding}</p> : null}
       </div>
       {/* Informasi internal toko, tidak ikut tercetak di struk pelanggan */}

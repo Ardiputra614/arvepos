@@ -185,10 +185,10 @@ type Dashboard struct {
 // topProducts: produk terlaris dari transaksi lunas, dikurangi jumlah dan nilai barang yang sudah diretur.
 func (s *Store) topProducts(where string, args []any, limit int) []TopProduct {
 	out := []TopProduct{}
-	rows, err := s.DB.Query(`SELECT si.name, sum(si.qty - coalesce(r.qty, 0)) AS net_qty, sum(si.subtotal - coalesce(r.amount, 0))
+	rows, err := s.DB.Query(`SELECT si.name, sum((si.qty - coalesce(r.qty, 0)) * si.unit_factor) AS net_qty, sum(si.subtotal - coalesce(r.amount, 0))
 		FROM sale_items si JOIN sales ON si.sale_id = sales.id
 		LEFT JOIN (SELECT sale_item_id, sum(qty) AS qty, sum(amount) AS amount FROM sale_return_items GROUP BY sale_item_id) r ON r.sale_item_id = si.id
-		WHERE `+where+` GROUP BY si.name HAVING net_qty > 0 ORDER BY net_qty DESC LIMIT `+strconv.Itoa(limit), args...)
+		WHERE `+where+` GROUP BY si.name HAVING sum((si.qty - coalesce(r.qty, 0)) * si.unit_factor) > 0 ORDER BY net_qty DESC LIMIT `+strconv.Itoa(limit), args...)
 	if err != nil {
 		return out
 	}
@@ -252,7 +252,7 @@ func (s *Store) DashboardSummary(tenantID string, now time.Time) Dashboard {
 		last7[i] = DayTotal{Day: d, Total: days[d].total - rets[d].amount}
 	}
 	methods := []MethodTotal{}
-	if rows, err := s.DB.Query(`SELECT payment_method, coalesce(sum(total), 0) FROM sales WHERE `+paid+` GROUP BY payment_method`, args...); err == nil {
+	if rows, err := s.DB.Query(`SELECT CASE WHEN credit_amount > 0 THEN 'TEMPO' ELSE payment_method END, coalesce(sum(total), 0) FROM sales WHERE `+paid+` GROUP BY 1`, args...); err == nil {
 		for rows.Next() {
 			var m MethodTotal
 			if rows.Scan(&m.Method, &m.Total) == nil {
@@ -416,7 +416,7 @@ func (s *Store) SalesReport(tenantID string, r Range, groupBy, cashierID, method
 		sort.Slice(out.Periods, func(a, b int) bool { return out.Periods[a].Period < out.Periods[b].Period })
 	}
 	out.ByMethod = []MethodCount{}
-	if rows, err := s.DB.Query(`SELECT sales.payment_method, count(*), coalesce(sum(sales.total), 0) FROM sales WHERE `+paid+` GROUP BY sales.payment_method ORDER BY 3 DESC`, inArgs...); err == nil {
+	if rows, err := s.DB.Query(`SELECT CASE WHEN sales.credit_amount > 0 THEN 'TEMPO' ELSE sales.payment_method END, count(*), coalesce(sum(sales.total), 0) FROM sales WHERE `+paid+` GROUP BY 1 ORDER BY 3 DESC`, inArgs...); err == nil {
 		for rows.Next() {
 			var m MethodCount
 			if rows.Scan(&m.Method, &m.Count, &m.Total) == nil {
@@ -427,7 +427,7 @@ func (s *Store) SalesReport(tenantID string, r Range, groupBy, cashierID, method
 	}
 	out.ByCashier = []CashierCount{}
 	if rows, err := s.DB.Query(`SELECT sales.cashier_id, users.name, count(*), coalesce(sum(sales.total), 0) FROM sales JOIN users ON sales.cashier_id = users.id
-		WHERE `+paid+` GROUP BY sales.cashier_id ORDER BY 4 DESC`, inArgs...); err == nil {
+		WHERE `+paid+` GROUP BY sales.cashier_id, users.name ORDER BY 4 DESC`, inArgs...); err == nil {
 		for rows.Next() {
 			var m CashierCount
 			if rows.Scan(&m.CashierID, &m.Name, &m.Count, &m.Total) == nil {
@@ -605,7 +605,7 @@ func (s *Store) TypeHighlights(tenantID, businessType string, now time.Time) []H
 		}
 		var name string
 		var qty float64
-		err := s.DB.QueryRow(`SELECT si.name, sum(si.qty) FROM sale_items si JOIN sales ON si.sale_id = sales.id
+		err := s.DB.QueryRow(`SELECT si.name, sum(si.qty * si.unit_factor) FROM sale_items si JOIN sales ON si.sale_id = sales.id
 			WHERE sales.tenant_id = ? AND sales.status = 'PAID' AND sales.created_at >= ? GROUP BY si.name ORDER BY 2 DESC LIMIT 1`,
 			tenantID, StartOfWibDay(DayKey(now)).Unix()).Scan(&name, &qty)
 		v, h := "-", "belum ada"

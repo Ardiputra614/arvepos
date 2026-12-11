@@ -275,7 +275,7 @@ var LandingSchema = SObj{
 // ---------- Skema panduan ----------
 
 var GuideRoles = []string{"OWNER", "ADMIN", "MANAGER", "CASHIER", "WAREHOUSE", "SUPERADMIN"}
-var GuideTypes = []string{"UMUM", "RETAIL", "GROSIR", "CAFE", "BENGKEL", "LAUNDRY", "SALON", "ANTREAN"}
+var GuideTypes = BusinessTypes // sama dengan jenis usaha; APOTEK sebelumnya tidak ada dan membuat panduan gagal disimpan
 
 var GuideSchema = SObj{
 	f("title", SStr{Min: 2, Max: 80}),

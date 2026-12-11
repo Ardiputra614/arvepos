@@ -1,31 +1,36 @@
 package core
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
+	mrand "math/rand/v2"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	posdb "posgo/internal/db"
 )
 
 // Padanan lib/services/sales.ts (checkoutAs) dan lib/options.ts (resolveOptions).
 
 const (
-	pointValue         = 100    // 1 poin = Rp100
-	earnEvery          = 10_000 // 1 poin per Rp10.000
 	offlineDailyFactor = 2
 	offlineClockSkew   = 10 * time.Minute
 )
 
 type CheckoutItem struct {
 	ProductID string   `json:"productId"`
+	UnitID    string   `json:"unitId"`
 	Qty       float64  `json:"qty"`
 	Options   []string `json:"options"`
+	// PromoID: baris tebus murah (harga mengikuti promo, tidak digabung dengan baris biasa).
+	PromoID string `json:"promoId"`
 }
 
 type CustomItem struct {
@@ -57,6 +62,19 @@ type CheckoutInput struct {
 	DineOption     *string        `json:"dineOption"`
 	ClientRef      *string        `json:"clientRef"`
 	Offline        *OfflineInfo   `json:"offline"`
+	// Credit: jual tempo (piutang). Wajib ada pelanggan. Paid = uang muka (boleh 0) dengan PaymentMethod sebagai cara
+	// bayar uang muka; sisanya menjadi piutang sampai dilunasi (lihat receivables.go).
+	Credit bool `json:"credit"`
+	// DueDate: jatuh tempo "YYYY-MM-DD" (WIB). Kosong = 30 hari.
+	DueDate *string `json:"dueDate"`
+	// DeliveryAddress: alamat kirim untuk surat jalan (opsional).
+	DeliveryAddress *string `json:"deliveryAddress"`
+	// Resep dokter (apotek): nomor resep, nama dokter, nama pasien. Opsional; dicatat bila diisi.
+	RxNumber  *string `json:"rxNumber"`
+	RxDoctor  *string `json:"rxDoctor"`
+	RxPatient *string `json:"rxPatient"`
+	// Approval: PIN supervisor untuk diskon di atas batas kasir (lihat PosSettings.PinDiscount).
+	Approval *Approval `json:"approval"`
 }
 
 type QueueRef struct {
@@ -91,14 +109,17 @@ func trimPtr(p *string) string {
 func ValidateCheckout(in *CheckoutInput) error {
 	if len(in.Items) > 0 {
 		for _, it := range in.Items {
-			if it.ProductID == "" {
+			if it.ProductID == "" || len(it.UnitID) > 60 {
 				return BusinessError("Produk tidak valid")
 			}
-			if !(it.Qty > 0) || it.Qty > 10000 {
+			if !(it.Qty > 0) || it.Qty > 10000 || (it.UnitID != "" && !isInt(it.Qty)) {
 				return BusinessError("Jumlah barang tidak valid")
 			}
 			if len(it.Options) > 30 {
 				return BusinessError("Pilihan terlalu banyak")
+			}
+			if len(it.PromoID) > 60 {
+				return BusinessError("Promo tidak valid")
 			}
 		}
 	}
@@ -129,6 +150,17 @@ func ValidateCheckout(in *CheckoutInput) error {
 	}
 	if in.Paid == nil || !isInt(*in.Paid) || *in.Paid < 0 {
 		return BusinessError("Jumlah bayar tidak valid")
+	}
+	for _, v := range []*string{in.RxNumber, in.RxDoctor, in.RxPatient} {
+		if utf8.RuneCountInString(trimPtr(v)) > 80 {
+			return BusinessError("Data resep maksimal 80 karakter per isian")
+		}
+	}
+	if utf8.RuneCountInString(trimPtr(in.DeliveryAddress)) > 200 {
+		return BusinessError("Alamat kirim maksimal 200 karakter")
+	}
+	if in.Credit && (in.CustomerID == nil || strings.TrimSpace(*in.CustomerID) == "") {
+		return BusinessError("Jual tempo wajib memilih pelanggan")
 	}
 	if utf8.RuneCountInString(trimPtr(in.VehiclePlate)) > 15 || utf8.RuneCountInString(trimPtr(in.ServiceWorker)) > 80 {
 		return BusinessError("Isian kendaraan atau mekanik terlalu panjang")
@@ -243,11 +275,15 @@ type saleProduct struct {
 
 type saleLine struct {
 	productID string
+	unitID    string
+	unit      ProductUnit
+	price     int64
 	qty       float64
 	options   []string
 	product   *saleProduct
 	chosen    []ChosenOption
 	extra     int64
+	promoID   string
 }
 
 func placeholders(n int) string {
@@ -321,11 +357,11 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 			}
 		}
 		sort.Strings(opts)
-		key := it.ProductID + "|" + strings.Join(opts, ",")
+		key := JSONStringify([]any{it.ProductID, it.UnitID, opts, it.PromoID})
 		if l, ok := lineByKey[key]; ok {
 			l.qty += it.Qty
 		} else {
-			l := &saleLine{productID: it.ProductID, qty: it.Qty, options: opts}
+			l := &saleLine{productID: it.ProductID, unitID: it.UnitID, qty: it.Qty, options: opts, promoID: it.PromoID}
 			lineByKey[key] = l
 			lines = append(lines, l)
 		}
@@ -337,7 +373,8 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 
 	res := &CheckoutResult{}
 	var lowStock []LowStockItem
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txT(actor.TenantID, func(tx *sql.Tx) error {
+		lowStock = nil // fungsi bisa diulang (lihat Store.tx)
 		if in.ClientRef != nil {
 			var id, cashier, number string
 			var total int64
@@ -454,8 +491,28 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 				return err
 			}
 		}
+		clear(qtyByID)
+		var unitAt *time.Time
+		if offline {
+			unitAt = &saleAt
+		}
 		for _, l := range lines {
 			p := products[l.productID]
+			l.unit.Factor = 1
+			if l.unitID != "" {
+				if p.ProductType != "PRODUCT" || !isInt(l.qty) {
+					return BusinessError("Jumlah satuan tambahan harus bulat dan hanya berlaku untuk barang")
+				}
+				u, err := findProductUnit(tx, actor.TenantID, p.ID, l.unitID, unitAt)
+				if err != nil {
+					return err
+				}
+				l.unit = u
+				if l.qty*float64(u.Factor) > MaxUnitStock {
+					return BusinessError("Jumlah barang dalam satuan dasar maksimal 1.000.000")
+				}
+			}
+			qtyByID[p.ID] += l.qty * float64(l.unit.Factor)
 			var groups []OptionGroup
 			for _, gid := range groupIDs[ownerOf(p)] {
 				for _, g := range allGroups {
@@ -499,15 +556,53 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 				customerType = customer.Type
 			}
 		}
-		priceOf := func(p *saleProduct) int64 {
+		priceOf := func(l *saleLine) int64 {
+			p, u := l.product, l.unit
+			if l.unitID != "" {
+				switch customerType {
+				case "WHOLESALE":
+					return u.effectiveWholesale
+				case "MEMBER":
+					return u.effectiveMember
+				default:
+					return u.effectivePrice
+				}
+			}
 			switch {
 			case customerType == "WHOLESALE" && p.WholesalePrice > 0:
 				return p.WholesalePrice
 			case customerType == "MEMBER" && p.MemberPrice > 0:
 				return p.MemberPrice
+			default:
+				return p.Price
 			}
-			return p.Price
 		}
+
+		pos := ParsePosSettings(nil)
+		var posRaw sql.NullString
+		if tx.QueryRow(`SELECT pos_settings FROM tenants WHERE id = ?`, actor.TenantID).Scan(&posRaw) == nil && posRaw.Valid {
+			pos = ParsePosSettings(&posRaw.String)
+		}
+		// Stok boleh minus (pengaturan toko), kecuali barang yang punya batch kedaluwarsa (apotek).
+		hasBatch := map[string]bool{}
+		if pos.AllowNegativeStock && len(productOrder) > 0 {
+			args := []any{actor.TenantID}
+			for _, id := range productOrder {
+				args = append(args, id)
+			}
+			rows, err := tx.Query(`SELECT DISTINCT product_id FROM product_batches WHERE tenant_id = ? AND product_id IN (`+placeholders(len(productOrder))+`)`, args...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var id string
+				if rows.Scan(&id) == nil {
+					hasBatch[id] = true
+				}
+			}
+			rows.Close()
+		}
+		mayGoNegative := func(p *saleProduct) bool { return offline || (pos.AllowNegativeStock && !hasBatch[p.ID]) }
 
 		var subtotal float64
 		var cogs float64
@@ -519,27 +614,77 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 			if p.ProductType != "SERVICE" && !p.DecimalStock && !isInt(qty) {
 				return BusinessError(p.Name + " hanya bisa dijual dalam satuan utuh")
 			}
-			if !offline && p.ProductType != "SERVICE" && p.Stock < qty {
+			if !mayGoNegative(p) && p.ProductType != "SERVICE" && p.Stock < qty {
 				return BusinessError("Stok " + p.Name + " tidak cukup (sisa " + JSNum(p.Stock) + ")")
 			}
 			if p.ProductType != "SERVICE" {
 				cogs += float64(p.Cost) * qty
 			}
 		}
-		for _, l := range lines {
-			subtotal += math.Max(0, float64(priceOf(l.product)+l.extra)) * l.qty
-		}
+		var customTotal float64
 		for _, c := range in.CustomItems {
-			subtotal += c.Price * c.Qty
+			customTotal += c.Price * c.Qty
 		}
-		if actor.Role == "CASHIER" && in.Discount*100 > subtotal*CashierMaxDiscountPercent {
-			return BusinessError("Diskon kasir maksimal " + itoa(CashierMaxDiscountPercent) + "% dari subtotal. Minta Manager untuk diskon lebih besar.")
+		// Promo otomatis (harga promo, beli X gratis Y, tebus murah, minimal belanja) menurut waktu transaksi.
+		promos, err := PromosOf(tx, actor.TenantID)
+		if err != nil {
+			return err
 		}
-		discount := math.Min(in.Discount, subtotal)
-		afterDiscount := subtotal - discount
+		plines := make([]PromoLine, len(lines))
+		for i, l := range lines {
+			l.price = max(0, priceOf(l)+l.extra)
+			pl := PromoLine{ProductID: l.product.ID, Qty: l.qty, Price: l.price, Extra: l.extra, BaseUnit: l.unitID == "", PromoID: l.promoID}
+			if l.product.ParentID != nil {
+				pl.ParentID = *l.product.ParentID
+			}
+			plines[i] = pl
+		}
+		promo := ApplyPromos(promos, plines, customTotal, saleAt)
+		var promoNotes []string
+		if len(promo.Errors) > 0 {
+			if !offline {
+				return BusinessError(promo.Errors[0])
+			}
+			promoNotes = promo.Errors // offline: baris tebus yang tidak sah memakai harga biasa
+		}
+		for i, l := range lines {
+			l.price = promo.Prices[i]
+			subtotal += float64(l.price) * l.qty
+		}
+		subtotal += customTotal
+		promoDiscount := math.Min(float64(promo.PromoDiscount), subtotal)
+		afterPromo := subtotal - promoDiscount
+		var approvedBy any
+		maxDisc := pos.CashierMax()
+		if actor.Role == "CASHIER" && in.Discount*100 > afterPromo*float64(maxDisc) {
+			if !pos.PinDiscount {
+				return BusinessError("Diskon kasir maksimal " + itoa(maxDisc) + "% dari subtotal. Minta Manager untuk diskon lebih besar.")
+			}
+			if in.Approval == nil {
+				return BusinessError("Diskon kasir maksimal " + itoa(maxDisc) + "% dari subtotal. Minta PIN supervisor untuk diskon lebih besar.")
+			}
+			name, err := s.CheckApproval(actor.TenantID, in.Approval, offline)
+			if err != nil {
+				return err
+			}
+			approvedBy = in.Approval.By
+			promoNotes = append(promoNotes, "diskon di atas batas kasir disetujui "+name)
+		}
+		discount := math.Min(in.Discount, afterPromo)
+		afterDiscount := afterPromo - discount
+		// Poin pelanggan memakai pengaturan toko (Pengaturan › Aturan kasir).
+		pointValue := float64(pos.PointValue)
 		var pointsUsed float64
-		if hasCustomer {
-			pointsUsed = math.Max(0, math.Min(math.Min(in.PointsRedeemed, float64(customer.Points)), math.Floor(afterDiscount/pointValue)))
+		if hasCustomer && in.PointsRedeemed > 0 {
+			switch {
+			case pos.PointsOff && !offline:
+				return BusinessError("Poin pelanggan tidak aktif di toko ini")
+			case !offline && pos.PointMinRedeem > 0 && in.PointsRedeemed < float64(pos.PointMinRedeem):
+				return BusinessError("Minimal tukar " + thousands(int64(pos.PointMinRedeem)) + " poin")
+			}
+			if !pos.PointsOff {
+				pointsUsed = math.Max(0, math.Min(math.Min(in.PointsRedeemed, float64(customer.Points)), math.Floor(afterDiscount/pointValue)))
+			}
 		}
 		pointDiscount := pointsUsed * pointValue
 		taxable := afterDiscount - pointDiscount
@@ -559,18 +704,44 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		}
 		service, tax := ServiceAndTax(taxable, t.ServiceRate, t.TaxRate)
 		total := taxable + service + tax
+		// Pembulatan tunai ke bawah (pengaturan toko); hanya tunai lunas.
+		var rounding float64
+		if in.PaymentMethod == "CASH" && !in.Credit {
+			rounding = CashRoundingOf(total, pos.CashRounding)
+			total -= rounding
+		}
 		paidIn := *in.Paid
-		if in.PaymentMethod == "CASH" && paidIn < total {
+		var dueAmount float64
+		var dueAt, deliveryAddr any
+		if v := trimPtr(in.DeliveryAddress); v != "" {
+			deliveryAddr = v
+		}
+		if in.Credit {
+			if !hasCustomer {
+				return BusinessError("Jual tempo wajib memilih pelanggan")
+			}
+			if paidIn >= total {
+				return BusinessError("Uang muka harus kurang dari total. Untuk bayar lunas, matikan pilihan tempo.")
+			}
+			due, err := creditDueAt(in.DueDate, saleAt)
+			if err != nil {
+				return err
+			}
+			dueAmount, dueAt = total-paidIn, due
+		} else if in.PaymentMethod == "CASH" && paidIn < total {
 			return BusinessError("Uang yang dibayar kurang dari total")
 		}
 		paid := total
-		if in.PaymentMethod == "CASH" {
+		if in.PaymentMethod == "CASH" || in.Credit {
 			paid = paidIn
 		}
 		change := paid - total
+		if in.Credit {
+			change = 0
+		}
 		var earned float64
-		if hasCustomer {
-			earned = math.Floor(total / earnEvery)
+		if hasCustomer && !pos.PointsOff {
+			earned = math.Floor(total / float64(pos.PointEarnEvery))
 		}
 		prefix := "INV-" + strings.ReplaceAll(DayKey(saleAt), "-", "") + "-"
 		var count int
@@ -612,35 +783,60 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		saleID := NewUUID()
 		_, err = tx.Exec(`INSERT INTO sales (id, tenant_id, number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change,
 			points_earned, points_redeemed, customer_type, cogs, gross_profit, payment_method, payment_bank, payment_ref, status, order_status,
-			dine_option, client_ref, vehicle_plate, service_worker, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?)`,
-			saleID, actor.TenantID, number, actor.ID, custID, int64(subtotal), int64(discount+pointDiscount), int64(tax), int64(service), int64(total),
+			dine_option, client_ref, vehicle_plate, service_worker, created_at, credit_amount, due_amount, due_at, delivery_address, promo_discount, rounding, approved_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			saleID, actor.TenantID, number, actor.ID, custID, int64(subtotal), int64(discount+pointDiscount+promoDiscount), int64(tax), int64(service), int64(total),
 			int64(paid), int64(change), int64(earned), int64(pointsUsed), customerType, int64(JSRound(cogs)), int64(JSRound(total-cogs)),
-			in.PaymentMethod, bank, ref, orderStatus, dine, clientRef, plate, worker, saleAt.Unix())
+			in.PaymentMethod, bank, ref, orderStatus, dine, clientRef, plate, worker, saleAt.Unix(), int64(dueAmount), int64(dueAmount), dueAt, deliveryAddr,
+			int64(promoDiscount), int64(rounding), approvedBy)
 		if err != nil {
 			return err
+		}
+		if rxN, rxD, rxP := trimPtr(in.RxNumber), trimPtr(in.RxDoctor), trimPtr(in.RxPatient); rxN != "" || rxD != "" || rxP != "" {
+			if _, err := tx.Exec(`UPDATE sales SET rx_number = ?, rx_doctor = ?, rx_patient = ? WHERE id = ?`, nilIfEmpty(rxN), nilIfEmpty(rxD), nilIfEmpty(rxP), saleID); err != nil {
+				return err
+			}
 		}
 		res.SaleID, res.Number, res.Total = saleID, number, int64(total)
 
 		for _, l := range lines {
 			p := l.product
-			price := math.Max(0, float64(priceOf(p)+l.extra))
+			price := float64(l.price)
+			unitCost := p.Cost * l.unit.Factor
 			lineCogs := 0.0
 			if p.ProductType != "SERVICE" {
-				lineCogs = JSRound(float64(p.Cost) * l.qty)
+				lineCogs = JSRound(float64(unitCost) * l.qty)
 			}
 			var optData any
 			if len(l.chosen) > 0 {
 				b, _ := json.Marshal(l.chosen)
 				optData = string(b)
 			}
-			if _, err := tx.Exec(`INSERT INTO sale_items (id, sale_id, product_id, name, price, cost, cogs, qty, subtotal, options, option_data, is_custom)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`, NewUUID(), saleID, p.ID, p.Name, int64(price), p.Cost, int64(lineCogs), l.qty,
-				int64(JSRound(price*l.qty)), OptionsText(l.chosen), optData); err != nil {
+			var promoID any
+			if l.promoID != "" && l.price != max(0, priceOf(l)+l.extra) {
+				promoID = l.promoID
+			}
+			if _, err := tx.Exec(`INSERT INTO sale_items (id, sale_id, product_id, name, price, cost, cogs, qty, subtotal, options, option_data, is_custom, unit_name, unit_factor, promo_id)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`, NewUUID(), saleID, p.ID, p.Name, l.price, unitCost, int64(lineCogs), l.qty,
+				int64(JSRound(price*l.qty)), OptionsText(l.chosen), optData, nilIfEmpty(l.unit.Name), l.unit.Factor, promoID); err != nil {
 				return err
 			}
 		}
-		var negative []string
+		for _, a := range promo.Applied {
+			if a.Amount <= 0 && a.Qty <= 0 {
+				continue
+			}
+			if _, err := tx.Exec(`INSERT INTO sale_promos (id, tenant_id, sale_id, promo_id, name, kind, amount, qty, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				NewUUID(), actor.TenantID, saleID, a.PromoID, a.Name, a.Kind, a.Amount, a.Qty, saleAt.Unix()); err != nil {
+				return err
+			}
+		}
+		if approvedBy != nil {
+			if err := s.audit(tx, actor.TenantID, &actor.ID, "SUPERVISOR_APPROVAL", &saleID, number+": diskon di atas batas kasir disetujui supervisor", now); err != nil {
+				return err
+			}
+		}
+		var negative, minus []string
 		for _, id := range productOrder {
 			p, qty := products[id], qtyByID[id]
 			if p.ProductType == "SERVICE" {
@@ -649,7 +845,7 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 			// Pengurangan bersyarat: gagal bila stok sudah habis oleh transaksi lain. Offline tetap dikurangi walau minus.
 			q := `UPDATE products SET stock = stock - ? WHERE id = ? AND tenant_id = ?`
 			args := []any{qty, p.ID, actor.TenantID}
-			if !offline {
+			if !mayGoNegative(p) {
 				q += ` AND stock >= ?`
 				args = append(args, qty)
 			}
@@ -660,11 +856,18 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 			if n, _ := r.RowsAffected(); n != 1 {
 				return BusinessError("Stok " + p.Name + " tidak cukup")
 			}
+			// Batch & kedaluwarsa (FEFO). Transaksi offline tidak pernah ditolak: penjualannya sudah terjadi.
+			if err := allocateBatches(tx, actor.TenantID, saleID, p.ID, p.Name, qty, saleAt, !offline); err != nil {
+				return err
+			}
 			if crossedMin(p.Stock, p.Stock-qty, p.MinStock) {
 				lowStock = append(lowStock, LowStockItem{Name: p.Name, Stock: p.Stock - qty, MinStock: p.MinStock, Unit: p.Unit})
 			}
 			if offline && p.Stock-qty < 0 {
 				negative = append(negative, p.Name+" ("+JSNum(p.Stock)+" → "+JSNum(p.Stock-qty)+")")
+			}
+			if !offline && p.Stock-qty < 0 && p.Stock >= 0 {
+				minus = append(minus, p.Name)
 			}
 			movedAt := now.Unix()
 			if offline {
@@ -685,8 +888,13 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 				return err
 			}
 		}
+		if len(minus) > 0 {
+			if err := s.audit(tx, actor.TenantID, &actor.ID, "STOCK_NEGATIVE", &saleID, number+": stok menjadi minus: "+strings.Join(minus, ", "), now); err != nil {
+				return err
+			}
+		}
 		if offline {
-			var notes []string
+			notes := promoNotes
 			if int64(in.Offline.Total) != int64(total) {
 				notes = append(notes, "total di HP "+JSNum(in.Offline.Total)+", total server "+JSNum(total)+" (harga atau pajak berubah saat offline)")
 			}
@@ -807,8 +1015,44 @@ var writeTurn = make(chan struct{}, 1)
 // WriteTurnWait: batas menunggu giliran tulis sebelum menyerah (pesan "coba lagi" ke pengguna).
 const WriteTurnWait = 15 * time.Second
 
-// tx: jalankan fungsi dalam satu transaksi tulis (BEGIN IMMEDIATE lewat _txlock=immediate).
-func (s *Store) tx(fn func(*sql.Tx) error) error {
+// tx: jalankan fungsi dalam satu transaksi tulis, bergiliran dengan semua transaksi tulis lain
+// (SQLite: BEGIN IMMEDIATE lewat _txlock=immediate; PostgreSQL: kunci advisory global di driver).
+func (s *Store) tx(fn func(*sql.Tx) error) error { return s.sqliteTx(fn) }
+
+// txT: transaksi tulis yang hanya mengubah data satu usaha (bayar, retur, stok, antrean, shift).
+// Di PostgreSQL toko yang berbeda berjalan bersamaan, sedangkan transaksi untuk toko yang sama tetap bergiliran,
+// jadi hasilnya sama dengan SQLite (nomor nota, stok, poin tidak bisa balapan). Jarak ke Neon (±20 ms per perintah)
+// tidak lagi membuat semua toko saling menunggu. Di SQLite sama dengan tx.
+func (s *Store) txT(tenantID string, fn func(*sql.Tx) error) error {
+	if !posdb.IsPostgres(s.DB) || tenantID == "" {
+		return s.sqliteTx(fn)
+	}
+	ctx := posdb.WithTenantLock(context.Background(), tenantID)
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(20*attempt+mrand.IntN(30)) * time.Millisecond)
+		}
+		var tx *sql.Tx
+		if tx, err = s.DB.BeginTx(ctx, nil); err != nil {
+			return err
+		}
+		if err = fn(tx); err != nil {
+			_ = tx.Rollback()
+			if posdb.IsRetryable(err) { // deadlock baris dengan toko lain: diulang
+				continue
+			}
+			return err
+		}
+		if err = tx.Commit(); err != nil && posdb.IsRetryable(err) {
+			continue
+		}
+		return err
+	}
+	return err
+}
+
+func (s *Store) sqliteTx(fn func(*sql.Tx) error) error {
 	timer := time.NewTimer(WriteTurnWait)
 	select {
 	case writeTurn <- struct{}{}:

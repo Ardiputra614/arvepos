@@ -14,19 +14,23 @@ export function UpgradeForm({
   months,
   minBranches,
   maxBranches,
+  initialBranches,
 }: {
   plans: PlanView[];
   currentCode: string;
   months: readonly number[];
   minBranches: number;
   maxBranches: number;
+  initialBranches?: number;
 }) {
   const [state, action, pending] = useActionState(startCheckout, undefined);
   const [code, setCode] = useState(plans.some((p) => p.code === currentCode) ? currentCode : (plans.find((p) => p.highlight) ?? plans[0])?.code);
   const plan = plans.find((p) => p.code === code) ?? plans[0];
   const cap = plan && plan.maxBranches >= 0 ? Math.min(maxBranches, plan.maxBranches) : maxBranches;
-  const [branchesRaw, setBranches] = useState(minBranches);
-  const branches = Math.max(1, Math.min(cap, branchesRaw));
+  // Teks dibiarkan apa adanya saat diketik (boleh kosong); angka dijepit ke batas hanya saat dihitung atau saat keluar kolom.
+  const [branchesText, setBranchesText] = useState(String(Math.max(minBranches, initialBranches ?? minBranches)));
+  const typed = Number(branchesText);
+  const branches = branchesText.trim() === "" || !Number.isFinite(typed) ? minBranches : Math.max(minBranches, Math.min(cap, typed));
   if (!plan) return <p className="text-sm text-muted">Belum ada paket yang dijual.</p>;
   const tooFew = cap < minBranches;
 
@@ -71,14 +75,15 @@ export function UpgradeForm({
             <label className="block text-sm">
               <span className="mb-1 block font-medium">Jumlah usaha/cabang (termasuk toko ini)</span>
               <input
-                type="number"
-                name="branches"
-                min={minBranches}
-                max={cap}
-                value={branches}
-                onChange={(e) => setBranches(Number(e.target.value) || minBranches)}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={branchesText}
+                onChange={(e) => setBranchesText(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                onBlur={() => setBranchesText(String(branches))}
                 className="w-24 rounded-md border border-line bg-surface px-3 py-2 text-sm"
               />
+              <input type="hidden" name="branches" value={branches} />
               <span className="mt-1 block text-xs text-muted">
                 Minimal {minBranches} (cabang aktif), maksimal {cap} untuk paket {plan.name}.
               </span>

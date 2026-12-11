@@ -1,5 +1,6 @@
 "use client";
 
+import { NumberInput } from "@/components/number-input";
 import { useActionState, useState } from "react";
 import { deleteOptionGroup, saveOptionGroup } from "@/app/actions/options";
 import { Button } from "@/components/ui";
@@ -51,7 +52,7 @@ export function OptionGroupForm({ initial, onDone }: { initial: OptionGroupIniti
           <label className="flex items-center gap-2"><input type="checkbox" name="required" checked={required} onChange={(e) => setRequired(e.target.checked)} className="size-4 accent-brand" />Wajib dipilih</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} className="size-4 accent-brand" />Boleh pilih beberapa</label>
           {multi ? (
-            <label className="flex items-center gap-2">maks.<input aria-label="Maksimal pilihan" type="number" min={2} max={20} value={max} onChange={(e) => setMax(Math.max(2, Number(e.target.value) || 2))} className="w-16 rounded-md border border-line bg-surface px-2 py-1" /></label>
+            <label className="flex items-center gap-2">maks.<NumberInput aria-label="Maksimal pilihan" min={2} max={20} fallback={2} value={max} onValueChange={setMax} className="w-16 rounded-md border border-line bg-surface px-2 py-1" /></label>
           ) : null}
           {initial.id ? <label className="flex items-center gap-2"><input type="checkbox" name="active" defaultChecked={initial.active} className="size-4 accent-brand" />Aktif</label> : null}
         </div>
@@ -62,7 +63,7 @@ export function OptionGroupForm({ initial, onDone }: { initial: OptionGroupIniti
         {items.map((it, i) => (
           <div key={i} className={`grid grid-cols-[1fr_8rem_auto] items-center gap-2 ${it.active ? "" : "opacity-60"}`}>
             <input aria-label={`Nama pilihan ${i + 1}`} value={it.name} maxLength={40} onChange={(e) => set(i, { name: e.target.value })} placeholder="Mis. Less sugar" className={cell} />
-            <input aria-label={`Tambah harga pilihan ${i + 1}`} type="number" value={it.price || ""} placeholder="0" onChange={(e) => set(i, { price: Number(e.target.value) || 0 })} className={cell} />
+            <NumberInput aria-label={`Tambah harga pilihan ${i + 1}`} min={0} value={it.price} onValueChange={(n) => set(i, { price: n })} placeholder="0" className={cell} />
             <div className="flex items-center gap-1 text-sm">
               <button type="button" aria-label="Naik" onClick={() => move(i, -1)} className="rounded px-1.5 py-1 hover:bg-paper">↑</button>
               <button type="button" aria-label="Turun" onClick={() => move(i, 1)} className="rounded px-1.5 py-1 hover:bg-paper">↓</button>

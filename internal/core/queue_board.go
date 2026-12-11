@@ -234,7 +234,7 @@ func (s *Store) TakeTicket(actor *CurrentUser, in TicketInput) (*Ticket, *Tenant
 	}
 	uid := actor.ID
 	var t *Ticket
-	err = s.tx(func(tx *sql.Tx) error {
+	err = s.txT(actor.TenantID, func(tx *sql.Tx) error {
 		var e error
 		t, e = s.InsertTicket(tx, tenant, NewTicket{CustomerName: in.CustomerName, Phone: in.Phone, Note: in.Note, VehiclePlate: in.VehiclePlate,
 			Staff: in.Staff, Service: in.Service, Source: source, CreatedBy: &uid}, Now())
@@ -256,7 +256,7 @@ func cut(s string, max int) string {
 // applyStatus: ubah status tiket (dan status pesanan Laundry/Bengkel yang terhubung) dalam satu transaksi.
 func (s *Store) applyStatus(tenant *Tenant, t *Ticket, to string, now time.Time, counter, staff string) (*Ticket, error) {
 	var updated *Ticket
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txT(tenant.ID, func(tx *sql.Tx) error {
 		sets, args := stampsFor(to, now, t)
 		q := `UPDATE queue_tickets SET status = ?` + sets
 		args = append([]any{to}, args...)

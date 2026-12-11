@@ -124,7 +124,7 @@ func PickArticles(arts []content.GuideArticle, question string, n int) []content
 
 func (s *Store) articlesFor(u *CurrentUser) []content.GuideArticle {
 	out := []content.GuideArticle{}
-	for _, a := range s.Guide().Articles {
+	for _, a := range s.GuidePublic().Articles {
 		if (u == nil && content.VisibleTo(a, "")) || (u != nil && content.RelevantFor(a, u.Role, u.BusinessType)) {
 			out = append(out, a)
 		}
@@ -203,7 +203,7 @@ func PlanLines(v map[string]any) []string {
 }
 
 func (s *Store) landingText() string {
-	c := s.Landing()
+	c := s.LandingPublic()
 	var parts []string
 	if items, ok := mapOf(c["faq"])["items"].([]any); ok && len(items) > 0 {
 		var qa []string

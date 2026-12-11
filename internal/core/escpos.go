@@ -13,6 +13,8 @@ import (
 type ReceiptLine struct {
 	Name     string   `json:"name"`
 	Options  []string `json:"options,omitempty"`
+	Unit     string   `json:"unit,omitempty"`
+	BaseUnit string   `json:"-"` // satuan dasar produk (untuk nota besar)
 	Qty      float64  `json:"qty"`
 	Price    int64    `json:"price"`
 	Subtotal int64    `json:"subtotal"`
@@ -67,6 +69,28 @@ type ReceiptData struct {
 	ExtraLines      []ExtraLine   `json:"extraLines"`
 	Voided          bool          `json:"voided"`
 	Logo            *RasterLogo   `json:"logo"`
+	// Untuk nota besar dan surat jalan (nota.go); tidak dicetak sebagai kolom sendiri di struk kecil.
+	Customer        *NotaCustomer `json:"customer,omitempty"`
+	Credit          int64         `json:"creditAmount,omitempty"`
+	Due             int64         `json:"dueAmount,omitempty"`
+	DueDate         string        `json:"dueDate,omitempty"`
+	DeliveryAddress string        `json:"deliveryAddress,omitempty"`
+	// Promo: baris potongan promo (beli X gratis Y, minimal belanja) di bawah subtotal; Saved = total hemat pembeli
+	// termasuk harga promo dan tebus murah. Discount hanya diskon kasir + poin. Rounding = pembulatan tunai.
+	Promos   []ReceiptPromo `json:"promos,omitempty"`
+	Rounding int64          `json:"rounding,omitempty"`
+	Saved    int64          `json:"saved,omitempty"`
+}
+
+type ReceiptPromo struct {
+	Name   string `json:"name"`
+	Amount int64  `json:"amount"`
+}
+
+type NotaCustomer struct {
+	Name    string `json:"name"`
+	Phone   string `json:"phone,omitempty"`
+	Address string `json:"address,omitempty"`
 }
 
 const (
@@ -232,10 +256,13 @@ func BuildReceipt(d ReceiptData, width int) []byte {
 				line(l)
 			}
 		}
-		line(Row("  "+JSNum(it.Qty)+" x "+FormatMoney(float64(it.Price)), FormatMoney(float64(it.Subtotal)), cols))
+		line(Row("  "+receiptQuantity(it)+" x "+FormatMoney(float64(it.Price)), FormatMoney(float64(it.Subtotal)), cols))
 	}
 	line(dash)
 	line(Row("Subtotal", FormatMoney(float64(d.Subtotal)), cols))
+	for _, p := range d.Promos {
+		line(Row(ascii("Promo "+p.Name), "-"+FormatMoney(float64(p.Amount)), cols))
+	}
 	if d.Discount > 0 {
 		line(Row("Diskon", "-"+FormatMoney(float64(d.Discount)), cols))
 	}
@@ -245,12 +272,18 @@ func BuildReceipt(d ReceiptData, width int) []byte {
 	if d.Tax > 0 {
 		line(Row("Pajak", FormatMoney(float64(d.Tax)), cols))
 	}
+	if d.Rounding > 0 {
+		line(Row("Pembulatan", "-"+FormatMoney(float64(d.Rounding)), cols))
+	}
 	bold(true)
 	line(Row("TOTAL", FormatMoney(float64(d.Total)), cols))
 	bold(false)
 	line(Row(d.PaymentMethod, FormatMoney(float64(d.Paid)), cols))
 	if d.Change > 0 {
 		line(Row("Kembali", FormatMoney(float64(d.Change)), cols))
+	}
+	if d.Saved > 0 {
+		line(Row("Anda hemat", FormatMoney(float64(d.Saved)), cols))
 	}
 	line(dash)
 	align(1)
@@ -271,10 +304,8 @@ func BuildReceipt(d ReceiptData, width int) []byte {
 		}
 		line(dash)
 	}
-	if d.Footer != nil {
-		for _, l := range Wrap(*d.Footer, cols) {
-			line(l)
-		}
+	for _, l := range Wrap(d.footerText(), cols) {
+		line(l)
 	}
 	if d.Branding != nil && *d.Branding != "" {
 		for _, l := range Wrap(*d.Branding, cols) {
@@ -324,9 +355,12 @@ func ReceiptText(d ReceiptData, width int) string {
 		for _, o := range it.Options {
 			add(Wrap("  + "+o, cols)...)
 		}
-		add(Row("  "+JSNum(it.Qty)+" x "+FormatMoney(float64(it.Price)), FormatMoney(float64(it.Subtotal)), cols))
+		add(Row("  "+receiptQuantity(it)+" x "+FormatMoney(float64(it.Price)), FormatMoney(float64(it.Subtotal)), cols))
 	}
 	add(dash, Row("Subtotal", FormatMoney(float64(d.Subtotal)), cols))
+	for _, p := range d.Promos {
+		add(Row(ascii("Promo "+p.Name), "-"+FormatMoney(float64(p.Amount)), cols))
+	}
 	if d.Discount > 0 {
 		add(Row("Diskon", "-"+FormatMoney(float64(d.Discount)), cols))
 	}
@@ -336,9 +370,15 @@ func ReceiptText(d ReceiptData, width int) string {
 	if d.Tax > 0 {
 		add(Row("Pajak", FormatMoney(float64(d.Tax)), cols))
 	}
+	if d.Rounding > 0 {
+		add(Row("Pembulatan", "-"+FormatMoney(float64(d.Rounding)), cols))
+	}
 	add(Row("TOTAL", FormatMoney(float64(d.Total)), cols), Row(d.PaymentMethod, FormatMoney(float64(d.Paid)), cols))
 	if d.Change > 0 {
 		add(Row("Kembali", FormatMoney(float64(d.Change)), cols))
+	}
+	if d.Saved > 0 {
+		add(Row("Anda hemat", FormatMoney(float64(d.Saved)), cols))
 	}
 	add(dash)
 	if d.QueueLabel != nil && *d.QueueLabel != "" {
@@ -351,10 +391,8 @@ func ReceiptText(d ReceiptData, width int) string {
 		}
 		add(dash)
 	}
-	if d.Footer != nil {
-		for _, l := range Wrap(*d.Footer, cols) {
-			add(center(l))
-		}
+	for _, l := range Wrap(d.footerText(), cols) {
+		add(center(l))
 	}
 	if d.Branding != nil && *d.Branding != "" {
 		for _, l := range Wrap(*d.Branding, cols) {
@@ -436,4 +474,22 @@ func (d ReceiptData) serviceName() string {
 		return ascii(d.ServiceLabel)
 	}
 	return DefaultServiceLabel
+}
+
+// DefaultReceiptFooter: ucapan di bawah struk bila toko belum mengisi "Teks bawah struk" (cocok untuk semua jenis usaha).
+const DefaultReceiptFooter = "Terima kasih sudah berbelanja"
+
+func (d ReceiptData) footerText() string {
+	if d.Footer != nil && strings.TrimSpace(*d.Footer) != "" {
+		return *d.Footer
+	}
+	return DefaultReceiptFooter
+}
+
+func receiptQuantity(it ReceiptLine) string {
+	qty := JSNum(it.Qty)
+	if it.Unit != "" {
+		qty += " " + it.Unit
+	}
+	return qty
 }

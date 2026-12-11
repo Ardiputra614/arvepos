@@ -2,6 +2,7 @@ package server
 
 import (
 	"database/sql"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -53,7 +54,7 @@ func (s *Server) subscriptionData(tenantID string, canPay bool, now time.Time) g
 	return gin.H{"access": accessJSON(a), "ent": planMini(ent), "free": planMini(s.store.FreePlan()), "planExpiresAt": jsTime(company.PlanExpiresAt),
 		"used": s.store.UsedQuota(company.ID), "quota": s.store.EffectiveQuota(company, now), "isBranch": t.ParentTenantID != nil, "companyName": company.Name,
 		"canPay": canPay, "configured": core.Ipaymu() != nil, "plans": plans, "currentCode": current, "months": core.MonthOptions, "maxBranches": core.MaxStoresPerOwner,
-		"trialDays": core.TrialDays}
+		"trialDays": s.store.TrialDays()}
 }
 
 func init() {
@@ -66,6 +67,13 @@ func init() {
 			"ipaymuSandbox": core.IpaymuSandbox() && (super || core.Can(u.Role, core.PermSettingsManage))}
 		if s.store.AIEnabled() && !u.Locked && core.AIAllowedFor(u) {
 			out["ai"] = gin.H{"name": s.store.AISettings().AssistantName}
+		}
+		// Toko lama (sebelum alamat wajib): Owner/Admin diingatkan melengkapi alamat dan nomor HP toko.
+		out["locationIncomplete"] = false
+		if !super && core.Can(u.Role, core.PermSettingsManage) {
+			if t, _ := s.store.Tenant(u.TenantID); t != nil && !t.LocationComplete() {
+				out["locationIncomplete"] = true
+			}
 		}
 		if super {
 			var count, late int
@@ -140,7 +148,7 @@ func init() {
 		d.Highlights = s.store.TypeHighlights(u.TenantID, u.BusinessType, now)
 		var unread int
 		s.db.QueryRow(`SELECT count(*) FROM (SELECT 1 FROM notifications WHERE tenant_id = ? AND read_at IS NULL LIMIT 5)`, u.TenantID).Scan(&unread)
-		return gin.H{"queueOnly": false, "summary": d, "unread": unread, "hour": now.In(core.WIB).Hour()}, nil
+		return gin.H{"queueOnly": false, "summary": d, "unread": unread, "hour": now.In(core.WIB).Hour(), "attention": s.dashboardAttention(u), "beta": s.betaFor(u)}, nil
 	})
 }
 
@@ -163,6 +171,64 @@ func init() {
 		if p.U != nil {
 			return nil, pageRedirect(core.HomeFor(p.U.Role))
 		}
-		return gin.H{"brand": p.s.store.Brand(), "registrationOpen": core.RegistrationOpen(), "emailFlows": core.EmailFlowsEnabled(), "appsAvailable": core.AppsAvailable()}, nil
+		return gin.H{"brand": p.s.store.Brand(), "registrationOpen": core.RegistrationOpen(), "emailFlows": core.EmailFlowsEnabled(), "appsAvailable": core.AppsAvailable(),
+			"betaOpen": p.s.store.BetaConfig().Enabled}, nil
 	})
+}
+
+// dashboardAttention: hal yang perlu ditindak (piutang dan hutang lewat tempo, barang kedaluwarsa). Hanya yang ada isinya
+// dan boleh dilihat peran ini.
+func (s *Server) dashboardAttention(u *core.CurrentUser) []gin.H {
+	out := []gin.H{}
+	add := func(key, label, value, hint, tone, href string) {
+		out = append(out, gin.H{"key": key, "label": label, "value": value, "hint": hint, "tone": tone, "href": href})
+	}
+	plural := func(n int, unit string) string { return strconv.Itoa(n) + " " + unit }
+	if core.UserCan(u, core.PermSalesView) && core.IsMenuVisible(u.BusinessType, "/receivables") {
+		if _, sum, err := s.store.Receivables(u, "", "", "", 1); err == nil && sum.Total > 0 {
+			if sum.Overdue > 0 {
+				add("recv-overdue", "Piutang lewat jatuh tempo", core.FormatRupiah(float64(sum.Overdue)), plural(sum.OverdueCount, "nota perlu ditagih"), "coral", "/receivables?status=overdue")
+			}
+			add("recv", "Piutang belum lunas", core.FormatRupiah(float64(sum.Total)), plural(sum.Count, "nota tempo"), "white", "/receivables")
+		}
+	}
+	if core.UserCan(u, core.PermStockManage) && core.IsMenuVisible(u.BusinessType, "/purchases") {
+		if _, sum, err := s.store.Purchases(u.TenantID, "due", "", 1); err == nil && sum.Total > 0 {
+			if sum.Overdue > 0 {
+				add("pay-overdue", "Hutang pemasok lewat tempo", core.FormatRupiah(float64(sum.Overdue)), plural(sum.OverdueCount, "pembelian harus dibayar"), "coral", "/purchases?status=overdue")
+			}
+			add("pay", "Hutang pemasok", core.FormatRupiah(float64(sum.Total)), plural(sum.Count, "pembelian belum lunas"), "white", "/purchases?status=due")
+		}
+	}
+	if core.UserCan(u, core.PermStockManage) {
+		// Stok minus (penjualan offline atau toko yang mengizinkan stok minus): ingatkan input barang masuk/opname.
+		var neg int
+		_ = s.db.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND active = 1 AND deleted_at IS NULL AND product_type != 'SERVICE' AND stock < 0`, u.TenantID).Scan(&neg)
+		if neg > 0 {
+			add("stock-negative", "Stok minus", plural(neg, "produk"), "input barang masuk atau stok opname supaya stok kembali benar", "coral", "/stock")
+		}
+	}
+	if core.UserCan(u, core.PermStockManage) && core.IsMenuVisible(u.BusinessType, "/expiry") {
+		if _, sum, err := s.store.Batches(u.TenantID, "expired", ""); err == nil {
+			if sum.Expired > 0 {
+				add("expired", "Sudah kedaluwarsa", plural(sum.Expired, "batch"), "nilai modal "+core.FormatRupiah(float64(sum.ExpiredValue))+", keluarkan dari stok", "coral", "/expiry?filter=expired")
+			}
+			if sum.Soon > 0 {
+				add("soon", "Kedaluwarsa dalam 90 hari", plural(sum.Soon, "batch"), "nilai modal "+core.FormatRupiah(float64(sum.SoonValue)), "yellow", "/expiry?filter=90")
+			}
+		}
+	}
+	return out
+}
+
+// betaFor: kartu "Ikut uji coba aplikasi Android" di dashboard. Hanya untuk pemilik/admin toko, dan hanya selama
+// Super Admin membuka programnya.
+func (s *Server) betaFor(u *core.CurrentUser) any {
+	if u.Role != "OWNER" && u.Role != "ADMIN" {
+		return nil
+	}
+	if st := s.store.BetaStatus(u.TenantID); st != nil {
+		return st
+	}
+	return nil
 }

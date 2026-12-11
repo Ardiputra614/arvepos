@@ -32,7 +32,7 @@ func sameOrigin(c *gin.Context) bool {
 	if err != nil || u.Host == "" {
 		return false
 	}
-	host := c.GetHeader("X-Forwarded-Host")
+	host := forwardedHeader(c, "X-Forwarded-Host")
 	if host == "" {
 		host = c.Request.Host
 	}
@@ -66,7 +66,7 @@ func (s *Server) authenticateSession(c *gin.Context, token, permission string, u
 		apiError(c, 429, "rate_limited", "Terlalu banyak permintaan. Coba lagi sebentar lagi.")
 		return nil
 	}
-	if permission != "" && !core.Can(u.Role, permission) {
+	if permission != "" && !core.UserCan(u, permission) {
 		apiError(c, 403, "forbidden", "Kamu tidak punya izin untuk aksi ini.")
 		return nil
 	}
@@ -79,7 +79,7 @@ func (s *Server) authenticateSession(c *gin.Context, token, permission string, u
 }
 
 func secureCookie(c *gin.Context) bool {
-	if strings.HasPrefix(core.AppURL(), "https://") || c.GetHeader("X-Forwarded-Proto") == "https" || c.Request.TLS != nil {
+	if strings.HasPrefix(core.AppURL(), "https://") || forwardedHeader(c, "X-Forwarded-Proto") == "https" || c.Request.TLS != nil {
 		return true
 	}
 	return false

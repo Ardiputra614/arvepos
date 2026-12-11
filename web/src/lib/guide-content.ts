@@ -16,9 +16,9 @@ export const GUIDE_ROLES = ["OWNER", "ADMIN", "MANAGER", "CASHIER", "WAREHOUSE",
 export type GuideRole = (typeof GUIDE_ROLES)[number];
 export const GUIDE_ROLE_LABEL: Record<GuideRole, string> = { OWNER: "Owner", ADMIN: "Admin", MANAGER: "Manager", CASHIER: "Kasir", WAREHOUSE: "Gudang", SUPERADMIN: "Super Admin" };
 
-export const GUIDE_TYPES = ["UMUM", "RETAIL", "GROSIR", "CAFE", "BENGKEL", "LAUNDRY", "SALON", "ANTREAN"] as const;
+export const GUIDE_TYPES = ["UMUM", "RETAIL", "GROSIR", "APOTEK", "CAFE", "BENGKEL", "LAUNDRY", "SALON", "ANTREAN"] as const;
 export type GuideType = (typeof GUIDE_TYPES)[number];
-export const GUIDE_TYPE_LABEL: Record<GuideType, string> = { UMUM: "Umum", RETAIL: "Retail", GROSIR: "Grosir", CAFE: "Kafe", BENGKEL: "Bengkel", LAUNDRY: "Laundry", SALON: "Barber/salon", ANTREAN: "Antrean saja" };
+export const GUIDE_TYPE_LABEL: Record<GuideType, string> = { UMUM: "Umum", RETAIL: "Retail", GROSIR: "Grosir", APOTEK: "Apotek", CAFE: "Kafe", BENGKEL: "Bengkel", LAUNDRY: "Laundry", SALON: "Barber/salon", ANTREAN: "Antrean saja" };
 
 const text = (max: number) => z.string().trim().max(max);
 
@@ -107,7 +107,7 @@ export const DEFAULT_GUIDE: GuideContent = {
 3. Pilih **jenis usaha**: Retail, Grosir, Kafe, Laundry, Bengkel, atau Umum.
 4. Buka email dan klik tautan verifikasi. Setelah itu kamu bisa masuk.
 
-Akun baru langsung mendapat **trial Pro 7 hari**. Baca **Trial dan langganan Pro** untuk aturan setelah trial.
+Akun baru langsung mendapat **trial Pro 14 hari**. Baca **Trial dan langganan Pro** untuk aturan setelah trial.
 
 > Jenis usaha menentukan menu yang tampil dan dikunci setelah daftar. Pilih Umum jika belum yakin, karena semua menu tampil. Jika perlu diganti, hubungi pengelola platform.
 
@@ -621,10 +621,10 @@ Jenis usaha hanya ditampilkan dan tidak bisa diubah di sini. Hubungi pengelola p
       slug: "langganan",
       category: "Pengaturan & langganan",
       title: "Trial, paket Gratis, dan langganan",
-      summary: "Trial 7 hari, paket Gratis, paket berbayar, pengingat jatuh tempo, dan pemakaian offline di HP.",
+      summary: "Trial 14 hari, paket Gratis, paket berbayar, pengingat jatuh tempo, dan pemakaian offline di HP.",
       roles: ["OWNER"],
-      body: `## Trial 7 hari
-Setiap usaha baru mendapat **trial 7 hari** dengan semua fitur paket tertinggi untuk 1 usaha. Cabang tambahan hanya untuk pelanggan berbayar.
+      body: `## Trial 14 hari
+Setiap usaha baru mendapat **trial 14 hari** dengan semua fitur paket tertinggi untuk 1 usaha. Cabang tambahan hanya untuk pelanggan berbayar.
 
 ## Paket Gratis
 Setelah trial (atau langganan) berakhir tanpa berlangganan, usaha **otomatis memakai paket Gratis**. Kasir tetap bisa dipakai dengan batas, antara lain jumlah transaksi per hari, 1 pengguna (Owner), jumlah produk, laporan beberapa hari terakhir, dan tanpa fitur seperti varian, bahan baku, harga member/grosir, atau antrean. Batas lengkapnya ada di halaman harga.

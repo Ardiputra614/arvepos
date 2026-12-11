@@ -6,7 +6,7 @@ import { takeTicket, type QueueState } from "@/app/actions/queue";
 import { ConnectionBanner, usePollStatus, type PublicBoard } from "@/components/queue-public";
 
 const PRINT_KEY = "kios-cetak";
-const BACK_AFTER = 12; // detik sebelum kembali ke layar awal
+const BACK_AFTER = 15; // detik sebelum kembali ke layar awal
 
 type Taken = { id: string; label: string; token: string; service: string | null; ahead: number; qr: string | null };
 

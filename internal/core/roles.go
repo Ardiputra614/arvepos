@@ -86,3 +86,15 @@ func AssignableRoles(role string) []string {
 	}
 	return nil
 }
+
+// UserCan: izin akun ini, termasuk izin tambahan dari pengaturan usaha
+// (kasir boleh atur stok bila Owner menyalakan "Kasir boleh atur stok").
+func UserCan(u *CurrentUser, permission string) bool {
+	if u == nil {
+		return false
+	}
+	if Can(u.Role, permission) {
+		return true
+	}
+	return permission == PermStockManage && u.Role == "CASHIER" && u.Features != nil && u.Features.CashierStock
+}
