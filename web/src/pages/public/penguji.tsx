@@ -37,7 +37,7 @@ function Go({ href, children, testId }: { href: string; children: React.ReactNod
 
 function Body({ d }: { d: Data }) {
   const brand = d.brand.name;
-  useTitle("Jadi penguji aplikasi", brand);
+  useTitle(`Jadi penguji aplikasi · ${brand}`);
   const b = d.beta;
   return (
     <div className="mx-auto max-w-2xl py-6">

@@ -13,7 +13,7 @@ export default function ContactPage() {
 }
 
 function Body({ d }: { d: Data }) {
-  useTitle("Kontak", d.brand.name);
+  useTitle(`Kontak · ${d.brand.name}`);
   const fill = (s: string) => s.replaceAll("{brand}", d.brand.name);
   return (
     <div className="mx-auto max-w-2xl py-6">

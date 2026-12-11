@@ -107,8 +107,8 @@ export const DEFAULT_LANDING: LandingContent = {
   accent: "",
   order: [...SECTION_KEYS],
   seo: {
-    title: "{brand}: aplikasi kasir untuk semua jenis usaha",
-    description: "Kasir, stok, struk printer termal, laporan, dan banyak cabang dalam satu aplikasi. Fitur menyesuaikan jenis usahamu.",
+    title: "{brand}: Aplikasi Kasir Online untuk UMKM & Semua Usaha",
+    description: "Aplikasi kasir (POS) online untuk UMKM: jualan cepat, stok otomatis, struk printer termal, laporan, dan banyak cabang. Bisa di HP, tablet, dan laptop.",
     image: "",
   },
   nav: { loginLabel: "Masuk", ctaLabel: "Coba 14 hari" },
