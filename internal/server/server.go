@@ -40,6 +40,10 @@ func (s *Server) Handler() http.Handler {
 	r.Use(securityHeaders)
 
 	r.GET("/api/health", s.health)
+	// /healthz: alamat cek kesehatan bawaan ARVEDEPLOY. Dulu terjawab 200 oleh halaman web; sekarang alamat yang
+	// tidak dikenal dijawab 404, jadi dibuat eksplisit supaya deploy tidak gagal di tahap cek.
+	r.GET("/healthz", s.health)
+	r.HEAD("/healthz", s.health)
 
 	v1 := r.Group("/api/v1")
 	v1.POST("/auth/login", s.apiLogin)

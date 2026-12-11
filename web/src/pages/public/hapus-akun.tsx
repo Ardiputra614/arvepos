@@ -15,7 +15,7 @@ export default function DeleteAccountPage() {
 
 function Body({ d }: { d: Data }) {
   const brand = d.brand.name;
-  useTitle("Hapus akun", brand);
+  useTitle(`Hapus akun · ${brand}`);
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   useEffect(() => {
     api<Me>("/api/web/session").then(({ status, data }) => setMe(status === 200 ? data : null), () => setMe(null));

@@ -127,8 +127,10 @@ export default function GuideArticlePage() {
 function useArticleTitle(guide: any, slug: string, brand: string) {
   useEffect(() => {
     const art = guide.articles.find((a: any) => a.slug === slug);
+    // Sama dengan guideArticleTitle di internal/server/seo_pages.go.
+    const t = Array.from(art ? art.title.replaceAll("{brand}", brand) : "");
     document.title = art
-      ? `${`${art.title.replaceAll("{brand}", brand)} | Panduan ${brand}`.slice(0, 90)} | ${brand}`
+      ? `${t.length > 70 ? `${t.slice(0, 69).join("")}…` : t.join("")} · Panduan ${brand}`
       : `Panduan tidak ditemukan | ${brand}`;
   }, [guide, slug, brand]);
 }
