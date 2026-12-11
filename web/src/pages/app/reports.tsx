@@ -204,7 +204,7 @@ export default function ReportsPage() {
               {r.byMethod.map((m) => (
                 <li key={m.method} className="flex justify-between gap-3 px-4 py-3">
                   <span>
-                    {METHOD_LABEL[m.method] ?? m.method} <span className="text-muted">· {m.count}</span>
+                    {m.method === "TEMPO" ? "Tempo (piutang)" : METHOD_LABEL[m.method] ?? m.method} <span className="text-muted">· {m.count}</span>
                   </span>
                   <span className="font-medium tabular-nums">{formatRupiah(m.total)}</span>
                 </li>

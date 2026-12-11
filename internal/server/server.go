@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"posgo/internal/core"
+	"posgo/internal/db"
 )
 
 type Server struct {
@@ -42,9 +44,19 @@ func (s *Server) Handler() http.Handler {
 	v1 := r.Group("/api/v1")
 	v1.POST("/auth/login", s.apiLogin)
 	v1.GET("/auth/register", s.apiRegisterInfo)
+	// Wilayah Indonesia untuk alamat toko (publik, dipakai form daftar): ?parent= kosong/provinsi/kabupaten.
+	regions := func(c *gin.Context) {
+		c.Header("Cache-Control", "public, max-age=86400")
+		c.JSON(200, gin.H{"items": core.Regions(strings.TrimSpace(c.Query("parent")))})
+	}
+	v1.GET("/regions", regions)
+	r.GET("/api/regions", regions)
 	v1.POST("/auth/register", s.apiRegister)
 	v1.POST("/auth/logout", s.apiLogout)
 	v1.POST("/auth/switch", s.apiSwitch)
+	v1.GET("/auth/pin-users", s.apiPinUsers)
+	v1.POST("/auth/pin-switch", s.apiPinSwitch)
+	v1.GET("/promos", s.apiPromos)
 	v1.GET("/me", s.apiMe)
 	v1.GET("/contact", func(c *gin.Context) {
 		// Kontak platform untuk aplikasi HP (tanpa login: tampil juga di layar masuk).
@@ -69,8 +81,10 @@ func (s *Server) Handler() http.Handler {
 	v1.POST("/customers", s.apiCreateCustomer)
 	v1.GET("/sales", s.apiSalesList)
 	v1.POST("/sales", s.apiCheckout)
+	v1.POST("/sales/with-units", s.apiCheckout)
 	v1.GET("/sales/:id", s.apiSaleDetail)
 	v1.GET("/sales/:id/receipt", s.apiSaleReceipt)
+	v1.POST("/stores/:id/active", s.apiStoreActive)
 	v1.POST("/sales/:id/void", s.apiSaleVoid)
 	v1.POST("/sales/:id/returns", s.apiSaleReturn)
 	v1.POST("/sales/:id/order-status", s.apiOrderStatus)
@@ -80,7 +94,21 @@ func (s *Server) Handler() http.Handler {
 	v1.POST("/shifts/close", s.apiShiftClose)
 	v1.POST("/shifts/cash", s.apiShiftCash)
 	v1.GET("/shifts/:id/report", s.apiShiftReport)
+	v1.GET("/receivables", s.apiReceivables)
+	v1.GET("/receivables/:saleId", s.apiReceivablePayments)
+	v1.POST("/receivables/:saleId/pay", s.apiReceivablePay)
+	v1.GET("/purchases", s.apiPurchases)
+	v1.POST("/purchases", s.apiPurchaseCreate)
+	v1.GET("/purchases/:id", s.apiPurchase)
+	v1.POST("/purchases/:id/void", s.apiPurchaseVoid)
+	v1.POST("/batches", s.apiBatchAdd)
+	v1.POST("/purchases/:id/pay", s.apiPurchasePay)
+	v1.GET("/batches", s.apiBatches)
+	v1.POST("/batches/:id/dispose", s.apiBatchDispose)
+	v1.GET("/rx", s.apiRx)
+	v1.GET("/rx-products", s.apiRxProducts)
 	v1.POST("/stock/adjustments", s.apiStockAdjust)
+	v1.POST("/stock/adjustments/offline", s.apiStockAdjust)
 	v1.GET("/dashboard", s.apiDashboard)
 	v1.GET("/data/:screen", s.apiDataScreen)
 	v1.GET("/events", s.apiEvents)
@@ -96,6 +124,8 @@ func (s *Server) Handler() http.Handler {
 	v1.GET("/topup/orders/:id", s.apiTopupOrder)
 	r.POST("/api/ipaymu/notify", s.ipaymuNotify)
 	r.GET("/robots.txt", s.robotsTxt)
+	// Tautan pendek di email/WhatsApp pengingat: halaman paket langganan (login dulu bila perlu).
+	r.GET("/langganan", func(c *gin.Context) { c.Redirect(302, "/settings?langganan=1#langganan") })
 	r.GET("/sitemap.xml", s.sitemapXML)
 	web := r.Group("/api/web")
 	web.POST("/login", s.webLogin)
@@ -149,6 +179,7 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/pos/orders", s.webActiveOrders)
 	r.GET("/api/export/:kind", s.webExport)
 	r.GET("/unduh/android", s.downloadAndroid)
+	r.GET("/unduh/cetak-windows", s.downloadPrintHelper)
 
 	r.NoRoute(s.spa)
 	return r
@@ -166,8 +197,12 @@ func sizeOf(f string) int64 {
 func (s *Server) health(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	var one int
-	if err := s.db.QueryRow(`select 1`).Scan(&one); err != nil {
+	if err := s.db.QueryRowContext(c.Request.Context(), `select 1`).Scan(&one); err != nil {
 		c.JSON(503, gin.H{"status": "error", "database": "error"})
+		return
+	}
+	if db.IsPostgres(s.db) {
+		c.JSON(200, gin.H{"status": "ok", "database": "ok", "backend": "postgresql", "warnings": []string{}})
 		return
 	}
 	file := filepath.Clean(s.dbPath)

@@ -15,7 +15,7 @@ import (
 // Padanan lib/business-types.ts, lib/menu.ts, lib/queue-shared.ts (bagian pengaturan), lib/brand.ts,
 // lib/receipt-logo.ts (bacaan), lib/topup-settings.ts (flag), lib/ai-chat.ts (flag).
 
-var BusinessTypes = []string{"UMUM", "RETAIL", "GROSIR", "CAFE", "BENGKEL", "LAUNDRY", "SALON", "ANTREAN"}
+var BusinessTypes = []string{"UMUM", "RETAIL", "GROSIR", "APOTEK", "CAFE", "BENGKEL", "LAUNDRY", "SALON", "ANTREAN"}
 var OrderStatusTypes = []string{"LAUNDRY", "BENGKEL"}
 var OrderStatuses = []string{"DITERIMA", "DIPROSES", "SELESAI", "DIAMBIL"}
 var OrderStatusLabel = map[string]string{"DITERIMA": "Diterima", "DIPROSES": "Diproses", "SELESAI": "Selesai", "DIAMBIL": "Sudah diambil"}
@@ -27,15 +27,16 @@ type BusinessProfile struct {
 }
 
 var BusinessTypeInfo = map[string]BusinessProfile{
-	"UMUM":    {"Umum (semua fitur)", "Semua menu tampil. Cocok jika belum yakin.", nil, "PRODUCT"},
-	"RETAIL":  {"Retail / toko kelontong", "Jual barang per satuan. Menu bahan baku dan produksi disembunyikan.", []string{"/materials"}, "PRODUCT"},
-	"GROSIR":  {"Grosir / distributor", "Barang dalam jumlah besar dengan harga member dan grosir. Menu bahan baku disembunyikan.", []string{"/materials"}, "PRODUCT"},
-	"CAFE":    {"Kafe / restoran", "Menu dibuat dari resep dan bahan baku, jadi menu Bahan & Produksi tetap tampil.", nil, "PRODUCT"},
-	"LAUNDRY": {"Laundry", "Layanan cuci dan setrika, dihitung per kilo atau per potong. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/materials"}, "SERVICE"},
-	"BENGKEL": {"Bengkel / jasa servis", "Jasa servis dan suku cadang. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/materials"}, "SERVICE"},
-	"SALON":   {"Barbershop / salon", "Layanan potong rambut, perawatan, dan produk. Antrean walk-in dengan pilihan kapster aktif otomatis. Menu bahan baku disembunyikan.", []string{"/materials"}, "SERVICE"},
+	"UMUM":    {"Lainnya / Umum (semua fitur)", "Semua menu tampil. Pilih ini bila jenis usahamu tidak ada di daftar.", []string{"/rx"}, "PRODUCT"},
+	"APOTEK":  {"Apotek / toko obat", "Obat dengan nomor batch dan tanggal kedaluwarsa (yang paling dulu kedaluwarsa keluar dulu), golongan obat, dan buku resep. Menu bahan baku disembunyikan.", []string{"/materials"}, "PRODUCT"},
+	"RETAIL":  {"Retail / toko kelontong", "Jual barang per satuan. Menu bahan baku dan produksi disembunyikan.", []string{"/materials", "/rx"}, "PRODUCT"},
+	"GROSIR":  {"Grosir / distributor", "Barang dalam jumlah besar dengan harga member dan grosir. Menu bahan baku disembunyikan.", []string{"/materials", "/rx"}, "PRODUCT"},
+	"CAFE":    {"Kafe / restoran", "Menu dibuat dari resep dan bahan baku, jadi menu Bahan & Produksi tetap tampil.", []string{"/rx"}, "PRODUCT"},
+	"LAUNDRY": {"Laundry", "Layanan cuci dan setrika, dihitung per kilo atau per potong. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/materials", "/expiry", "/rx"}, "SERVICE"},
+	"BENGKEL": {"Bengkel / jasa servis", "Jasa servis dan suku cadang. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/materials", "/expiry", "/rx"}, "SERVICE"},
+	"SALON":   {"Barbershop / salon", "Layanan potong rambut, perawatan, dan produk. Antrean walk-in dengan pilihan kapster aktif otomatis. Menu bahan baku disembunyikan.", []string{"/materials", "/expiry", "/rx"}, "SERVICE"},
 	"ANTREAN": {"Layanan antrean saja (lama)", "Tanpa kasir dan stok. Nomor antrean per layanan (A, B, C), loket, layar TV bersuara, kios ambil nomor, QR, dan laporan waktu tunggu.",
-		[]string{"/pos", "/sales", "/reports", "/products", "/categories", "/stock", "/materials", "/operations", "/customers"}, "SERVICE"},
+		[]string{"/pos", "/sales", "/receivables", "/reports", "/products", "/categories", "/stock", "/materials", "/operations", "/customers", "/purchases", "/expiry", "/rx"}, "SERVICE"},
 }
 
 func IsBusinessType(v string) bool { _, ok := BusinessTypeInfo[v]; return ok }
@@ -84,10 +85,15 @@ var menuDefs = []struct {
 	{MenuItem{"notifications", "/notifications", "Notifikasi"}, PermDashboardView},
 	{MenuItem{"pos", "/pos", "Kasir"}, PermPosUse},
 	{MenuItem{"sales", "/sales", "Penjualan"}, PermSalesView},
+	{MenuItem{"receivables", "/receivables", "Piutang"}, PermSalesView},
 	{MenuItem{"reports", "/reports", "Laporan"}, PermDashboardView},
 	{MenuItem{"products", "/products", "Produk"}, PermProductsView},
 	{MenuItem{"categories", "/categories", "Kategori"}, PermProductsManage},
+	{MenuItem{"promos", "/promos", "Promo"}, PermSalesVoid}, // Owner, Admin, Manager
 	{MenuItem{"stock", "/stock", "Stok"}, PermStockManage},
+	{MenuItem{"purchases", "/purchases", "Pembelian & hutang"}, PermStockManage},
+	{MenuItem{"expiry", "/expiry", "Kedaluwarsa"}, PermStockManage},
+	{MenuItem{"rx", "/rx", "Buku resep"}, PermSalesView},
 	{MenuItem{"materials", "/materials", "Bahan & Produksi"}, PermStockManage},
 	{MenuItem{"operations", "/operations", "Operasional"}, PermDashboardView},
 	{MenuItem{"customers", "/customers", "Pelanggan"}, PermCustomersManage},
@@ -129,7 +135,7 @@ func MenuFor(role, businessType string, o MenuOpts) []MenuItem {
 	terms := TermsFor(businessType)
 	var items []MenuItem
 	for _, m := range menuDefs {
-		if !Can(role, m.perm) {
+		if !Can(role, m.perm) && !(m.perm == PermStockManage && role == "CASHIER" && f.CashierStock) {
 			continue
 		}
 		if m.Key == "materials" {

@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { planLines, type PlanView } from "@/lib/plan-price";
 import { homeFor } from "@/lib/roles";
-import { TRIAL_DAYS } from "@/lib/subscription";
 import { BrandLogo } from "@/components/brand-logo";
 // Halaman harga publik (SEO). Semua angka dibaca dari paket yang diatur Super Admin › Paket & harga,
 // jadi selalu sama dengan yang ditagihkan. Tidak ada klaim harga pesaing (sulit dijaga tetap benar).
@@ -25,13 +24,13 @@ function priceRange(plans: PlanView[]): string {
   return min === max ? rupiah(min) : `${rupiah(min)}–${rupiah(max)}`;
 }
 
-function faqs(plans: PlanView[]): { q: string; a: string }[] {
+function faqs(plans: PlanView[], trialDays: number): { q: string; a: string }[] {
   const free = plans.find((p) => p.isFree);
   const yearly = plans.filter((p) => !p.isFree && p.yearlyDiscount > 0);
   const out = [
     {
       q: "Apakah ada masa coba?",
-      a: `Ya. Setiap usaha baru mendapat trial ${TRIAL_DAYS} hari dengan semua fitur paket tertinggi, tanpa perlu membayar di depan.`,
+      a: `Ya. Setiap usaha baru mendapat trial ${trialDays} hari dengan semua fitur paket tertinggi, tanpa perlu membayar di depan.`,
     },
     {
       q: "Apa yang terjadi setelah trial selesai?",
@@ -80,10 +79,11 @@ export default function PricingPage() {
         const user = data.user;
         const plans: PlanView[] = data.plans;
         const base = data.base;
-        const list = faqs(plans);
+        const trialDays: number = data.trialDays ?? 14;
+        const list = faqs(plans, trialDays);
         const cta = user
           ? { href: user.home, label: "Buka aplikasi" }
-          : { href: "/register", label: `Coba gratis ${TRIAL_DAYS} hari` };
+          : { href: "/register", label: `Coba gratis ${trialDays} hari` };
         useHargaTitle(brand.name, plans);
         const product = {
           "@context": "https://schema.org",
@@ -166,7 +166,7 @@ export default function PricingPage() {
               </h1>
               <p className="mt-4 max-w-2xl text-lg text-muted">
                 Bayar per usaha per bulan, tanpa biaya pasang. Semua usaha baru
-                bisa mencoba semua fitur {TRIAL_DAYS} hari dulu.
+                bisa mencoba semua fitur {trialDays} hari dulu.
               </p>
               <Link
                 href={cta.href}

@@ -164,6 +164,25 @@ Sesi web dan token aplikasi tetap berlaku karena `SESSION_SECRET` dan tabel toke
 - APK 1.5.19 (com.arvepos.pos): ikon baru, tema biru, nama "ARVEPoS", dan menu "Daftar toko baru" di halaman masuk.
   Server menyediakan GET/POST /api/v1/auth/register (aturan sama dengan daftar di web, batas 5 per jam per IP).
 
+## 5h. Alamat toko lengkap wajib saat daftar (6 Nov 2026, APK 1.5.23)
+
+- Migrasi **0029_store_region** (juga di pos-saas/drizzle): tenants.province_code, regency_code, district_code.
+- Daftar toko (web /register dan aplikasi HP) wajib: alamat jalan, provinsi, kabupaten/kota, kecamatan (dipilih
+  berjenjang, kecamatan harus di kab/kota itu), dan nomor HP/WhatsApp toko (08…/62…/+62…).
+- Data wilayah tertanam di server: internal/core/wilayah.json dari idn-area-data 4.0.1 (ODbL 1.0, lihat
+  internal/core/WILAYAH-NOTICE.txt). API publik: GET /api/regions?parent= dan /api/v1/regions?parent=.
+- Toko lama tanpa wilayah: Owner/Admin melihat pengingat "Lengkapi alamat toko" di web dan aplikasi. Pengaturan toko versi baru
+  mewajibkan alamat lengkap; aplikasi versi lama tetap bisa menyimpan pengaturan tanpa wilayah.
+- Aplikasi HP versi lama (sebelum 1.5.23) tidak bisa daftar toko baru karena belum mengirim alamat; minta pengguna memperbarui.
+
+## 5g. Kasir boleh atur stok, ucapan struk, tampilan HP (6 Nov 2026, APK 1.5.23)
+
+- Pengaturan baru di Fitur toko: "Kasir boleh atur stok" (feature_settings.cashierStock, bawaan mati). Bila menyala, peran Kasir
+  mendapat izin stock.manage (menu Stok, barang masuk, koreksi, stock opname); dicek di core.UserCan untuk API, halaman, dan menu.
+- Struk tanpa "Teks bawah struk" kini mencetak "Terima kasih sudah berbelanja" (server, aplikasi HP, dan web sama).
+- Web di HP: halaman Operasional tidak lagi melebar; banner trial/tagihan rapi di layar sempit.
+- Aplikasi HP: lembar keranjang naik di atas keyboard (isian kartu/transfer tidak tertutup).
+
 ## 5f. Shift lengkap, biaya layanan, retur cepat (6 Nov 2026, APK 1.5.22)
 
 - Migrasi baru **0028_service_cash** (juga disalin ke pos-saas/drizzle, jadi versi Next tetap bisa membuka database yang sama):

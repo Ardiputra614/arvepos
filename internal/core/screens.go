@@ -2,8 +2,10 @@ package core
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +25,7 @@ func (e ScreenNotFound) Error() string { return string(e) }
 const errScreenForbidden = ScreenForbidden("Kamu tidak punya izin untuk membuka layar ini.")
 
 func need(u *CurrentUser, p string) error {
-	if !Can(u.Role, p) {
+	if !UserCan(u, p) {
 		return errScreenForbidden
 	}
 	return nil
@@ -57,7 +59,8 @@ func rowsAs(q querier, spec []string, query string, args ...any) []map[string]an
 		for i := range vals {
 			ptrs[i] = &vals[i]
 		}
-		if rows.Scan(ptrs...) != nil {
+		if err := rows.Scan(ptrs...); err != nil {
+			slog.Warn("baca baris gagal", "err", err.Error())
 			continue
 		}
 		m := make(map[string]any, len(spec))
@@ -77,9 +80,19 @@ func convert(v any, kind string) any {
 	if b, ok := v.([]byte); ok {
 		v = string(b)
 	}
+	// PostgreSQL: sum()/avg() bigint datang sebagai numeric (teks), perbandingan sebagai bool.
+	if str, ok := v.(string); ok && (kind == "n" || kind == "b" || kind == "t") {
+		if i, err := strconv.ParseInt(str, 10, 64); err == nil {
+			v = i
+		} else if f, err := strconv.ParseFloat(str, 64); err == nil {
+			v = f
+		}
+	}
 	switch kind {
 	case "b":
 		switch x := v.(type) {
+		case bool:
+			return x
 		case int64:
 			return x != 0
 		case float64:
@@ -231,7 +244,7 @@ func (s *Store) Screen(u *CurrentUser, name string, q url.Values) (any, error) {
 		return s.storesScreen(u)
 
 	case "guide":
-		g := s.Guide()
+		g := s.GuidePublic()
 		brand := s.Brand().Name
 		fill := func(x string) string { return strings.ReplaceAll(x, "{brand}", brand) }
 		all := q.Get("semua") == "1"
@@ -269,14 +282,19 @@ func (s *Store) productScreen(u *CurrentUser, id string) (any, error) {
 	}
 	manage := Can(u.Role, PermProductsManage)
 	cols := []string{"id:s", "sku:s", "barcode:s", "name:s", "description:s", "category:s", "productType:s", "unit:s", "price:n", "memberPrice:n", "wholesalePrice:n",
-		"cost:n", "stock:n", "minStock:n", "decimalStock:b", "active:b", "imageUrl:s", "parentId:s", "hasVariants:b", "variantOptions:s"}
+		"cost:n", "stock:n", "minStock:n", "decimalStock:b", "active:b", "imageUrl:s", "parentId:s", "hasVariants:b", "variantOptions:s", "drugClass:s"}
 	rows := rowsAs(s.DB, cols, `SELECT p.id, p.sku, p.barcode, p.name, p.description, c.name, p.product_type, p.unit, p.price, p.member_price, p.wholesale_price,
-		p.cost, p.stock, p.min_stock, p.decimal_stock, p.active, p.image_url, p.parent_id, p.has_variants, p.variant_options
+		p.cost, p.stock, p.min_stock, p.decimal_stock, p.active, p.image_url, p.parent_id, p.has_variants, p.variant_options, p.drug_class
 		FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = ? AND p.tenant_id = ? AND p.deleted_at IS NULL`, id, u.TenantID)
 	if len(rows) == 0 {
 		return nil, ScreenNotFound("Produk tidak ditemukan.")
 	}
 	x := rows[0]
+	units, err := ListProductUnits(s.DB, u.TenantID, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	x["units"] = units[id]
 	if !manage {
 		x["cost"] = nil
 	}
@@ -357,6 +375,8 @@ func (s *Store) settingsScreen(u *CurrentUser) (any, error) {
 		`SELECT id, months, amount, status, created_at FROM payments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 10`, u.TenantID)
 	return map[string]any{
 		"store": map[string]any{"name": t.Name, "address": t.Address, "phone": t.Phone, "taxRate": t.TaxRate, "serviceRate": t.ServiceRate, "serviceLabel": t.ServiceLabel, "receiptFooter": t.ReceiptFooter,
+			"provinceCode": t.ProvinceCode, "regencyCode": t.RegencyCode, "districtCode": t.DistrictCode,
+			"provinceName": RegionName(deref(t.ProvinceCode)), "regencyName": RegionName(deref(t.RegencyCode)), "districtName": RegionName(deref(t.DistrictCode)),
 			"businessType": t.BusinessType, "businessTypeLabel": businessTypeLabel(t.BusinessType)},
 		"subscription": map[string]any{
 			"state": a.State, "trialEndsAt": jsTime(a.TrialEndsAt), "trialDaysLeft": a.TrialDaysLeft, "deleteAt": nil,
@@ -455,7 +475,8 @@ func (s *Store) storesScreen(u *CurrentUser) (any, error) {
 	items := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
 		id := r["id"].(string)
-		items = append(items, map[string]any{"id": id, "name": r["name"], "businessType": r["businessType"], "status": r["status"], "current": id == u.TenantID,
+		isBranch := company != nil && id != company.ID
+		items = append(items, map[string]any{"id": id, "name": r["name"], "businessType": r["businessType"], "status": r["status"], "current": id == u.TenantID, "isBranch": isBranch,
 			"allowed": r["status"] == "active" && s.BranchStatusOf(id, now).Allowed, "todayTotal": r["todayTotal"], "todayCount": r["todayCount"], "monthTotal": r["monthTotal"]})
 	}
 	var tot any
@@ -479,9 +500,10 @@ func (s *Store) saleScreen(u *CurrentUser, id string) (any, error) {
 		return nil, err
 	}
 	rows := rowsAs(s.DB, []string{"id:s", "number:s", "status:s", "createdAt:t", "cashierId:s", "customerId:s", "subtotal:n", "discount:n", "tax:n", "serviceCharge:n", "total:n",
-		"paid:n", "change:n", "paymentMethod:s", "paymentBank:s", "paymentRef:s", "orderStatus:s", "vehiclePlate:s", "serviceWorker:s"},
+		"paid:n", "change:n", "paymentMethod:s", "paymentBank:s", "paymentRef:s", "orderStatus:s", "vehiclePlate:s", "serviceWorker:s",
+		"creditAmount:n", "dueAmount:n", "dueAt:t", "deliveryAddress:s", "rxNumber:s", "rxDoctor:s", "rxPatient:s"},
 		`SELECT id, number, status, created_at, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change, payment_method, payment_bank, payment_ref,
-		order_status, vehicle_plate, service_worker FROM sales WHERE id = ? AND tenant_id = ?`, id, u.TenantID)
+		order_status, vehicle_plate, service_worker, credit_amount, due_amount, due_at, delivery_address, rx_number, rx_doctor, rx_patient FROM sales WHERE id = ? AND tenant_id = ?`, id, u.TenantID)
 	if len(rows) == 0 || (u.Role == "CASHIER" && rows[0]["cashierId"] != u.ID) {
 		return nil, ScreenNotFound("Penjualan tidak ditemukan.")
 	}
@@ -511,7 +533,7 @@ func (s *Store) saleScreen(u *CurrentUser, id string) (any, error) {
 		q.Close()
 	}
 	items := rowsAs(s.DB, []string{"id:s", "productId:s", "name:s", "options:s", "price:n", "qty:n", "subtotal:n", "isCustom:b", "unit:s", "decimal:b"},
-		`SELECT i.id, i.product_id, i.name, i.options, i.price, i.qty, i.subtotal, i.is_custom, p.unit, p.decimal_stock FROM sale_items i
+		`SELECT i.id, i.product_id, i.name, i.options, i.price, i.qty, i.subtotal, i.is_custom, coalesce(i.unit_name, p.unit), CASE WHEN i.unit_factor = 1 AND p.decimal_stock = 1 THEN 1 ELSE 0 END FROM sale_items i
 		LEFT JOIN products p ON p.id = i.product_id WHERE i.sale_id = ? ORDER BY i.rowid`, id)
 	voided := sale["status"] == "VOID"
 	for _, it := range items {
@@ -535,6 +557,9 @@ func (s *Store) saleScreen(u *CurrentUser, id string) (any, error) {
 	delete(sale, "customerId")
 	sale["cashier"], sale["customer"] = cashier, customer
 	sale["canVoid"] = Can(u.Role, PermSalesVoid) && !voided
+	due, _ := sale["dueAmount"].(float64)
+	sale["canPayReceivable"] = !voided && due > 0 && Can(u.Role, PermPosUse)
+	sale["receivablePayments"] = s.ReceivablePayments(u.TenantID, id)
 	sale["items"], sale["returns"] = items, returns
 	return sale, nil
 }

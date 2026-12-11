@@ -60,11 +60,13 @@ func init() {
 			}
 		}
 		return gin.H{
-			"tenant": gin.H{"id": t.ID, "name": t.Name, "address": t.Address, "phone": t.Phone, "taxRate": t.TaxRate, "serviceRate": t.ServiceRate, "serviceLabel": t.ServiceLabel, "businessType": t.BusinessType, "receiptFooter": t.ReceiptFooter,
+			"tenant": gin.H{"id": t.ID, "name": t.Name, "address": t.Address, "phone": t.Phone, "taxRate": t.TaxRate, "serviceRate": t.ServiceRate, "serviceLabel": t.ServiceLabel, "businessType": t.BusinessType,
+				"provinceCode": t.ProvinceCode, "regencyCode": t.RegencyCode, "districtCode": t.DistrictCode, "receiptFooter": t.ReceiptFooter,
 				"parentTenantId": t.ParentTenantID},
 			"logoPng": logo, "logoAllowed": !ent.IsFree, "hasSampleData": st.HasSampleData(u.TenantID), "appsAvailable": core.AppsAvailable(),
 			"features": core.ParseFeatures(t.FeatureSettings, t.BusinessType), "defaults": core.DefaultFeatures(t.BusinessType),
 			"planFlags": gin.H{"fPriceTiers": ent.FPriceTiers, "fVariants": ent.FVariants, "fOptions": ent.FOptions, "fMaterials": ent.FMaterials},
+			"pos":       core.ParsePosSettings(t.PosSettings), "hasPin": st.HasPin(u.ID), "supervisorCount": len(st.Supervisors(u.TenantID, false)),
 			"userCount": users, "productCount": products, "payments": payments, "apiTokens": tokens, "subscription": s.subscriptionData(u.TenantID, true, p.Now),
 		}, nil
 	})

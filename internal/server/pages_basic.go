@@ -77,9 +77,9 @@ func init() {
 		if err := p.requirePerm(core.PermCustomersManage); err != nil {
 			return nil, err
 		}
-		return gin.H{"rows": p.s.store.Rows([]string{"id:s", "name:s", "customerType:s", "points:n", "phone:s", "email:s", "visits:n", "spent:n"},
+		return gin.H{"rows": p.s.store.Rows([]string{"id:s", "name:s", "customerType:s", "points:n", "phone:s", "email:s", "visits:n", "spent:n", "address:s", "due:n"},
 			`SELECT c.id, c.name, c.customer_type, c.points, c.phone, c.email, count(case when s.status = 'PAID' then 1 end),
-			coalesce(sum(case when s.status = 'PAID' then s.total end), 0) FROM customers c LEFT JOIN sales s ON s.customer_id = c.id
+			coalesce(sum(case when s.status = 'PAID' then s.total end), 0), c.address, coalesce(sum(case when s.status = 'PAID' then s.due_amount end), 0) FROM customers c LEFT JOIN sales s ON s.customer_id = c.id
 			WHERE c.tenant_id = ? GROUP BY c.id ORDER BY c.name ASC`, p.U.TenantID)}, nil
 	})
 	page("users", func(p *pageCtx) (any, error) {
@@ -102,8 +102,21 @@ func init() {
 			return nil, err
 		}
 		st, t := p.s.store, p.U.TenantID
+		products := st.Rows([]string{"id:s", "name:s", "sku:s", "stock:n", "barcode:s", "unit:s", "decimalStock:b"}, `SELECT id, name, sku, stock, barcode, unit, decimal_stock
+			FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0 AND product_type = 'PRODUCT' ORDER BY name ASC`, t)
+		ids := make([]string, 0, len(products))
+		for _, x := range products {
+			ids = append(ids, x["id"].(string))
+		}
+		units, err := core.ListProductUnits(p.s.db, t, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range products {
+			x["units"] = units[x["id"].(string)]
+		}
 		return gin.H{
-			"products": st.Rows([]string{"id:s", "name:s", "sku:s", "stock:n", "barcode:s"}, `SELECT id, name, sku, stock, barcode FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0 ORDER BY name ASC`, t),
+			"products": products,
 			"low": st.Rows([]string{"id:s", "name:s", "stock:n", "minStock:n"}, `SELECT id, name, stock, min_stock FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0
 				AND product_type = 'PRODUCT' AND stock <= min_stock ORDER BY stock ASC`, t),
 			"history": st.Rows([]string{"id:s", "type:s", "qty:n", "note:s", "createdAt:t", "product:s", "user:s"},

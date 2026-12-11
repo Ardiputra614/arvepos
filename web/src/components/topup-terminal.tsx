@@ -41,6 +41,7 @@ export function TopupTerminal(p: Props) {
   const [field2, setField2] = useState("");
   const [sku, setSku] = useState<string | null>(null);
   const [paid, setPaid] = useState(0);
+  const [method, setMethod] = useState<"CASH" | "QRIS" | "TRANSFER" | "CARD">("CASH");
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<TopupOrderView | null>(null);
   const [tab, setTab] = useState<"jual" | "riwayat">("jual");
@@ -51,7 +52,7 @@ export function TopupTerminal(p: Props) {
   const item = svc?.items.find((i) => i.sku === sku) ?? null;
   const customerNo = svc ? (svc.input.format === "two" ? `${field1.trim()}|${field2.trim()}` : field1.trim()) : "";
   const filled = svc ? (svc.input.format === "two" ? Boolean(field1.trim() && field2.trim()) : field1.trim().length >= 3) : false;
-  const cash = paid || item?.price || 0;
+  const cash = method === "CASH" ? paid || item?.price || 0 : item?.price || 0;
   const canSubmit = Boolean(item && item.available && filled && cash >= (item?.price ?? 0) && !pending);
   const lowBalance = item ? item.cost > p.balance : false;
 
@@ -105,7 +106,7 @@ export function TopupTerminal(p: Props) {
     if (!item || !canSubmit) return;
     setError(undefined);
     start(async () => {
-      const r = await submitTopup({ sku: item.sku, customerNo, paid: cash });
+      const r = await submitTopup({ sku: item.sku, customerNo, paid: cash, paymentMethod: method });
       if (!r.ok) {
         setError(r.error);
         router.refresh();
@@ -114,6 +115,7 @@ export function TopupTerminal(p: Props) {
       setResult(r.order);
       if (r.order.status === "FAILED") router.refresh();
       setPaid(0);
+      setMethod("CASH");
       router.refresh();
     });
   }
@@ -241,6 +243,25 @@ export function TopupTerminal(p: Props) {
                         <div className="flex justify-between text-brand"><span>Untung</span><span>{formatRupiah(item.profit)}</span></div>
                       </>
                     ) : null}
+                    <div className="pt-1" role="radiogroup" aria-label="Cara bayar pembeli">
+                      <p className="font-semibold">Cara bayar pembeli</p>
+                      <div className="mt-1 grid grid-cols-4 gap-1">
+                        {([["CASH", "Tunai"], ["QRIS", "QRIS"], ["TRANSFER", "Transfer"], ["CARD", "Kartu"]] as const).map(([v, l]) => (
+                          <button
+                            key={v}
+                            type="button"
+                            role="radio"
+                            aria-checked={method === v}
+                            data-testid={`topup-pay-${v}`}
+                            onClick={() => setMethod(v)}
+                            className={`h-9 rounded-lg border text-xs font-semibold ${method === v ? "border-brand bg-brand text-white" : "border-line bg-surface"}`}
+                          >
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {method === "CASH" ? (<>
                     <label className="block pt-1 font-semibold">
                       Uang diterima (tunai)
                       <Input
@@ -259,6 +280,9 @@ export function TopupTerminal(p: Props) {
                       />
                     </label>
                     <div className="flex justify-between"><span>Kembalian</span><b>{formatRupiah(Math.max(cash - item.price, 0))}</b></div>
+                    </>) : (
+                      <p className="text-xs text-muted">Pastikan pembayaran {method === "QRIS" ? "QRIS" : method === "TRANSFER" ? "transfer" : "kartu"} sebesar {formatRupiah(item.price)} sudah masuk ke rekening toko sebelum memproses. Tidak masuk hitungan uang tunai kas.</p>
+                    )}
                   </div>
                 ) : null}
                 {notice ? <p role="alert" className="rounded-lg bg-tag/30 px-3 py-2 text-sm">{notice}</p> : null}
@@ -267,7 +291,7 @@ export function TopupTerminal(p: Props) {
                 <Button className="h-12 w-full rounded-xl text-base" disabled={!canSubmit || lowBalance} onClick={submit}>
                   {pending ? "Memproses…" : item ? `Proses ${formatRupiah(item.price)}` : "Pilih nominal"}
                 </Button>
-                <p className="text-xs text-muted">Pembeli membayar tunai ke kasir. Bila topup gagal, saldo kembali otomatis dan uang pembeli dikembalikan.</p>
+                <p className="text-xs text-muted">Pembeli membayar ke kasir (tunai, QRIS toko, transfer, atau kartu). Bila topup gagal, saldo kembali otomatis dan uang pembeli dikembalikan.</p>
               </>
             )}
           </aside>

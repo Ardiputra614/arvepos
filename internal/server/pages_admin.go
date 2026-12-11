@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -60,6 +61,16 @@ func init() {
 			}
 		}
 		rows.Close()
+		// Owner per toko untuk pencarian (nama/email owner) di Kelola toko.
+		owners := map[string]string{}
+		for _, r := range st.Rows([]string{"tenantId:s", "name:s", "email:s"}, `SELECT tenant_id, name, email FROM users WHERE role = 'OWNER' AND tenant_id IS NOT NULL ORDER BY created_at`) {
+			id, _ := r["tenantId"].(string)
+			name, _ := r["name"].(string)
+			email, _ := r["email"].(string)
+			if _, ok := owners[id]; !ok {
+				owners[id] = strings.TrimSpace(name + " · " + email)
+			}
+		}
 		tenants := []gin.H{}
 		for _, id := range ids {
 			t, _ := st.Tenant(id)
@@ -67,7 +78,8 @@ func init() {
 				continue
 			}
 			row := gin.H{"id": t.ID, "name": t.Name, "slug": t.Slug, "businessType": t.BusinessType, "status": t.Status, "plan": t.Plan, "planCode": t.PlanCode,
-				"planExpiresAt": jsTime(t.PlanExpiresAt), "branchQuota": t.BranchQuota, "parentTenantId": t.ParentTenantID, "createdAt": core.JSTime(t.CreatedAt), "access": nil}
+				"planExpiresAt": jsTime(t.PlanExpiresAt), "branchQuota": t.BranchQuota, "parentTenantId": t.ParentTenantID, "createdAt": core.JSTime(t.CreatedAt), "access": nil,
+				"phone": t.Phone, "owner": owners[t.ID]}
 			if t.ParentTenantID == nil {
 				row["access"] = accessJSON(core.AccessOf(t, p.Now))
 			}
@@ -128,7 +140,8 @@ func init() {
 		for _, pl := range plans {
 			list = append(list, planFull(pl))
 		}
-		return gin.H{"plans": list, "usage": usage}, nil
+		return gin.H{"plans": list, "usage": usage, "trialDays": p.s.store.TrialDays(), "trialMin": core.MinTrialDays, "trialMax": core.MaxTrialDays,
+			"playPurchaseInfo": p.s.store.PlayPurchaseInfo(), "purchaseSite": core.PurchaseSite()}, nil
 	})
 	admin("admin-sosmed", func(p *pageCtx) (any, error) {
 		return gin.H{"status": core.SocialStatus()}, nil
@@ -156,6 +169,12 @@ func planFull(p core.Plan) gin.H {
 }
 
 func init() {
+	page("admin-penguji", func(p *pageCtx) (any, error) {
+		if err := p.requirePerm(core.PermPlatformManage); err != nil {
+			return nil, err
+		}
+		return gin.H{"config": p.s.store.BetaConfig(), "testers": p.s.store.BetaTesters()}, nil
+	})
 	page("admin-topup", func(p *pageCtx) (any, error) {
 		if err := p.requirePerm(core.PermPlatformManage); err != nil {
 			return nil, err

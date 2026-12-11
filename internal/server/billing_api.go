@@ -27,6 +27,8 @@ func (s *Server) apiBilling(c *gin.Context) {
 	t, _ := s.store.Tenant(a.User.TenantID)
 	out := s.store.BillingOverview(a.User)
 	out["subscription"] = s.store.SubscriptionInfoFor(a.User, t, core.Now())
+	// Aplikasi versi Play Store: tampilkan paket + "Pembelian paket melalui: <situs>" hanya bila Super Admin menyalakannya.
+	out["playInfo"] = gin.H{"show": s.store.PlayPurchaseInfo() && core.PurchaseSite() != "", "site": core.PurchaseSite()}
 	c.JSON(200, out)
 }
 

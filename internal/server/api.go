@@ -127,12 +127,12 @@ func (s *Server) authenticate(c *gin.Context, permission string) *APIAuth {
 		}
 	}
 	path := c.Request.URL.Path
-	salesPost := path == "/api/v1/sales" && c.Request.Method == http.MethodPost
+	salesPost := (path == "/api/v1/sales" || path == "/api/v1/sales/with-units") && c.Request.Method == http.MethodPost
 	if updateRequired(c) && !alwaysAllowed.MatchString(path) && !salesPost {
 		apiError(c, 426, "update_required", UpdateMessage)
 		return nil
 	}
-	if permission != "" && !core.Can(u.Role, permission) {
+	if permission != "" && !core.UserCan(u, permission) {
 		apiError(c, 403, "forbidden", "Kamu tidak punya izin untuk aksi ini.")
 		return nil
 	}

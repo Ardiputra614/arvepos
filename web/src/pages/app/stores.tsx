@@ -1,15 +1,16 @@
 import { WithPage, useTitle } from "@/runtime/page";
 import { useUser } from "@/pages/app/shell";
 import { homeFor } from "@/lib/roles";
-import { switchStore } from "@/app/actions/stores";
+import { switchStore, setBranchActive } from "@/app/actions/stores";
 import { isBusinessType, profileOf, type BusinessType } from "@/lib/business-types";
 import { formatRupiah } from "@/lib/format";
 import { StoreForm } from "@/components/store-form";
 import { Button, Card, PageHeader } from "@/components/ui";
+import { Link } from "react-router";
 
 
 type Data = {
-  rows: { id: string; name: string; businessType: string; status: string; todayTotal: number; todayCount: number; monthTotal: number; allowed: boolean }[];
+  rows: { id: string; name: string; businessType: string; status: string; todayTotal: number; todayCount: number; monthTotal: number; allowed: boolean; isBranch: boolean }[];
   totals: { todayTotal: number; todayCount: number; monthTotal: number };
   company: { name: string; businessType: string } | null;
   quota: number; used: number; groupReport: boolean; groupPlan: string | null; maxStores: number;
@@ -67,6 +68,24 @@ export default function StoresPage() {
                         </Button>
                       </form>
                     ) : null}
+                    {r.isBranch && !(r.id === user.tenantId && r.status === "active") ? (
+                      <form
+                        action={setBranchActive}
+                        className="mt-1"
+                        onSubmit={(e) => {
+                          const msg = r.status === "active"
+                            ? `Nonaktifkan cabang ${r.name}? Datanya tetap disimpan. Kuota yang sudah dibayar tidak berubah sampai berlangganan ulang.`
+                            : `Aktifkan lagi cabang ${r.name}?`;
+                          if (!window.confirm(msg)) e.preventDefault();
+                        }}
+                      >
+                        <input type="hidden" name="branchId" value={r.id} />
+                        <input type="hidden" name="active" value={r.status === "active" ? "0" : "1"} />
+                        <Button type="submit" variant="secondary">
+                          {r.status === "active" ? "Nonaktifkan" : "Aktifkan"}
+                        </Button>
+                      </form>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -97,6 +116,15 @@ export default function StoresPage() {
         <p className="px-4 pt-3 text-sm text-muted">
           Kuota cabang: {used} dipakai dari {quota}. Setiap cabang tambahan menambah biaya langganan, dan kuota dibeli di Pengaturan {company?.name}. Maksimal {MAX_STORES_PER_OWNER} usaha per Owner.
         </p>
+        {used >= quota && used < MAX_STORES_PER_OWNER ? (
+          <p className="px-4 pt-3 text-sm">
+            Kuota penuh. Untuk menambah usaha atau cabang, naikkan kuota menjadi <b>{used + 1}</b> dalam <b>satu langganan</b> yang sama.
+            Usaha yang sudah ada ikut tercakup, jadi tidak ada langganan terpisah.{" "}
+            <Link className="font-semibold text-brand underline" to={`/settings?langganan=1&cabang=${used + 1}#langganan`}>
+              Naikkan kuota ke {used + 1} cabang
+            </Link>
+          </p>
+        ) : null}
         <StoreForm
           currentStore={user.tenantName}
           companyName={company?.name ?? user.tenantName}

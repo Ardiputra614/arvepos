@@ -256,14 +256,18 @@ func (s *Store) SendReceiptWa(u *CurrentUser, saleID, phoneRaw string) (sent boo
 	return false, "", link, nil
 }
 
-// NotifyOwnerWa: pesan langganan ke nomor usaha yang pernah membayar.
+// NotifyOwnerWa: pesan langganan (trial dan jatuh tempo) ke nomor usaha, dengan tautan pendek ke halaman paket.
+// Isi pesan dibersihkan dari tautan (nama usaha ketikan pengguna); hanya tautan resmi APP_URL/langganan yang ditambahkan.
 func (s *Store) NotifyOwnerWa(companyID string, phone *string, title, message, ref string) {
 	if _, _, ok := WaConfigured(); !ok || !s.WaSettings().Trial || phone == nil || *phone == "" {
 		return
 	}
-	c, _ := s.CompanyOf(companyID)
-	if c == nil || !AccessOf(c, Now()).EverPaid {
+	if c, _ := s.CompanyOf(companyID); c == nil {
 		return
 	}
-	s.waSendAsync(companyID, *phone, "*"+title+"*\n\n"+StripLinks(message), ref)
+	text := "*" + title + "*\n\n" + StripLinks(message)
+	if link := SubscriptionLink(); link != "" {
+		text += "\n\nPilih paket dan bayar: " + link
+	}
+	s.waSendAsync(companyID, *phone, text, ref)
 }

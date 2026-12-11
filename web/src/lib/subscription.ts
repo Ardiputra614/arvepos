@@ -1,13 +1,13 @@
 import { PLATFORM_SLUG } from "@/lib/config";
 
 // Status langganan perusahaan (toko induk):
-// - trial: 7 hari pertama, semua fitur paket tertinggi untuk 1 usaha (tanpa cabang tambahan).
+// - trial: 14 hari pertama, semua fitur paket tertinggi untuk 1 usaha (tanpa cabang tambahan).
 // - paid: berlangganan (Basic/Pro/Bisnis) dan masa aktifnya belum habis.
 // - free: trial atau langganan sudah berakhir. Usaha turun otomatis ke paket Gratis (batas ketat,
 //   mis. 20 transaksi per hari), tidak dikunci dan datanya tidak dihapus.
 // Usaha Gratis yang belum pernah membayar dan tidak aktif INACTIVE_DAYS hari dihapus (lib/subscription-jobs.ts).
 
-export const TRIAL_DAYS = 7;
+export const TRIAL_DAYS = 14;
 /** Usaha Gratis yang belum pernah membayar dihapus setelah tidak aktif selama ini (hari). */
 export const INACTIVE_DAYS = 180;
 /** Pemberitahuan penghapusan dikirim sekian hari sebelumnya. */

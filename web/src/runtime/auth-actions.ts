@@ -27,7 +27,8 @@ export async function registerStore(_prev: State, fd: FormData): Promise<State> 
   const { status, data } = await post("/api/web/register", fd);
   if (status >= 400) {
     const v = (k: string) => String(fd.get(k) ?? "").slice(0, 120);
-    return { error: errorText(data), values: { storeName: v("storeName"), name: v("name"), email: v("email"), businessType: v("businessType"), sample: fd.get("sample") === "on" ? "on" : "" } };
+    return { error: errorText(data), values: { storeName: v("storeName"), name: v("name"), email: v("email"), businessType: v("businessType"), sample: fd.get("sample") === "on" ? "on" : "",
+      address: v("address"), phone: v("phone"), provinceCode: v("provinceCode"), regencyCode: v("regencyCode"), districtCode: v("districtCode") } };
   }
   window.location.assign(data?.verify ? "/verify-email?sent=1" : (data?.home ?? "/"));
   return undefined;

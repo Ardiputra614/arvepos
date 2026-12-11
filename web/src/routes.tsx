@@ -79,6 +79,7 @@ const routeTree = [
           { path: "/panduan", element: L(() => import("@/pages/public/panduan")) },
           { path: "/kontak", element: L(() => import("@/pages/public/kontak")) },
           { path: "/hapus-akun", element: L(() => import("@/pages/public/hapus-akun")) },
+          { path: "/penguji", element: L(() => import("@/pages/public/penguji")) },
           {
             path: "/panduan/:slug",
             element: L(() => import("@/pages/public/panduan-artikel")),
@@ -121,6 +122,12 @@ const routeTree = [
           { path: "/pos", element: L(() => import("@/pages/app/pos")) },
           { path: "/sales", element: L(() => import("@/pages/app/sales")) },
           { path: "/sales/:id", element: L(() => import("@/pages/app/sale")) },
+          { path: "/receivables", element: L(() => import("@/pages/app/receivables")) },
+          { path: "/purchases", element: L(() => import("@/pages/app/purchases")) },
+          { path: "/promos", element: L(() => import("@/pages/app/promos")) },
+          { path: "/purchases/:id", element: L(() => import("@/pages/app/purchase")) },
+          { path: "/expiry", element: L(() => import("@/pages/app/expiry")) },
+          { path: "/rx", element: L(() => import("@/pages/app/rx")) },
           { path: "/queue", element: L(() => import("@/pages/app/queue")) },
           { path: "/queue/report", element: Q("QueueReportPage") },
           { path: "/queue/poster", element: Q("QueuePosterPage") },
@@ -138,6 +145,10 @@ const routeTree = [
           {
             path: "/admin/kontak",
             element: L(() => import("@/pages/app/admin-kontak")),
+          },
+          {
+            path: "/admin/penguji",
+            element: L(() => import("@/pages/app/admin-penguji")),
           },
           {
             path: "/admin/landing",

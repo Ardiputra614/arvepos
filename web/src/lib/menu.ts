@@ -10,6 +10,7 @@ export const MENU: { key: string; href: string; label: string; permission: Permi
   { key: "plans", href: "/admin/paket", label: "Paket & harga", permission: "platform.manage" },
   { key: "landing", href: "/admin/landing", label: "Halaman utama", permission: "platform.manage" },
   { key: "contact-admin", href: "/admin/kontak", label: "Kontak", permission: "platform.manage" },
+  { key: "beta-admin", href: "/admin/penguji", label: "Penguji Android", permission: "platform.manage" },
   { key: "guide-editor", href: "/admin/guide", label: "Editor panduan", permission: "platform.manage" },
   { key: "whatsapp", href: "/admin/whatsapp", label: "WhatsApp", permission: "platform.manage" },
   { key: "topup-admin", href: "/admin/topup", label: "Topup & saldo", permission: "platform.manage" },
@@ -19,10 +20,14 @@ export const MENU: { key: string; href: string; label: string; permission: Permi
   { key: "notifications", href: "/notifications", label: "Notifikasi", permission: "dashboard.view" },
   { key: "pos", href: "/pos", label: "Kasir", permission: "pos.use" },
   { key: "sales", href: "/sales", label: "Penjualan", permission: "sales.view" },
+  { key: "receivables", href: "/receivables", label: "Piutang", permission: "sales.view" },
   { key: "reports", href: "/reports", label: "Laporan", permission: "dashboard.view" },
   { key: "products", href: "/products", label: "Produk", permission: "products.view" },
   { key: "categories", href: "/categories", label: "Kategori", permission: "products.manage" },
   { key: "stock", href: "/stock", label: "Stok", permission: "stock.manage" },
+  { key: "purchases", href: "/purchases", label: "Pembelian & hutang", permission: "stock.manage" },
+  { key: "expiry", href: "/expiry", label: "Kedaluwarsa", permission: "stock.manage" },
+  { key: "rx", href: "/rx", label: "Buku resep", permission: "sales.view" },
   { key: "materials", href: "/materials", label: "Bahan & Produksi", permission: "stock.manage" },
   { key: "operations", href: "/operations", label: "Operasional", permission: "dashboard.view" },
   { key: "customers", href: "/customers", label: "Pelanggan", permission: "customers.manage" },
@@ -35,7 +40,8 @@ export function menuFor(role: string, businessType: string, opts: { queue?: bool
   const features = opts.features ?? defaultFeatures(businessType);
   const terms = termsFor(businessType);
   const items = MENU.filter((m) => {
-    if (!can(role, m.permission)) return false;
+    // Kasir boleh atur stok bila Owner menyalakannya (sama dengan core.UserCan di server).
+    if (!can(role, m.permission) && !(m.permission === "stock.manage" && role === "CASHIER" && features.cashierStock)) return false;
     // Bahan & Produksi mengikuti fitur "bahan baku" (bisa dinyalakan sendiri di Pengaturan).
     if (m.key === "materials") return features.materials;
     return isMenuVisible(businessType, m.href);

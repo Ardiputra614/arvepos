@@ -72,7 +72,7 @@ export default function TermsPage() {
             <H2 id="trial">3. Trial, langganan, dan pembayaran</H2>
             <ul className="list-disc space-y-1 pl-6">
               <li>
-                Usaha baru mendapat trial 7 hari dengan fitur paket tertinggi.
+                Usaha baru mendapat trial {data.trialDays ?? 14} hari dengan fitur paket tertinggi.
               </li>
               <li>
                 Langganan dibayar di muka per usaha/cabang sesuai paket yang

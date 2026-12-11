@@ -142,7 +142,9 @@ func (s *Server) apiLogin(c *gin.Context) {
 		return
 	}
 	if u.Role == "SUPERADMIN" {
-		apiError(c, 403, "forbidden", "Akun Super Admin tidak dipakai di aplikasi kasir. Gunakan halaman web /admin.")
+		// Kode khusus: aplikasi 1.5.34+ menampilkan tombol "Buka panel admin" (halaman web /admin). Tidak ada token
+		// yang diterbitkan, jadi akun Super Admin tetap hanya masuk lewat web.
+		apiError(c, 403, "superadmin_web", "Akun Super Admin dikelola lewat panel admin di web, bukan aplikasi kasir.")
 		return
 	}
 	now := core.Now()
@@ -232,12 +234,18 @@ func (s *Server) apiSwitch(c *gin.Context) {
 // apiRegisterInfo: pilihan untuk layar Daftar toko di aplikasi (tanpa login).
 func (s *Server) apiRegisterInfo(c *gin.Context) {
 	types := []gin.H{}
-	for _, code := range core.BusinessTypes {
+	// "Lainnya / Umum" paling bawah supaya jenis yang spesifik dipilih lebih dulu.
+	ordered := append(append([]string{}, core.BusinessTypes[1:]...), core.BusinessTypes[0])
+	for _, code := range ordered {
+		if core.IsQueueOnly(code) {
+			continue // jenis lama "Layanan antrean saja" tidak dibuka untuk pendaftaran baru (usaha lama tetap jalan)
+		}
 		p := core.BusinessTypeInfo[code]
 		types = append(types, gin.H{"code": code, "label": p.Label, "description": p.Description})
 	}
 	c.Header("Cache-Control", "public, max-age=300")
-	c.JSON(200, gin.H{"open": core.RegistrationOpen(), "businessTypes": types, "termsPath": "/syarat", "privacyPath": "/privasi"})
+	c.JSON(200, gin.H{"open": core.RegistrationOpen(), "businessTypes": types, "termsPath": "/syarat", "privacyPath": "/privasi",
+		"requiresLocation": true, "regionsPath": "/api/v1/regions"})
 }
 
 // apiRegister: daftar toko dari aplikasi HP. Aturan sama dengan web (validasi, trial, batas 5 pendaftaran per jam per
@@ -252,6 +260,11 @@ func (s *Server) apiRegister(c *gin.Context) {
 		BusinessType string `json:"businessType"`
 		Sample       *bool  `json:"sample"`
 		DeviceName   string `json:"deviceName"`
+		Address      string `json:"address"`
+		Phone        string `json:"phone"`
+		ProvinceCode string `json:"provinceCode"`
+		RegencyCode  string `json:"regencyCode"`
+		DistrictCode string `json:"districtCode"`
 	}
 	if !readJSON(c, &body) {
 		apiError(c, 400, "invalid_request", "Body harus berupa JSON objek.")
@@ -264,7 +277,8 @@ func (s *Server) apiRegister(c *gin.Context) {
 	ip := clientIP(c)
 	sample := body.Sample == nil || *body.Sample
 	r, err := s.store.Register(core.RegisterInput{StoreName: body.StoreName, Name: body.Name, Email: body.Email, Password: body.Password,
-		BusinessType: body.BusinessType, Sample: sample}, func() (bool, int) { return s.limit.Hit("register:ip:"+ip, 5, time.Hour) })
+		BusinessType: body.BusinessType, Sample: sample,
+		Location: core.StoreLocation{Address: body.Address, Phone: body.Phone, Province: body.ProvinceCode, Regency: body.RegencyCode, District: body.DistrictCode}}, func() (bool, int) { return s.limit.Hit("register:ip:"+ip, 5, time.Hour) })
 	if err != nil {
 		var be core.BusinessError
 		if errors.As(err, &be) {
@@ -299,6 +313,83 @@ func (s *Server) apiRegister(c *gin.Context) {
 		return
 	}
 	out := gin.H{"token": tok, "tokenId": id, "expiresAt": core.JSTime(exp), "registered": true}
+	for k, v := range s.store.APIProfile(loaded) {
+		out[k] = v
+	}
+	out["app"] = appVersionInfo(c)
+	c.Header("Cache-Control", "no-store")
+	c.JSON(201, out)
+}
+
+// apiPinUsers: pengguna toko ini yang sudah mengatur PIN (layar "Ganti kasir" di aplikasi). Tanpa hash.
+func (s *Server) apiPinUsers(c *gin.Context) {
+	a := s.authenticate(c, "")
+	if a == nil {
+		return
+	}
+	c.JSON(200, gin.H{"users": s.store.PinUsers(a.User.TenantID)})
+}
+
+// apiPinSwitch: ganti kasir di perangkat ini dengan PIN (tanpa email/password). Token lama di perangkat ini dicabut
+// dan token baru diterbitkan untuk pengguna tujuan di toko yang sama. Hanya online.
+func (s *Server) apiPinSwitch(c *gin.Context) {
+	a := s.authenticate(c, "")
+	if a == nil {
+		return
+	}
+	if a.TokenKind != "DEVICE" {
+		apiError(c, 400, "invalid_request", "Ganti kasir hanya untuk aplikasi yang login.")
+		return
+	}
+	var body struct {
+		UserID     string `json:"userId"`
+		Pin        string `json:"pin"`
+		DeviceName string `json:"deviceName"`
+	}
+	if !readJSON(c, &body) || body.UserID == "" || len(body.UserID) > 100 || len(body.DeviceName) > 80 {
+		apiError(c, 400, "invalid_request", "Pilih pengguna dan isi PIN.")
+		return
+	}
+	if ok, retry := s.limit.Hit("pin:switch:"+a.User.TenantID, 30, time.Minute); !ok {
+		c.Header("Retry-After", itoa(retry))
+		apiError(c, 429, "rate_limited", "Terlalu banyak percobaan. Tunggu sebentar.")
+		return
+	}
+	member := false
+	for _, u := range s.store.PinUsers(a.User.TenantID) {
+		member = member || u.ID == body.UserID
+	}
+	if !member {
+		apiError(c, 403, "forbidden", "Pengguna ini tidak bisa masuk dengan PIN di toko ini.")
+		return
+	}
+	if err := s.store.VerifyUserPin(body.UserID, body.Pin); err != nil {
+		apiError(c, 401, "pin_invalid", err.Error())
+		return
+	}
+	now := core.Now()
+	loaded, _, err := s.store.LoadActiveUser(body.UserID, a.User.TenantID, now)
+	if err != nil || loaded == nil || loaded.Role == "SUPERADMIN" {
+		apiError(c, 403, "forbidden", "Akun atau toko tidak aktif.")
+		return
+	}
+	var u credUser
+	if s.db.QueryRow(`SELECT id, tenant_id, role, password_hash FROM users WHERE id = ?`, body.UserID).Scan(&u.ID, &u.TenantID, &u.Role, &u.PasswordHash) != nil {
+		apiError(c, 403, "forbidden", "Akun tidak ditemukan.")
+		return
+	}
+	device := strings.TrimSpace(body.DeviceName)
+	if device == "" {
+		device = "Perangkat"
+	}
+	tok, id, exp, err := s.issueDeviceToken(&u, a.User.TenantID, device)
+	if err != nil {
+		apiError(c, 500, "internal", "Ganti kasir gagal. Coba lagi.")
+		return
+	}
+	_, _ = s.db.Exec(`UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND kind = 'DEVICE'`, now.Unix(), a.TokenID)
+	s.store.LogSupervisorApproval(loaded, "", "Masuk dengan PIN di perangkat "+device+" (sebelumnya "+a.User.Name+")")
+	out := gin.H{"token": tok, "tokenId": id, "expiresAt": core.JSTime(exp)}
 	for k, v := range s.store.APIProfile(loaded) {
 		out[k] = v
 	}

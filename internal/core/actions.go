@@ -3,12 +3,14 @@ package core
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -53,10 +55,19 @@ var actions = map[string]actionFn{
 	"users.update":            actUpdateUser,
 	"settings.save":           actSaveSettings,
 	"stores.create":           actCreateStore,
+	"stores.setBranchActive":  actSetBranchActive,
 	"notifications.read":      actNotificationRead,
-	"customers.add":           actAddCustomer,
-	"options.save":            actSaveOptionGroup,
-	"options.delete":          actDeleteOptionGroup,
+	"notifications.delete":    actNotificationDelete,
+	"notifications.deleteRead": func(c ActionCtx, f Form) (ActionResult, error) {
+		n, err := c.Store.DeleteReadNotifications(c.User)
+		if err != nil {
+			return nil, err
+		}
+		return ActionResult{"deleted": n}, nil
+	},
+	"customers.add":  actAddCustomer,
+	"options.save":   actSaveOptionGroup,
+	"options.delete": actDeleteOptionGroup,
 }
 
 func IsAction(name string) bool { _, ok := actions[name]; return ok }
@@ -70,7 +81,7 @@ func RunAction(ctx ActionCtx, name string, f Form) (ActionResult, error) {
 }
 
 func assertPerm(u *CurrentUser, perm string) error {
-	if !Can(u.Role, perm) {
+	if !UserCan(u, perm) {
 		return errNoPermission
 	}
 	if u.Locked {
@@ -124,7 +135,8 @@ func UpgradeMessage(p Plan, what string, limit int) string {
 }
 
 func isUnique(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" || err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
 // ---------- Kategori, pelanggan, notifikasi ----------
@@ -217,8 +229,12 @@ func actAddCustomer(c ActionCtx, f Form) (ActionResult, error) {
 		}
 		ctype = v
 	}
-	_, err := c.Store.DB.Exec(`INSERT INTO customers (id, tenant_id, name, phone, email, customer_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		NewUUID(), u.TenantID, name, nilIfEmpty(phone), nilIfEmpty(email), ctype, Now().Unix())
+	address, _, ok := f.text("address", 200)
+	if !ok {
+		return nil, BusinessError("Alamat maksimal 200 karakter")
+	}
+	_, err := c.Store.DB.Exec(`INSERT INTO customers (id, tenant_id, name, phone, email, customer_type, created_at, address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		NewUUID(), u.TenantID, name, nilIfEmpty(phone), nilIfEmpty(email), ctype, Now().Unix(), nilIfEmpty(address))
 	if err != nil {
 		return nil, asBusiness(err, "Pelanggan gagal disimpan.", "tambah pelanggan gagal")
 	}
@@ -235,6 +251,31 @@ func actNotificationRead(c ActionCtx, f Form) (ActionResult, error) {
 		return nil, asBusiness(err, "Notifikasi gagal diperbarui.", "tandai notifikasi gagal")
 	}
 	return ActionResult{}, nil
+}
+
+// Hapus notifikasi toko (Owner/Admin). Notifikasi berlaku untuk seluruh pengguna toko, jadi kasir tidak bisa menghapus.
+func actNotificationDelete(c ActionCtx, f Form) (ActionResult, error) {
+	u := c.User
+	if err := assertPerm(u, PermSettingsManage); err != nil {
+		return nil, err
+	}
+	if _, err := c.Store.DB.Exec(`DELETE FROM notifications WHERE id = ? AND tenant_id = ?`, f.Str("id"), u.TenantID); err != nil {
+		return nil, asBusiness(err, "Notifikasi gagal dihapus.", "hapus notifikasi gagal")
+	}
+	return ActionResult{}, nil
+}
+
+// DeleteReadNotifications: hapus semua notifikasi toko yang sudah dibaca. Mengembalikan jumlah yang dihapus.
+func (s *Store) DeleteReadNotifications(u *CurrentUser) (int64, error) {
+	if err := assertPerm(u, PermSettingsManage); err != nil {
+		return 0, err
+	}
+	res, err := s.DB.Exec(`DELETE FROM notifications WHERE tenant_id = ? AND read_at IS NOT NULL`, u.TenantID)
+	if err != nil {
+		return 0, asBusiness(err, "Notifikasi gagal dihapus.", "hapus notifikasi dibaca gagal")
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
 }
 
 // MarkAllNotificationsRead: dipakai web (tombol "Tandai semua dibaca").
@@ -295,7 +336,7 @@ func actStockChange(c ActionCtx, f Form) (ActionResult, error) {
 	if !ok {
 		return nil, BusinessError("Catatan maksimal 200 karakter")
 	}
-	msg, err := c.Store.AdjustStock(u, pid, typ, qty, note)
+	msg, err := c.Store.AdjustStock(u, pid, typ, qty, note, StockAdjustmentOptions{UnitID: f.Str("unitId")})
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +371,7 @@ func actStockOpname(c ActionCtx, f Form) (ActionResult, error) {
 	var name string
 	var diff float64
 	now := Now().Unix()
-	err := c.Store.tx(func(tx *sql.Tx) error {
+	err := c.Store.txT(c.User.TenantID, func(tx *sql.Tx) error {
 		var ptype string
 		var hasVariants, decimal bool
 		var stock float64
@@ -615,7 +656,8 @@ func actProduce(c ActionCtx, f Form) (ActionResult, error) {
 	}
 	now := Now().Unix()
 	var low []LowStockItem
-	err := c.Store.tx(func(tx *sql.Tx) error {
+	err := c.Store.txT(c.User.TenantID, func(tx *sql.Tx) error {
+		low = nil // fungsi bisa diulang (lihat Store.tx)
 		var name string
 		var hasVariants bool
 		if tx.QueryRow(`SELECT name, has_variants FROM products WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL`, pid, u.TenantID).Scan(&name, &hasVariants) != nil {
@@ -704,7 +746,7 @@ func actWaste(c ActionCtx, f Form) (ActionResult, error) {
 	}
 	now := Now().Unix()
 	var low []LowStockItem
-	err = c.Store.tx(func(tx *sql.Tx) error {
+	err = c.Store.txT(c.User.TenantID, func(tx *sql.Tx) error {
 		m := materialOf(tx, u.TenantID, mid)
 		if m == nil {
 			return BusinessError("Bahan tidak ditemukan")
@@ -985,6 +1027,16 @@ func actSaveSettings(c ActionCtx, f Form) (ActionResult, error) {
 	if !ok {
 		return nil, BusinessError("Telepon maksimal 30 karakter")
 	}
+	// Alamat lengkap (wilayah): dikirim aplikasi/web versi baru; bila ada, alamat, HP, dan wilayah wajib lengkap.
+	_, regionSent := f.Get("provinceCode")
+	var loc StoreLocation
+	if regionSent {
+		loc = StoreLocation{Address: addr, Phone: phone, Province: f.Str("provinceCode"), Regency: f.Str("regencyCode"), District: f.Str("districtCode")}
+		if err := loc.Validate(); err != nil {
+			return nil, err
+		}
+		addr, phone = loc.Address, loc.Phone
+	}
 	tax := math.NaN()
 	if v, has := f.Get("taxRate"); has {
 		tax = JSNumberString(v)
@@ -1029,6 +1081,10 @@ func actSaveSettings(c ActionCtx, f Form) (ActionResult, error) {
 		}
 	}
 	q, args := `UPDATE tenants SET name = ?, address = ?, phone = ?, tax_rate = ?`, []any{name, nilIfEmpty(addr), nilIfEmpty(phone), tax}
+	if regionSent {
+		q += `, province_code = ?, regency_code = ?, district_code = ?`
+		args = append(args, loc.Province, loc.Regency, loc.District)
+	}
 	if serviceSent {
 		q += `, service_rate = ?`
 		args = append(args, service)
@@ -1044,6 +1100,9 @@ func actSaveSettings(c ActionCtx, f Form) (ActionResult, error) {
 	if _, err := c.Store.DB.Exec(q+` WHERE id = ?`, append(args, u.TenantID)...); err != nil {
 		return nil, asBusiness(err, "Pengaturan gagal disimpan.", "simpan pengaturan gagal")
 	}
+	if _, err := c.Store.SavePosSettings(u.TenantID, f); err != nil {
+		return nil, err
+	}
 	return okMsg("Pengaturan toko disimpan"), nil
 }
 
@@ -1057,6 +1116,17 @@ func Slugify(s string) string {
 		t = t[:40]
 	}
 	return t
+}
+
+func actSetBranchActive(c ActionCtx, f Form) (ActionResult, error) {
+	active := f.Str("active") == "1"
+	if err := c.Store.SetBranchActive(c.User, f.Str("branchId"), active); err != nil {
+		return nil, asBusiness(err, "Cabang gagal diubah. Coba lagi.", "setBranchActive gagal")
+	}
+	if active {
+		return okMsg("Cabang diaktifkan kembali."), nil
+	}
+	return okMsg("Cabang dinonaktifkan. Datanya tetap tersimpan."), nil
 }
 
 func actCreateStore(c ActionCtx, f Form) (ActionResult, error) {

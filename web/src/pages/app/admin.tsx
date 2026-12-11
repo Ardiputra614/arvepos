@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { WithPage, useTitle } from "@/runtime/page";
 import { PLATFORM_SLUG } from "@/lib/config";
 import { checkPaymentAction, markPaymentPaidAction, saveBrand, setTenantBusinessType, setTenantPlan, setTenantStatus, setTenantTrial } from "@/app/actions/admin";
@@ -100,8 +101,10 @@ export default function AdminPage() {
           {tenants.length === 0 ? (
             <Empty title="Belum ada toko terdaftar" />
           ) : (
+            <TenantSearch tenants={tenants}>
+              {(shown) => (
             <ul className="divide-y divide-line">
-              {tenants.map((t) => {
+              {shown.map((t) => {
                 const access = t.access;
                 const active = t.status === "active";
                 return (
@@ -112,6 +115,7 @@ export default function AdminPage() {
                           {t.name}
                           {!active ? <span className="ml-2 rounded-full bg-danger-soft px-2.5 py-0.5 text-xs font-semibold text-danger">Ditangguhkan</span> : null}
                         </p>
+                        {t.owner || t.phone ? <p className="text-xs text-muted">{[t.owner, t.phone].filter(Boolean).join(" · ")}</p> : null}
                         <p className="text-xs text-muted">
                           {t.slug} · daftar {formatDate(t.createdAt)} · {users.get(t.id) ?? 0} pengguna · {products.get(t.id) ?? 0} produk ·{" "}
                           {sales.get(t.id) ?? 0} transaksi
@@ -219,6 +223,8 @@ export default function AdminPage() {
                 );
               })}
             </ul>
+              )}
+            </TenantSearch>
           )}
         </Card>
 
@@ -314,3 +320,52 @@ function BackupCard({ status }: { status: BackupStatus | null }) {
     </Card>
   );
 }
+
+// Cari toko di Kelola toko: nama, slug, owner (nama/email), atau nomor HP, plus filter status.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const STATUS_FILTER: { value: string; label: string; test: (t: any) => boolean }[] = [
+  { value: "", label: "Semua", test: () => true },
+  { value: "trial", label: "Trial", test: (t) => t.access?.state === "trial" },
+  { value: "paid", label: "Berlangganan", test: (t) => t.access?.state === "paid" },
+  { value: "free", label: "Gratis", test: (t) => t.access?.state === "free" },
+  { value: "branch", label: "Cabang", test: (t) => !!t.parentTenantId },
+  { value: "suspended", label: "Ditangguhkan", test: (t) => t.status !== "active" },
+];
+
+function TenantSearch({ tenants, children }: { tenants: any[]; children: (shown: any[]) => ReactNode }) {
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const digits = q.replace(/\D/g, "");
+  const test = STATUS_FILTER.find((f) => f.value === status)?.test ?? (() => true);
+  const shown = tenants.filter((t) => {
+    if (!test(t)) return false;
+    if (!words.length) return true;
+    const hay = [t.name, t.slug, t.owner, t.phone, t.id].filter(Boolean).join(" ").toLowerCase();
+    const phone = String(t.phone ?? "").replace(/\D/g, "");
+    return words.every((w) => hay.includes(w)) || (digits.length >= 4 && phone.includes(digits.replace(/^0/, "")));
+  });
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Cari nama toko, slug, owner, email, atau nomor HP"
+          aria-label="Cari toko"
+          data-testid="admin-tenant-search"
+          className="min-w-0 flex-1 rounded-md border border-line bg-surface px-3 py-2 text-sm"
+        />
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status" className="rounded-md border border-line bg-surface px-3 py-2 text-sm">
+          {STATUS_FILTER.map((f) => (
+            <option key={f.value} value={f.value}>{f.label}</option>
+          ))}
+        </select>
+        <span className="text-xs text-muted" data-testid="admin-tenant-count">{shown.length} dari {tenants.length} toko</span>
+      </div>
+      {shown.length ? children(shown) : <p className="p-4 text-sm text-muted">Tidak ada toko yang cocok.</p>}
+    </>
+  );
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */

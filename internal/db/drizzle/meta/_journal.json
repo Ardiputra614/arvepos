@@ -204,6 +204,62 @@
       "when": 1794960000000,
       "tag": "0028_service_cash",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1794988800000,
+      "tag": "0029_store_region",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1795075200000,
+      "tag": "0030_product_units",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1795161600000,
+      "tag": "0031_receivables",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1795248000000,
+      "tag": "0032_purchases_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795334400000,
+      "tag": "0033_offline_refs",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1795420800000,
+      "tag": "0034_offline_purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1795507200000,
+      "tag": "0035_beta_testers",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1795593600000,
+      "tag": "0036_promo_pin",
+      "breakpoints": true
     }
   ]
 }

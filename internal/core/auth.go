@@ -34,6 +34,8 @@ type CurrentUser struct {
 	BusinessType string    `json:"businessType"`
 	Features     *Features `json:"features,omitempty"`
 	Locked       bool      `json:"locked,omitempty"`
+	// Pos: pengaturan kasir toko (pembulatan tunai, stok minus, PIN supervisor).
+	Pos PosSettings `json:"pos"`
 }
 
 // PasswordVersion: sidik jari hash password; berubah bila password diganti sehingga sesi/token lama mati.
@@ -77,6 +79,7 @@ func (s *Store) LoadActiveUser(userID, tenantID string, now time.Time) (*Current
 	u := &CurrentUser{
 		ID: userID, TenantID: t.ID, Name: name, Email: email, Role: role, TenantName: t.Name, TaxRate: t.TaxRate, ServiceRate: t.ServiceRate, ServiceLabel: t.ServiceName(),
 		Plan: CompanyPlan(company, now), PlanCode: ent.Code, PlanName: ent.Name, BusinessType: t.BusinessType, Features: &f,
+		Pos: ParsePosSettings(t.PosSettings),
 	}
 	u.Locked = role != "SUPERADMIN" && role != "OWNER" && !s.seatAllowed(t.ID, userID, ent.MaxUsers)
 	return u, hash, nil

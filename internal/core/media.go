@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"posgo/internal/db"
 )
 
 // Padanan lib/media.ts dan lib/cloudinary.ts: gambar disimpan di Cloudinary (bila diatur) atau di server sendiri.
@@ -35,18 +37,22 @@ var (
 	MediaTypes = map[string]string{"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}
 )
 
-// UploadDir: UPLOAD_DIR, atau folder "uploads" di samping file database.
+// UploadDir memakai UPLOAD_DIR atau direktori data server.
 func UploadDir() string {
 	if c := strings.TrimSpace(os.Getenv("UPLOAD_DIR")); c != "" {
 		p, _ := filepath.Abs(c)
 		return p
 	}
-	dbFile := os.Getenv("DATABASE_URL")
-	if dbFile == "" {
-		dbFile = "data/pos.db"
-	}
-	p, _ := filepath.Abs(filepath.Join(filepath.Dir(dbFile), "uploads"))
+	p, _ := filepath.Abs(filepath.Join(serverDataDir(), "uploads"))
 	return p
+}
+
+func serverDataDir() string {
+	source := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if source == "" || db.IsPostgresURL(source) {
+		return "data"
+	}
+	return filepath.Dir(source)
 }
 
 func LocalUploadsEnabled() bool { return os.Getenv("DISABLE_LOCAL_UPLOADS") != "1" }

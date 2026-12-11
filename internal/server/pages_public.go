@@ -72,7 +72,7 @@ func mapOfAny(v any) map[string]any {
 func init() {
 	publicPage("home", func(p *pageCtx) (any, error) {
 		s := p.s
-		land := s.store.Landing()
+		land := s.store.LandingPublic()
 		if land["enabled"] != true {
 			if p.U != nil {
 				return nil, pageRedirect(core.HomeFor(p.U.Role))
@@ -87,10 +87,10 @@ func init() {
 			"appsAvailable": core.AppsAvailable(), "stores": core.StoreLinks(), "queueProductUrl": antreanProductURL(), "ai": ai}, nil
 	})
 	publicPage("harga", func(p *pageCtx) (any, error) {
-		return gin.H{"brand": p.s.store.Brand(), "plans": p.s.planViews(true), "user": publicUser(p.U), "base": publicBaseURL(p.c), "trialDays": core.TrialDays}, nil
+		return gin.H{"brand": p.s.store.Brand(), "plans": p.s.planViews(true), "user": publicUser(p.U), "base": publicBaseURL(p.c), "trialDays": p.s.store.TrialDays()}, nil
 	})
 	publicPage("panduan", func(p *pageCtx) (any, error) {
-		g := p.s.store.Guide()
+		g := p.s.store.GuidePublic()
 		g.SeenDefaults = nil
 		return gin.H{"brand": p.s.store.Brand(), "guide": g, "user": publicUser(p.U)}, nil
 	})
@@ -110,6 +110,10 @@ func init() {
 		return gin.H{"brand": s.store.Brand(), "theme": land["theme"], "accent": land["accent"], "landingEnabled": land["enabled"] == true,
 			"user": publicUser(p.U), "ai": ai, "year": p.Now.Year()}, nil
 	})
+	// Halaman publik ajakan uji coba tertutup Play Store (satu tautan untuk disebar lewat WA/media sosial).
+	publicPage("penguji", func(p *pageCtx) (any, error) {
+		return gin.H{"brand": p.s.store.Brand(), "beta": p.s.store.BetaPublic()}, nil
+	})
 	publicPage("kontak", func(p *pageCtx) (any, error) {
 		land := p.s.store.Landing()
 		ct := mapOfAny(land["contact"])
@@ -125,7 +129,7 @@ func init() {
 				paid = append(paid, planFull(pl))
 			}
 		}
-		return gin.H{"legal": p.s.legalInfo(), "brand": p.s.store.Brand(), "plans": paid, "free": planFull(p.s.store.FreePlan()), "inactiveDays": core.InactiveDays}, nil
+		return gin.H{"legal": p.s.legalInfo(), "brand": p.s.store.Brand(), "plans": paid, "free": planFull(p.s.store.FreePlan()), "inactiveDays": core.InactiveDays, "trialDays": p.s.store.TrialDays()}, nil
 	})
 	publicPage("unduh", func(p *pageCtx) (any, error) {
 		return gin.H{"brand": p.s.store.Brand(), "android": core.AndroidDownload(), "stores": core.StoreLinks(), "base": publicBaseURL(p.c)}, nil
