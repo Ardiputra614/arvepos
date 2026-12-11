@@ -193,7 +193,7 @@ export default function PricingPage() {
                         {p.name}
                         {p.highlight ? (
                           <span className="rounded-full bg-brand-ink px-2.5 py-0.5 text-xs text-brand">
-                            Paling populer
+                            Disarankan
                           </span>
                         ) : null}
                       </h2>

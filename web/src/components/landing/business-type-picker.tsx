@@ -21,8 +21,8 @@ export function BusinessTypePicker({ items }: { items: BusinessTypeItem[] }) {
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,15rem)_1fr] md:gap-10">
-      <div role="tablist" aria-orientation="vertical" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:overflow-visible md:px-0">
+    <div>
+      <div role="tablist" aria-orientation="horizontal" className="-mx-4 flex gap-1 overflow-x-auto border-b border-[var(--lp-line)] px-4 md:mx-0 md:px-0">
         {items.map((it, i) => {
           const selected = i === active;
           return (
@@ -36,10 +36,8 @@ export function BusinessTypePicker({ items }: { items: BusinessTypeItem[] }) {
               tabIndex={selected ? 0 : -1}
               onClick={() => setActive(i)}
               onKeyDown={(e) => onKey(e, i)}
-              className={`shrink-0 rounded-full border px-4 py-2 text-left text-sm font-semibold transition-colors md:rounded-lg md:px-4 md:py-3 md:text-base ${
-                selected
-                  ? "border-[var(--lp-accent)] bg-[var(--lp-accent)] text-[var(--lp-accent-ink)]"
-                  : "border-[var(--lp-line)] text-[var(--lp-ink)] hover:border-[var(--lp-accent)]"
+              className={`-mb-px shrink-0 border-b-2 px-3 py-3 text-sm font-medium transition-colors md:px-4 ${
+                selected ? "border-[var(--lp-ink)] text-[var(--lp-ink)]" : "border-transparent text-[var(--lp-muted)] hover:text-[var(--lp-ink)]"
               }`}
             >
               {it.name}
@@ -52,19 +50,23 @@ export function BusinessTypePicker({ items }: { items: BusinessTypeItem[] }) {
         id={`${base}-panel`}
         role="tabpanel"
         aria-labelledby={`${base}-tab-${active}`}
-        className="grid gap-6 rounded-2xl border border-[var(--lp-line)] bg-[var(--lp-surface)] p-6 md:p-8 lg:grid-cols-[1fr_minmax(0,18rem)]"
+        className={`mt-8 grid gap-8 rounded-3xl border border-[var(--lp-line)] bg-[var(--lp-bg)] p-6 shadow-[0_16px_40px_-28px_rgb(11_26_46/0.35)] md:p-10 ${current.image ? "lg:grid-cols-[1fr_minmax(0,22rem)]" : ""}`}
       >
-        <div>
-          <h3 className="text-2xl font-extrabold tracking-tight md:text-3xl">{current.name}</h3>
-          {current.description ? <p className="mt-2 max-w-prose text-[var(--lp-muted)]">{current.description}</p> : null}
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,20rem)_1fr] lg:gap-16">
+          <div>
+            <h3 className="text-2xl font-bold tracking-tight">{current.name}</h3>
+            {current.description ? <p className="mt-2 leading-relaxed text-[var(--lp-muted)]">{current.description}</p> : null}
+          </div>
           {current.points.length ? (
-            <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+            <ul className="grid gap-3 sm:grid-cols-2">
               {current.points.map((p) => (
-                <li key={p} className="flex gap-3">
-                  <span aria-hidden className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-[4px] bg-[var(--lp-tag)] text-xs font-black text-[#0f1b17]">
-                    ✓
+                <li key={p} className="flex items-center gap-3 rounded-xl bg-[var(--lp-surface)] px-4 py-3">
+                  <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--lp-tag)] text-[#0b1a2e]">
+                    <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3.5 8.5l3 3 6-7" />
+                    </svg>
                   </span>
-                  <span>{p}</span>
+                  <span className="font-medium">{p}</span>
                 </li>
               ))}
             </ul>
@@ -72,7 +74,7 @@ export function BusinessTypePicker({ items }: { items: BusinessTypeItem[] }) {
         </div>
         {current.image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={current.image} alt={current.name} loading="lazy" className="aspect-[4/3] w-full rounded-xl object-cover lg:aspect-auto lg:h-full" />
+          <img src={current.image} alt={current.name} loading="lazy" className="aspect-[4/3] w-full rounded-lg object-cover" />
         ) : null}
       </div>
     </div>

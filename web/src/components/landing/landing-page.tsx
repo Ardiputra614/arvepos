@@ -5,15 +5,16 @@ import type { LandingContent, SectionKey, ThemeId } from "@/lib/landing-content"
 import { BrandLogo } from "@/components/brand-logo";
 import { BusinessTypePicker } from "@/components/landing/business-type-picker";
 import { StoreButtons } from "@/components/store-buttons";
-import { THEME_TOKENS, themeStyle } from "@/components/landing/themes";
+import { themeStyle } from "@/components/landing/themes";
 
 export type LandingProps = {
   content: LandingContent;
   theme: ThemeId;
   brand: { name: string; logoUrl: string | null };
-  /** Harga Pro per cabang per bulan, sudah diformat (mis. "Rp 99.000"), atau null jika belum diatur. */
   /** Paket yang dijual (dari Super Admin › Paket). */
   plans: PlanView[];
+  /** Lama trial usaha baru (Super Admin › Paket). */
+  trialDays: number;
   /** Tujuan tombol untuk pengguna yang sudah login, mis. /dashboard. */
   appHref: string | null;
   /** Halaman unduh aplikasi (/unduh) bila ada Play Store, App Store, atau APK; atau null. */
@@ -26,11 +27,112 @@ export type LandingProps = {
   image: (url: string, width: number) => string;
 };
 
+// Tangkapan layar asli menu Kasir (layar lebar dan HP, dengan data contoh bawaan pendaftaran), dipakai bila
+// Super Admin belum mengunggah gambar hero sendiri. Isi struk di editor (hero.receipt*) tidak ditampilkan lagi.
+const HERO_SHOT = {
+  wide: { src: "/landing/kasir.webp", width: 1600, height: 1000 },
+  phone: { src: "/landing/kasir-hp.webp", width: 780, height: 1560 },
+  alt: "Menu Kasir ARVEPoS dengan daftar produk, jumlah di keranjang, dan total belanja",
+};
+
+// Baris produk di bagian Fitur: tangkapan layar asli (data contoh) dengan isi yang ada di aplikasi.
+type ProductRowData = { label: string; title: string; body: string; points: string[]; shot: { src: string; alt: string } };
+const PRODUCT_ROWS: ProductRowData[] = [
+  {
+    label: "Dashboard",
+    title: "Ringkasan usaha hari ini dalam satu layar",
+    body: "Begitu masuk, pemilik langsung melihat omzet bersih, jumlah transaksi, dan laba hari ini.",
+    points: ["Omzet bersih 7 hari terakhir per hari", "Pembagian metode bayar 30 hari", "Peringatan stok menipis dan stok habis"],
+    shot: { src: "/landing/dashboard.webp", alt: "Dashboard ARVEPoS dengan omzet bersih, jumlah transaksi, laba, dan stok menipis" },
+  },
+  {
+    label: "Produk & stok",
+    title: "Varian, tiga harga jual, dan stok per varian",
+    body: "Satu produk bisa punya varian ukuran dan warna, masing-masing dengan harga dan stoknya sendiri.",
+    points: ["Harga umum, member, dan grosir", "Pencatatan pembelian, hutang, dan tanggal kedaluwarsa", "Daftar produk bisa diunduh sebagai CSV"],
+    shot: { src: "/landing/produk.webp", alt: "Daftar produk ARVEPoS dengan varian, harga umum, member, grosir, dan stok" },
+  },
+  {
+    label: "Laporan",
+    title: "Laporan penjualan yang bisa dipilah",
+    body: "Pilih periode, kasir, atau metode bayar, lalu lihat omzet, laba kotor, retur, pajak, dan transaksi batal.",
+    points: ["Rekap per hari, per kasir, dan per metode bayar", "Produk terlaris di periode yang dipilih", "Unduh laporan sebagai CSV"],
+    shot: { src: "/landing/laporan.webp", alt: "Laporan penjualan ARVEPoS dengan omzet, laba kotor, dan rekap per hari" },
+  },
+];
+
+// Panel berwarna di belakang tangkapan layar, bergantian per baris: biru tua, kuning lembut, biru lembut.
+const PANEL_TONES = [
+  { panel: "bg-[var(--lp-band)]", shape: "bg-[var(--lp-tag)]" },
+  { panel: "bg-[color-mix(in_srgb,var(--lp-tag)_28%,var(--lp-bg))]", shape: "bg-[var(--lp-band)]" },
+  { panel: "bg-[color-mix(in_srgb,var(--lp-accent)_10%,var(--lp-bg))]", shape: "bg-[var(--lp-tag)]" },
+];
+
+function ProductRow({ row, index }: { row: ProductRowData; index: number }) {
+  const flip = index % 2 === 1;
+  const tone = PANEL_TONES[index % PANEL_TONES.length];
+  return (
+    <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
+      <div className={flip ? "lg:order-2" : ""}>
+        <p className="inline-flex items-center gap-2 rounded-full bg-[color-mix(in_srgb,var(--lp-tag)_30%,var(--lp-bg))] px-3 py-1 text-xs font-semibold uppercase tracking-wider">
+          <span aria-hidden className="size-1.5 rounded-full bg-[var(--lp-accent)]" />
+          {row.label}
+        </p>
+        <h3 className="mt-4 text-2xl font-bold leading-tight tracking-tight md:text-[2rem]">{row.title}</h3>
+        <p className="mt-4 text-lg leading-relaxed text-[var(--lp-muted)]">{row.body}</p>
+        <ul className="mt-7 space-y-3">
+          {row.points.map((pt) => (
+            <li key={pt} className="flex items-center gap-3 rounded-xl border border-[var(--lp-line)] bg-[var(--lp-bg)] px-4 py-3 shadow-[0_1px_2px_rgb(11_26_46/0.04)]">
+              <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--lp-accent)] text-[var(--lp-accent-ink)]">
+                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3.5 8.5l3 3 6-7" />
+                </svg>
+              </span>
+              <span className="font-medium">{pt}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={`relative isolate overflow-hidden rounded-3xl ${tone.panel} px-5 pt-8 sm:px-10 sm:pt-12 ${flip ? "lg:order-1" : ""}`}>
+        <span aria-hidden className={`absolute -right-16 -top-16 -z-10 size-56 rounded-full opacity-90 ${tone.shape} sm:size-72`} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={row.shot.src} width={1600} height={1000} alt={row.shot.alt} loading="lazy" className="block h-auto w-full rounded-t-xl shadow-[0_24px_48px_-20px_rgb(11_26_46/0.5)] ring-1 ring-black/5" />
+      </div>
+    </div>
+  );
+}
+
+// Ikon kecil untuk kartu fitur, dipilih dari kata di judul fitur (isi judul dari editor).
+const FEATURE_ICONS: [RegExp, string][] = [
+  [/kasir|jual/i, "M3 5h18v11H3zM8 20h8M12 16v4"],
+  [/stok|gudang|barang/i, "M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"],
+  [/struk|nota|cetak|printer/i, "M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21zM10 8h4M10 12h4"],
+  [/laporan|omzet|laba/i, "M4 20V4M4 20h16M8 16l4-5 3 3 5-6"],
+  [/cabang|toko|outlet/i, "M3 9l1.5-5h15L21 9M4 9v11h16V9M3 9h18M9 20v-6h6v6"],
+  [/akses|peran|aman/i, "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"],
+  [/shift|kas\b|uang/i, "M3 7h18v12H3zM3 11h18M7 15h3"],
+  [/retur|kembali/i, "M4 9h11a5 5 0 010 10H9M4 9l4-4M4 9l4 4"],
+  [/pelanggan|member/i, "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M16 4a4 4 0 010 7M22 21a7 7 0 00-5-6.7"],
+  [/piutang|hutang|tempo/i, "M12 3v18M17 7H9.5a3 3 0 000 6h5a3 3 0 010 6H6"],
+  [/kedaluwarsa|batch|tanggal/i, "M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z"],
+  [/offline|internet|sinkron/i, "M2 9a15 15 0 0120 0M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 20h.01"],
+];
+function FeatureIcon({ title }: { title: string }) {
+  const d = FEATURE_ICONS.find(([re]) => re.test(title))?.[1] ?? "M3.5 12.5l5 5 12-12";
+  return (
+    <span aria-hidden className="grid size-11 place-items-center rounded-xl bg-[var(--lp-band)] text-[var(--lp-tag)]">
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+        <path d={d} />
+      </svg>
+    </span>
+  );
+}
+
 // Halaman utama publik. Semua teks dan gambar dari database, urutan bagian mengikuti pengaturan.
-export function LandingPage({ content: c, theme, brand, plans, appHref, image, androidHref = null, stores = { play: null, appStore: null }, queueProductUrl = null }: LandingProps) {
+export function LandingPage({ content: c, theme, brand, plans, trialDays, appHref, image, androidHref = null, stores = { play: null, appStore: null }, queueProductUrl = null }: LandingProps) {
   const fill = (s: string) => s.replaceAll("{brand}", brand.name);
-  const tokens = THEME_TOKENS[theme] ?? THEME_TOKENS.segar;
   const visible = (k: SectionKey) => isVisible(c, k);
+  const trialLabel = `Coba gratis ${trialDays} hari`;
 
   const nav: { href: string; label: string; key: SectionKey }[] = [
     { href: "#usaha", label: "Jenis usaha", key: "businessTypes" },
@@ -44,38 +146,44 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
   const sections: Record<SectionKey, () => ReactNode> = {
     stats: () => <Stats c={c} fill={fill} />,
     businessTypes: () => (
-      <Section id="usaha" title={fill(c.businessTypes.title)} subtitle={fill(c.businessTypes.subtitle)}>
+      <Section id="usaha" tone="surface" title={fill(c.businessTypes.title)} subtitle={fill(c.businessTypes.subtitle)}>
         <BusinessTypePicker
           items={c.businessTypes.items.map((i) => ({ ...i, name: fill(i.name), description: fill(i.description), points: i.points.map(fill), image: i.image ? image(i.image, 720) : "" }))}
         />
       </Section>
     ),
     features: () => (
-      <Section id="fitur" title={fill(c.features.title)} subtitle={fill(c.features.subtitle)}>
-        <ul className="grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
-          {c.features.items.map((f, i) => (
-            <li key={i} className="border-t-2 border-[var(--lp-line)] pt-5">
-              <h3 className="text-lg font-bold tracking-tight">{fill(f.title)}</h3>
-              <p className="mt-2 text-[var(--lp-muted)]">{fill(f.description)}</p>
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <>
+        <Section id="fitur" title={fill(c.features.title)} subtitle={fill(c.features.subtitle)}>
+          <div className="space-y-20 md:space-y-28">
+            {PRODUCT_ROWS.map((r, i) => (
+              <ProductRow key={r.label} row={r} index={i} />
+            ))}
+          </div>
+        </Section>
+        <section aria-labelledby="fitur-lain" className="bg-[var(--lp-surface)] px-4 py-16 md:px-8 md:py-24">
+          <div className="mx-auto max-w-6xl">
+            <h2 id="fitur-lain" className="lp-h2 max-w-2xl">Fitur lain yang sudah termasuk</h2>
+            <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {c.features.items.map((f, i) => (
+                <div key={i} className="rounded-2xl border border-[var(--lp-line)] bg-[var(--lp-bg)] p-6 shadow-[0_1px_2px_rgb(11_26_46/0.04)] transition-shadow hover:shadow-[0_12px_28px_-16px_rgb(11_26_46/0.35)]">
+                  <FeatureIcon title={f.title} />
+                  <h3 className="mt-5 font-semibold tracking-tight">{fill(f.title)}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--lp-muted)]">{fill(f.description)}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </>
     ),
     showcase: () => (
       <Section id="tampilan" title={fill(c.showcase.title)} subtitle={fill(c.showcase.subtitle)}>
         <div className="-mx-4 flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 pb-4 md:-mx-8 md:px-8">
           {c.showcase.items.map((s, i) => (
             <figure key={i} className="w-[85%] shrink-0 snap-start sm:w-[60%] lg:w-[46%]">
-              <div className="overflow-hidden rounded-xl border border-[var(--lp-line)] bg-[var(--lp-surface)]">
-                <div aria-hidden className="flex gap-1.5 border-b border-[var(--lp-line)] px-3 py-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--lp-line)]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--lp-line)]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--lp-line)]" />
-                </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={image(s.image, 1200)} alt={s.caption || `Tampilan aplikasi ${i + 1}`} loading="lazy" className="block w-full" />
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={image(s.image, 1200)} alt={s.caption || `Tampilan aplikasi ${i + 1}`} loading="lazy" className="block w-full rounded-lg border border-[var(--lp-line)] bg-[var(--lp-surface)]" />
               {s.caption ? <figcaption className="mt-3 text-sm text-[var(--lp-muted)]">{fill(s.caption)}</figcaption> : null}
             </figure>
           ))}
@@ -84,23 +192,20 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
     ),
     steps: () => (
       <Section id="cara-mulai" title={fill(c.steps.title)}>
-        <ol className="grid gap-8 md:grid-cols-3 md:gap-6">
+        <ol className="grid gap-4 md:grid-cols-3">
           {c.steps.items.map((s, i) => (
-            <li key={i} className="relative">
-              <div className="flex items-center gap-4">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--lp-accent)] text-lg font-extrabold text-[var(--lp-accent-ink)]">{i + 1}</span>
-                {i < c.steps.items.length - 1 ? <span aria-hidden className="hidden h-0.5 flex-1 bg-[var(--lp-line)] md:block" /> : null}
-              </div>
-              <h3 className="mt-4 text-lg font-bold tracking-tight">{fill(s.title)}</h3>
-              <p className="mt-2 max-w-sm text-[var(--lp-muted)]">{fill(s.description)}</p>
+            <li key={i} className="relative rounded-2xl border border-[var(--lp-line)] bg-[var(--lp-bg)] p-6">
+              <span className="grid size-10 place-items-center rounded-full bg-[var(--lp-tag)] text-sm font-bold text-[#0b1a2e] tabular-nums">{i + 1}</span>
+              <h3 className="mt-5 text-lg font-semibold tracking-tight">{fill(s.title)}</h3>
+              <p className="mt-1.5 leading-relaxed text-[var(--lp-muted)]">{fill(s.description)}</p>
             </li>
           ))}
         </ol>
       </Section>
     ),
     about: () => (
-      <Section id="tentang" title={fill(c.about.title)}>
-        <div className={`grid gap-10 ${c.about.image ? "lg:grid-cols-2" : "lg:grid-cols-[1.3fr_1fr]"}`}>
+      <Section id="tentang" title={fill(c.about.title)} aside>
+        <div className="space-y-8">
           <div className="max-w-prose space-y-4 text-lg leading-relaxed">
             {fill(c.about.body)
               .split(/\n{2,}/)
@@ -111,44 +216,38 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
                 </p>
               ))}
           </div>
-          <div className="space-y-6">
-            {c.about.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={image(c.about.image, 960)} alt={fill(c.about.title)} loading="lazy" className="aspect-[4/3] w-full rounded-2xl object-cover" />
-            ) : null}
-            {c.about.points.length ? (
-              <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
-                {c.about.points.map((p, i) => (
-                  <div key={i} className="rounded-xl bg-[var(--lp-surface)] p-5">
-                    <dt className="font-bold">{fill(p.title)}</dt>
-                    <dd className="mt-1 text-[var(--lp-muted)]">{fill(p.description)}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-          </div>
+          {c.about.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={image(c.about.image, 960)} alt={fill(c.about.title)} loading="lazy" className="aspect-[16/9] w-full rounded-lg object-cover" />
+          ) : null}
+          {c.about.points.length ? (
+            <dl className="grid gap-4 sm:grid-cols-2">
+              {c.about.points.map((p, i) => (
+                <div key={i} className="rounded-2xl border-l-4 border-[var(--lp-tag)] bg-[var(--lp-surface)] p-5">
+                  <dt className="font-semibold">{fill(p.title)}</dt>
+                  <dd className="mt-1.5 leading-relaxed text-[var(--lp-muted)]">{fill(p.description)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
         </div>
       </Section>
     ),
-    pricing: () => <Pricing c={c} fill={fill} plans={plans} />,
+    pricing: () => <Pricing c={c} fill={fill} plans={plans} trialDays={trialDays} />,
     testimonials: () => (
-      <Section id="testimoni" title={fill(c.testimonials.title)}>
-        <div className="columns-1 gap-6 md:columns-2 lg:columns-3">
+      <Section id="testimoni" tone="surface" title={fill(c.testimonials.title)}>
+        <div className="grid gap-x-12 md:grid-cols-2 lg:grid-cols-3">
           {c.testimonials.items.map((t, i) => (
-            <figure key={i} className="mb-6 break-inside-avoid rounded-2xl bg-[var(--lp-surface)] p-6">
-              <blockquote className="text-lg leading-relaxed">“{fill(t.quote)}”</blockquote>
-              <figcaption className="mt-5 flex items-center gap-3">
+            <figure key={i} className="border-t border-[var(--lp-line)] py-6">
+              <blockquote className="leading-relaxed">“{fill(t.quote)}”</blockquote>
+              <figcaption className="mt-4 flex items-center gap-3 text-sm">
                 {t.photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={image(t.photo, 96)} alt="" loading="lazy" className="h-10 w-10 rounded-full object-cover" />
-                ) : (
-                  <span aria-hidden className="grid h-10 w-10 place-items-center rounded-full bg-[var(--lp-accent)] font-bold text-[var(--lp-accent-ink)]">
-                    {t.name.slice(0, 1).toUpperCase()}
-                  </span>
-                )}
+                  <img src={image(t.photo, 96)} alt="" loading="lazy" className="h-9 w-9 rounded-full object-cover" />
+                ) : null}
                 <span>
                   <span className="block font-semibold">{t.name}</span>
-                  {t.role ? <span className="block text-sm text-[var(--lp-muted)]">{t.role}</span> : null}
+                  {t.role ? <span className="block text-[var(--lp-muted)]">{t.role}</span> : null}
                 </span>
               </figcaption>
             </figure>
@@ -157,37 +256,37 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
       </Section>
     ),
     faq: () => (
-      <section id="faq" className="scroll-mt-20 px-4 py-16 md:px-8 md:py-24">
-        <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-          <h2 className="lp-h2">{fill(c.faq.title)}</h2>
-          <div className="lp-faq divide-y divide-[var(--lp-line)] border-y border-[var(--lp-line)]">
-            {c.faq.items.map((f, i) => (
-              <details key={i} className="group">
-                <summary className="flex cursor-pointer list-none items-start justify-between gap-6 py-5 text-lg font-semibold">
-                  {fill(f.q)}
-                  <span aria-hidden className="lp-faq-icon mt-0.5 text-2xl leading-none text-[var(--lp-accent)] transition-transform">
-                    +
-                  </span>
-                </summary>
-                <p className="max-w-prose whitespace-pre-line pb-6 text-[var(--lp-muted)]">{fill(f.a)}</p>
-              </details>
-            ))}
-          </div>
+      <Section id="faq" title={fill(c.faq.title)} aside>
+        <div className="lp-faq divide-y divide-[var(--lp-line)] border-y border-[var(--lp-line)]">
+          {c.faq.items.map((f, i) => (
+            <details key={i} className="group">
+              <summary className="flex cursor-pointer list-none items-start justify-between gap-6 py-5 font-semibold">
+                {fill(f.q)}
+                <svg aria-hidden viewBox="0 0 20 20" className="lp-faq-icon mt-0.5 size-5 shrink-0 text-[var(--lp-muted)] transition-transform" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 8l5 5 5-5" />
+                </svg>
+              </summary>
+              <p className="max-w-prose whitespace-pre-line pb-6 leading-relaxed text-[var(--lp-muted)]">{fill(f.a)}</p>
+            </details>
+          ))}
         </div>
-      </section>
+      </Section>
     ),
     contact: () => <Contact c={c} fill={fill} />,
     cta: () => (
-      <section className="px-4 py-16 md:px-8 md:py-24">
-        <div className="mx-auto max-w-6xl rounded-3xl bg-[var(--lp-band)] px-6 py-12 text-[var(--lp-band-ink)] md:px-14 md:py-16">
-          <div className="grid items-end gap-8 md:grid-cols-[1fr_auto]">
-            <div>
-              <h2 className="lp-h2">{fill(c.cta.title)}</h2>
-              {c.cta.subtitle ? <p className="mt-4 max-w-xl text-lg opacity-85">{fill(c.cta.subtitle)}</p> : null}
-            </div>
-            <Link href={appHref ?? "/register"} className="lp-tag inline-block text-lg font-extrabold">
-              {appHref ? "Buka aplikasi" : fill(c.cta.label) || "Coba gratis 14 hari"}
+      <section className="lp-band px-4 py-20 text-center md:px-8 md:py-24">
+        <div className="mx-auto max-w-2xl">
+          <h2 className="lp-h2">{fill(c.cta.title)}</h2>
+          {c.cta.subtitle ? <p className="lp-band-muted mt-4 text-lg leading-relaxed">{fill(c.cta.subtitle)}</p> : null}
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href={appHref ?? "/register"} className="lp-btn lp-btn-tag">
+              {appHref ? "Buka aplikasi" : fill(c.cta.label) || trialLabel}
             </Link>
+            {appHref ? null : (
+              <Link href="/login" className="lp-btn lp-btn-onband">
+                Sudah punya akun? Masuk
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -199,12 +298,12 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
       <a href="#isi" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-[var(--lp-tag)] focus:px-3 focus:py-2 focus:text-[#0f1b17]">
         Langsung ke isi
       </a>
-      <header className="sticky top-0 z-40 border-b border-[var(--lp-line)] bg-[color-mix(in_srgb,var(--lp-bg)_88%,transparent)] backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 md:px-8">
+      <header className="sticky top-0 z-40 border-b border-[var(--lp-line)] bg-[color-mix(in_srgb,var(--lp-bg)_92%,transparent)] backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-4 md:px-8">
           <Link href="/" className="shrink-0">
             <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
           </Link>
-          <nav aria-label="Bagian halaman" className="hidden flex-1 items-center gap-6 text-sm font-medium text-[var(--lp-muted)] lg:flex">
+          <nav aria-label="Bagian halaman" className="hidden flex-1 items-center gap-6 text-sm text-[var(--lp-muted)] lg:flex">
             {navLinks.map((n) => (
               <a key={n.href} href={n.href} className="hover:text-[var(--lp-ink)]">
                 {n.label}
@@ -219,17 +318,17 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
               </Link>
             ) : null}
           </nav>
-          <div className="ml-auto flex items-center gap-2 lg:ml-0">
+          <div className="ml-auto flex items-center gap-1 lg:ml-0">
             {appHref ? (
-              <Link href={appHref} className="rounded-full bg-[var(--lp-accent)] px-4 py-2 text-sm font-semibold text-[var(--lp-accent-ink)]">
+              <Link href={appHref} className="lp-btn lp-btn-sm lp-btn-primary">
                 Buka aplikasi
               </Link>
             ) : (
               <>
-                <Link href="/login" className="rounded-full px-3 py-2 text-sm font-semibold hover:bg-[var(--lp-surface)]">
+                <Link href="/login" className="rounded-md px-3 py-2 text-sm font-medium hover:bg-[var(--lp-surface)]">
                   {fill(c.nav.loginLabel) || "Masuk"}
                 </Link>
-                <Link href="/register" className="rounded-full bg-[var(--lp-accent)] px-4 py-2 text-sm font-semibold text-[var(--lp-accent-ink)]">
+                <Link href="/register" className="lp-btn lp-btn-sm lp-btn-primary">
                   {fill(c.nav.ctaLabel) || "Daftar"}
                 </Link>
               </>
@@ -239,50 +338,49 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
       </header>
 
       <main id="isi" className="flex-1">
-        <Hero c={c} fill={fill} variant={tokens.hero} appHref={appHref} image={image} androidHref={androidHref} stores={stores} />
+        <Hero c={c} fill={fill} plans={plans} trialDays={trialDays} trialLabel={trialLabel} appHref={appHref} image={image} androidHref={androidHref} stores={stores} />
         {c.order.filter(visible).map((k) => (
           <div key={k}>{sections[k]()}</div>
         ))}
       </main>
 
-      <footer className="border-t border-[var(--lp-line)] px-4 py-10 md:px-8">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-start md:justify-between">
+      <footer className="border-t border-[var(--lp-line)] px-4 pb-10 pt-14 md:px-8">
+        <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
           <div className="max-w-sm">
             <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
-            {c.footer.text ? <p className="mt-3 text-sm text-[var(--lp-muted)]">{fill(c.footer.text)}</p> : null}
-          </div>
-          <nav aria-label="Tautan bawah" className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--lp-muted)]">
-            {navLinks.map((n) => (
-              <a key={n.href} href={n.href} className="hover:text-[var(--lp-ink)]">
-                {n.label}
-              </a>
-            ))}
-            <Link href="/panduan" className="hover:text-[var(--lp-ink)]">
-              Panduan
-            </Link>
-            <Link href="/login" className="hover:text-[var(--lp-ink)]">
-              Masuk
-            </Link>
-            {androidHref ? (
-              <Link href={androidHref} className="font-semibold text-[var(--lp-ink)] hover:underline">
-                Unduh aplikasi
-              </Link>
+            {c.footer.text ? <p className="mt-4 text-sm leading-relaxed text-[var(--lp-muted)]">{fill(c.footer.text)}</p> : null}
+            {stores.play || stores.appStore ? (
+              <div className="mt-5">
+                <StoreButtons play={stores.play} appStore={stores.appStore} />
+              </div>
             ) : null}
-          </nav>
+          </div>
+          <FooterCol title="Produk">
+            {navLinks.filter((n) => n.key !== "contact" && n.key !== "faq").map((n) => (
+              <a key={n.href} href={n.href}>{n.label}</a>
+            ))}
+            <Link href="/harga">Daftar harga</Link>
+            {androidHref ? <Link href={androidHref}>Unduh aplikasi</Link> : null}
+          </FooterCol>
+          <FooterCol title="Bantuan">
+            <Link href="/panduan">Panduan</Link>
+            {visible("faq") ? <a href="#faq">FAQ</a> : null}
+            <Link href="/kontak">Kontak</Link>
+            <Link href="/login">Masuk</Link>
+          </FooterCol>
+          <FooterCol title="Legal">
+            <Link href="/privasi">Kebijakan Privasi</Link>
+            <Link href="/syarat">Syarat Layanan</Link>
+          </FooterCol>
         </div>
-        <p className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--lp-muted)]">
+        <div className="mx-auto mt-12 flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-2 border-t border-[var(--lp-line)] pt-6 text-xs text-[var(--lp-muted)]">
           <span>© {new Date().getFullYear()} {brand.name}</span>
-          <Link href="/harga" className="hover:text-[var(--lp-ink)] hover:underline">Harga</Link>
-          <Link href="/panduan" className="hover:text-[var(--lp-ink)] hover:underline">Panduan</Link>
-          <Link href="/kontak" className="hover:text-[var(--lp-ink)] hover:underline">Kontak</Link>
-          <Link href="/privasi" className="hover:text-[var(--lp-ink)] hover:underline">Kebijakan Privasi</Link>
-          <Link href="/syarat" className="hover:text-[var(--lp-ink)] hover:underline">Syarat Layanan</Link>
           {queueProductUrl ? (
             <a href={queueProductUrl} className="hover:text-[var(--lp-ink)] hover:underline">
               Butuh antrean saja (klinik, bank, kantor)? Lihat aplikasi antrean kami
             </a>
           ) : null}
-        </p>
+        </div>
       </footer>
     </div>
   );
@@ -320,99 +418,98 @@ export function isVisible(c: LandingContent, k: SectionKey): boolean {
 
 type Fill = (s: string) => string;
 
-function Section({ id, title, subtitle, children }: { id: string; title: string; subtitle?: string; children: ReactNode }) {
+function FooterCol({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-20 px-4 py-16 md:px-8 md:py-24">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-10 max-w-2xl md:mb-14">
-          <h2 className="lp-h2">{title}</h2>
-          {subtitle ? <p className="mt-4 text-lg text-[var(--lp-muted)]">{subtitle}</p> : null}
-        </div>
+    <div>
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <nav aria-label={title} className="mt-4 flex flex-col gap-2.5 text-sm text-[var(--lp-muted)] [&_a:hover]:text-[var(--lp-ink)]">
         {children}
+      </nav>
+    </div>
+  );
+}
+
+// Judul bagian. aside: judul di kolom kiri dan isi di kanan (layar lebar), supaya halaman tidak terasa seragam.
+function Section({ id, title, subtitle, aside = false, tone, children }: { id: string; title: string; subtitle?: string; aside?: boolean; tone?: "surface"; children: ReactNode }) {
+  const head = (
+    <div className={aside ? "lg:sticky lg:top-24" : "mb-12 max-w-2xl"}>
+      <h2 className="lp-h2">{title}</h2>
+      {subtitle ? <p className="mt-3 text-lg leading-relaxed text-[var(--lp-muted)]">{subtitle}</p> : null}
+    </div>
+  );
+  return (
+    <section id={id} className={`scroll-mt-20 px-4 py-16 md:px-8 md:py-24 ${tone === "surface" ? "bg-[var(--lp-surface)]" : ""}`}>
+      <div className="mx-auto max-w-6xl">
+        {aside ? (
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,20rem)_1fr] lg:gap-16">
+            <div>{head}</div>
+            <div>{children}</div>
+          </div>
+        ) : (
+          <>
+            {head}
+            {children}
+          </>
+        )}
       </div>
     </section>
   );
 }
 
-function Receipt({ c, fill, compact = false }: { c: LandingContent; fill: Fill; compact?: boolean }) {
-  const h = c.hero;
-  return (
-    <div className={`relative ${compact ? "w-[17rem]" : "w-full max-w-[21rem]"}`}>
-      <div aria-hidden className="lp-printer" />
-      <div className="lp-slot">
-        <div className="lp-paper" role="img" aria-label={`Struk: ${h.receiptLines.map((l) => fill(l.label)).join(", ")}`}>
-          <p className="text-center text-base font-bold">{fill(h.receiptTitle)}</p>
-          <p className="text-center text-[11px] text-[#5d6b66]">STRUK #0001</p>
-          <div className="my-3 border-t border-dashed border-[#9aa7a1]" />
-          <ul className="space-y-1">
-            {h.receiptLines.map((l, i) => (
-              <li key={i} className="flex justify-between gap-3">
-                <span>{fill(l.label)}</span>
-                <span className="shrink-0 font-bold">{fill(l.value)}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="my-3 border-t border-dashed border-[#9aa7a1]" />
-          <p className="flex justify-between font-bold">
-            <span>{fill(h.receiptTotalLabel)}</span>
-            <span>{fill(h.receiptTotalValue)}</span>
-          </p>
-          <p className="mt-4 text-center text-[11px] text-[#5d6b66]">Terima kasih</p>
-        </div>
-      </div>
-      {h.receiptTotalValue ? (
-        <p aria-hidden className="lp-tag lp-tag-in absolute -right-3 bottom-2 w-max text-xl font-black tracking-tight md:-right-8">
-          {fill(h.receiptTotalValue)}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function Hero({ c, fill, variant, appHref, image, androidHref, stores }: { c: LandingContent; fill: Fill; variant: "plain" | "panel"; appHref: string | null; image: LandingProps["image"]; androidHref: string | null; stores: { play: string | null; appStore: string | null } }) {
+function Hero({ c, fill, plans, trialDays, trialLabel, appHref, image, androidHref, stores }: { c: LandingContent; fill: Fill; plans: PlanView[]; trialDays: number; trialLabel: string; appHref: string | null; image: LandingProps["image"]; androidHref: string | null; stores: { play: string | null; appStore: string | null } }) {
   const h = c.hero;
   const secondaryHref = isVisible(c, "features") ? "#fitur" : isVisible(c, "businessTypes") ? "#usaha" : "#kontak";
+  const free = plans.find((p) => p.isFree);
   return (
-    <section className="px-4 pb-10 pt-10 md:px-8 md:pb-16 md:pt-16">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.15fr_1fr]">
-        <div>
+    <section className="lp-band overflow-hidden px-4 md:px-8">
+      <div className="mx-auto grid max-w-6xl items-center gap-10 pt-14 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-12 lg:py-24">
+        <div className="max-w-xl">
           <h1 className="lp-display">{fill(h.title)}</h1>
-          {h.subtitle ? <p className="mt-6 max-w-xl text-lg leading-relaxed text-[var(--lp-muted)] md:text-xl">{fill(h.subtitle)}</p> : null}
+          {h.subtitle ? <p className="lp-band-muted mt-5 text-lg leading-relaxed">{fill(h.subtitle)}</p> : null}
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href={appHref ?? "/register"} className="rounded-full bg-[var(--lp-accent)] px-6 py-3 text-base font-bold text-[var(--lp-accent-ink)]">
-              {appHref ? "Buka aplikasi" : fill(h.primaryLabel) || "Coba gratis 14 hari"}
+            <Link href={appHref ?? "/register"} className="lp-btn lp-btn-tag">
+              {appHref ? "Buka aplikasi" : fill(h.primaryLabel) || trialLabel}
             </Link>
             {h.secondaryLabel ? (
-              <a href={secondaryHref} className="rounded-full border border-[var(--lp-line)] px-6 py-3 text-base font-semibold hover:border-[var(--lp-ink)]">
+              <a href={secondaryHref} className="lp-btn lp-btn-onband">
                 {fill(h.secondaryLabel)}
               </a>
             ) : null}
           </div>
+          {appHref ? null : (
+            <p className="lp-band-muted mt-4 text-sm">
+              Trial {trialDays} hari dengan semua fitur.{free ? ` Setelah itu bisa lanjut dengan paket ${free.name}.` : ""}
+            </p>
+          )}
           {stores.play || stores.appStore ? (
-            <div className="mt-5">
+            <div className="mt-6">
               <StoreButtons play={stores.play} appStore={stores.appStore} />
             </div>
           ) : androidHref ? (
-            <Link href={androidHref} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[var(--lp-muted)] hover:text-[var(--lp-ink)]">
+            <Link href={androidHref} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold underline decoration-current/40 underline-offset-4 hover:decoration-current">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
               Unduh aplikasi Android (bisa offline)
             </Link>
           ) : null}
         </div>
 
-        {h.image ? (
-          <div className="relative pb-10 lg:pb-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={image(h.image, 1200)} alt="" fetchPriority="high" className="aspect-[4/3] w-full rounded-3xl object-cover" />
-            <div className="absolute -bottom-6 left-4 hidden sm:block md:-left-8">
-              <Receipt c={c} fill={fill} compact />
+        {/* Layar lebar: tangkapan layar menjorok ke kanan. HP: tangkapan layar HP terpotong di bawah pita. */}
+        <div className="relative lg:-mr-40 xl:-mr-56">
+          {h.image ? (
+            <div className="lp-shot overflow-hidden rounded-t-xl border border-b-0 border-white/15 bg-[var(--lp-surface)] lg:rounded-xl lg:border-b">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={image(h.image, 1600)} alt="" fetchPriority="high" className="block h-auto w-full" />
             </div>
-          </div>
-        ) : (
-          <div className={`flex justify-center rounded-3xl px-6 pb-4 pt-10 lg:justify-end lg:px-14 ${variant === "panel" ? "bg-[var(--lp-accent)]" : ""}`}>
-            <Receipt c={c} fill={fill} />
-          </div>
-        )}
+          ) : (
+            <div className="lp-shot mx-auto max-w-[19rem] overflow-hidden rounded-t-[1.75rem] border-[6px] border-b-0 border-white/15 bg-[var(--lp-surface)] sm:max-w-none sm:rounded-t-xl sm:border sm:border-b-0 lg:rounded-xl lg:border-b">
+              <picture>
+                <source media="(max-width: 639px)" srcSet={HERO_SHOT.phone.src} width={HERO_SHOT.phone.width} height={HERO_SHOT.phone.height} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={HERO_SHOT.wide.src} width={HERO_SHOT.wide.width} height={HERO_SHOT.wide.height} alt={HERO_SHOT.alt} fetchPriority="high" className="block h-auto max-h-[26rem] w-full object-cover object-top sm:max-h-none" />
+              </picture>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -420,12 +517,12 @@ function Hero({ c, fill, variant, appHref, image, androidHref, stores }: { c: La
 
 function Stats({ c, fill }: { c: LandingContent; fill: Fill }) {
   return (
-    <section aria-label="Fakta singkat" className="px-4 md:px-8">
-      <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-y-6 border-y border-[var(--lp-line)] py-8 md:flex md:divide-x md:divide-[var(--lp-line)]">
+    <section aria-label="Fakta singkat" className="border-b border-[var(--lp-line)] px-4 md:px-8">
+      <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-y-6 py-8 md:flex md:divide-x md:divide-[var(--lp-line)]">
         {c.stats.items.map((s, i) => (
           <div key={i} className="flex flex-col-reverse justify-end gap-1 pr-4 md:flex-1 md:px-6 md:first:pl-0">
             <dt className="text-sm text-[var(--lp-muted)]">{fill(s.label)}</dt>
-            <dd className="text-2xl font-extrabold tracking-tight md:text-3xl">{fill(s.value)}</dd>
+            <dd className="text-xl font-semibold tracking-tight tabular-nums md:text-2xl">{fill(s.value)}</dd>
           </div>
         ))}
       </dl>
@@ -437,93 +534,66 @@ const rupiahLp = (n: number) => new Intl.NumberFormat("id-ID", { style: "currenc
 
 // Kartu trial dari editor landing, lalu paket dari Super Admin › Paket (harga sama dengan yang ditagihkan).
 // Jika belum ada paket yang dijual, kartu Pro lama dari editor ditampilkan.
-function Pricing({ c, fill, plans }: { c: LandingContent; fill: Fill; plans: PlanView[] }) {
+function Pricing({ c, fill, plans, trialDays }: { c: LandingContent; fill: Fill; plans: PlanView[]; trialDays: number }) {
   const p = c.pricing;
   const cards = plans.length ? plans : null;
-  // Ada paket Gratis: kartu trial diganti kartu Gratis (trial 14 hari tetap berlaku untuk semua pendaftar).
+  // Ada paket Gratis: kartu trial diganti kartu Gratis (trial tetap berlaku untuk semua pendaftar).
   const hasFree = Boolean(cards?.some((x) => x.isFree));
+  const count = (cards?.length ?? 1) + (hasFree ? 0 : 1);
   return (
-    <Section id="harga" title={fill(p.title)} subtitle={fill(p.subtitle)}>
-      <div className={`grid gap-6 md:grid-cols-2 ${cards && cards.length >= 3 ? "lg:grid-cols-2 xl:grid-cols-4" : "lg:max-w-4xl"}`}>
-        {hasFree ? null : (
-        <div className="flex flex-col rounded-2xl border border-[var(--lp-line)] bg-[var(--lp-surface)] p-7">
-          <h3 className="text-xl font-bold">{fill(p.freeName)}</h3>
-          <p className="mt-5">
-            <span className="lp-tag inline-block text-2xl font-black">Rp 0</span>
-          </p>
-          <PlanList items={p.freeFeatures.map(fill)} />
-          <Link href="/register" className="mt-8 rounded-full border border-[var(--lp-line)] px-5 py-3 text-center font-semibold hover:border-[var(--lp-ink)]">
-            Coba gratis 14 hari
-          </Link>
-        </div>
-        )}
+    <Section id="harga" tone="surface" title={fill(p.title)} subtitle={fill(p.subtitle)}>
+      <div className={`grid gap-4 md:grid-cols-2 ${count >= 4 ? "xl:grid-cols-4" : count === 3 ? "lg:grid-cols-3" : "lg:max-w-4xl"}`}>
+        {hasFree ? null : <PlanCard name={fill(p.freeName)} price="Rp 0" items={p.freeFeatures.map(fill)} cta={`Coba gratis ${trialDays} hari`} />}
         {cards ? (
           cards.map((plan) => (
-            <div
+            <PlanCard
               key={plan.code}
-              className={
-                plan.highlight
-                  ? "flex flex-col rounded-2xl bg-[var(--lp-accent)] p-7 text-[var(--lp-accent-ink)]"
-                  : "flex flex-col rounded-2xl border border-[var(--lp-line)] bg-[var(--lp-surface)] p-7"
-              }
-            >
-              <h3 className="flex items-center justify-between gap-2 text-xl font-bold">
-                {plan.name}
-                {plan.highlight ? <span className="rounded-full bg-[var(--lp-accent-ink)] px-2.5 py-0.5 text-xs text-[var(--lp-accent)]">Paling populer</span> : null}
-              </h3>
-              {plan.tagline ? <p className="mt-1 text-sm opacity-80">{plan.tagline}</p> : null}
-              <p className="mt-5 flex flex-wrap items-center gap-3">
-                <span className={`lp-tag ${plan.highlight ? "lp-tag-pro" : ""} inline-block text-2xl font-black`}>{plan.isFree ? "Rp 0" : rupiahLp(plan.priceMonthly)}</span>
-                <span className="text-sm opacity-85">{plan.isFree ? "selamanya" : "per usaha / bulan"}</span>
-              </p>
-              {plan.isFree ? (
-                <p className="mt-2 text-sm font-semibold">Termasuk trial 14 hari semua fitur</p>
-              ) : plan.yearlyDiscount > 0 ? (
-                <p className="mt-2 text-sm font-semibold">Hemat {plan.yearlyDiscount}% bayar 12 bulan</p>
-              ) : null}
-              <PlanList items={planLines(plan)} />
-              <Link
-                href="/register"
-                className={
-                  plan.highlight
-                    ? "mt-8 rounded-full bg-[var(--lp-accent-ink)] px-5 py-3 text-center font-bold text-[var(--lp-accent)]"
-                    : "mt-8 rounded-full border border-[var(--lp-line)] px-5 py-3 text-center font-semibold hover:border-[var(--lp-ink)]"
-                }
-              >
-                {plan.isFree ? "Mulai gratis" : "Mulai sekarang"}
-              </Link>
-            </div>
+              name={plan.name}
+              tagline={plan.tagline}
+              highlight={plan.highlight}
+              price={plan.isFree ? "Rp 0" : rupiahLp(plan.priceMonthly)}
+              unit={plan.isFree ? "selamanya" : "per usaha / bulan"}
+              note={plan.isFree ? `Termasuk trial ${trialDays} hari semua fitur` : plan.yearlyDiscount > 0 ? `Hemat ${plan.yearlyDiscount}% bila bayar 12 bulan` : ""}
+              items={planLines(plan)}
+              cta={plan.isFree ? "Mulai gratis" : "Mulai sekarang"}
+            />
           ))
         ) : (
-          <div className="flex flex-col rounded-2xl bg-[var(--lp-accent)] p-7 text-[var(--lp-accent-ink)]">
-            <h3 className="text-xl font-bold">{fill(p.proName)}</h3>
-            <p className="mt-5 flex flex-wrap items-center gap-3">
-              <span className="lp-tag lp-tag-pro inline-block text-2xl font-black">{fill(p.proPriceFallback)}</span>
-            </p>
-            <PlanList items={p.proFeatures.map(fill)} />
-            <Link href="/register" className="mt-8 rounded-full bg-[var(--lp-accent-ink)] px-5 py-3 text-center font-bold text-[var(--lp-accent)]">
-              Mulai sekarang
-            </Link>
-          </div>
+          <PlanCard name={fill(p.proName)} price={fill(p.proPriceFallback)} items={p.proFeatures.map(fill)} cta="Mulai sekarang" highlight />
         )}
       </div>
-      {p.note ? <p className="mt-6 max-w-2xl text-sm text-[var(--lp-muted)]">{fill(p.note)}</p> : null}
+      {p.note ? <p className="mt-6 max-w-2xl text-sm leading-relaxed text-[var(--lp-muted)]">{fill(p.note)}</p> : null}
     </Section>
   );
 }
 
-function PlanList({ items }: { items: string[] }) {
+function PlanCard({ name, tagline, price, unit, note, items, cta, highlight = false }: { name: string; tagline?: string; price: string; unit?: string; note?: string; items: string[]; cta: string; highlight?: boolean }) {
   return (
-    <ul className="mt-6 flex-1 space-y-2.5">
-      {items.map((f) => (
-        <li key={f} className="flex gap-3">
-          <span aria-hidden className="font-black">
-            ✓
-          </span>
-          <span>{f}</span>
-        </li>
-      ))}
-    </ul>
+    <div className={`flex flex-col rounded-xl bg-[var(--lp-bg)] p-6 ${highlight ? "border-2 border-[var(--lp-accent)]" : "border border-[var(--lp-line)]"}`}>
+      <h3 className="flex items-center justify-between gap-2 font-semibold">
+        {name}
+        {highlight ? <span className="rounded bg-[var(--lp-accent)] px-2 py-0.5 text-xs font-medium text-[var(--lp-accent-ink)]">Disarankan</span> : null}
+      </h3>
+      {tagline ? <p className="mt-1 text-sm text-[var(--lp-muted)]">{tagline}</p> : null}
+      <p className="mt-5 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-3xl font-semibold tracking-tight tabular-nums">{price}</span>
+        {unit ? <span className="text-sm text-[var(--lp-muted)]">{unit}</span> : null}
+      </p>
+      {note ? <p className="mt-1.5 text-sm text-[var(--lp-muted)]">{note}</p> : null}
+      <ul className="mt-6 flex-1 space-y-2.5 border-t border-[var(--lp-line)] pt-5 text-sm">
+        {items.map((f) => (
+          <li key={f} className="flex gap-2.5">
+            <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3.5 8.5l3 3 6-7" />
+            </svg>
+            <span>{f}</span>
+          </li>
+        ))}
+      </ul>
+      <Link href="/register" className={`lp-btn mt-7 w-full ${highlight ? "lp-btn-primary" : "lp-btn-ghost"}`}>
+        {cta}
+      </Link>
+    </div>
   );
 }
 
@@ -543,47 +613,41 @@ function Contact({ c, fill }: { c: LandingContent; fill: Fill }) {
   ].filter((s) => s.href);
 
   return (
-    <section id="kontak" className="scroll-mt-20 px-4 py-16 md:px-8 md:py-24">
-      <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1fr_1.3fr] lg:gap-16">
-        <div>
-          <h2 className="lp-h2">{fill(k.title)}</h2>
-          {k.subtitle ? <p className="mt-4 max-w-md text-lg text-[var(--lp-muted)]">{fill(k.subtitle)}</p> : null}
-          {k.whatsapp ? (
-            <a href={`https://wa.me/${k.whatsapp}`} target="_blank" rel="noopener noreferrer" className="mt-8 inline-block rounded-full bg-[var(--lp-accent)] px-6 py-3 font-bold text-[var(--lp-accent-ink)]">
-              Chat lewat WhatsApp
-            </a>
-          ) : null}
-        </div>
-        <div>
-          <dl className="divide-y divide-[var(--lp-line)] border-y border-[var(--lp-line)]">
-            {rows.map((r) => (
-              <div key={r.label} className="grid gap-1 py-4 sm:grid-cols-[9rem_1fr]">
-                <dt className="text-sm text-[var(--lp-muted)]">{r.label}</dt>
-                <dd className="whitespace-pre-line font-medium">
-                  {r.href ? (
-                    <a href={r.href} className="underline decoration-[var(--lp-line)] underline-offset-4 hover:decoration-[var(--lp-accent)]" {...(r.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                      {r.value}
-                    </a>
-                  ) : (
-                    r.value
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {socials.length ? (
-            <ul className="mt-6 flex flex-wrap gap-2">
-              {socials.map((s) => (
-                <li key={s.label}>
-                  <a href={s.href} target="_blank" rel="noopener noreferrer" className="inline-block rounded-full border border-[var(--lp-line)] px-4 py-2 text-sm font-semibold hover:border-[var(--lp-accent)]">
-                    {s.label}
+    <Section id="kontak" title={fill(k.title)} subtitle={fill(k.subtitle)} aside>
+      {k.whatsapp ? (
+        <a href={`https://wa.me/${k.whatsapp}`} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn-primary mb-8">
+          Chat lewat WhatsApp
+        </a>
+      ) : null}
+      {rows.length ? (
+        <dl className="divide-y divide-[var(--lp-line)] border-y border-[var(--lp-line)]">
+          {rows.map((r) => (
+            <div key={r.label} className="grid gap-1 py-4 sm:grid-cols-[9rem_1fr]">
+              <dt className="text-sm text-[var(--lp-muted)]">{r.label}</dt>
+              <dd className="whitespace-pre-line font-medium">
+                {r.href ? (
+                  <a href={r.href} className="underline decoration-[var(--lp-line)] underline-offset-4 hover:decoration-[var(--lp-ink)]" {...(r.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                    {r.value}
                   </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      </div>
-    </section>
+                ) : (
+                  r.value
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {socials.length ? (
+        <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
+          {socials.map((s) => (
+            <li key={s.label}>
+              <a href={s.href} target="_blank" rel="noopener noreferrer" className="underline decoration-[var(--lp-line)] underline-offset-4 hover:decoration-[var(--lp-ink)]">
+                {s.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Section>
   );
 }
