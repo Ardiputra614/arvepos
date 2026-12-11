@@ -21,6 +21,7 @@ type Data = {
   stores: { play: string | null; appStore: string | null };
   queueProductUrl: string | null;
   ai: { name: string } | null;
+  trialDays?: number;
 };
 
 // Gambar Cloudinary diperkecil dan dikonversi otomatis (WebP/AVIF) supaya halaman cepat dimuat.
@@ -48,6 +49,7 @@ export default function Home() {
         theme={preview ?? content.theme}
         brand={data.brand}
         plans={data.plans}
+        trialDays={data.trialDays ?? 14}
         appHref={data.user ? data.user.home : null}
         image={cldImage}
         androidHref={data.appsAvailable ? "/unduh" : null}
