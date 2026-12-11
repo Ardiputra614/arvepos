@@ -20,7 +20,7 @@ export function SidebarShell({ title, sidebar, initialCollapsed, children }: { t
   return (
     // Kolom kiri selalu hijau sampai bawah halaman, walau isi halaman lebih panjang dari sidebar.
     <div className={`flex flex-1 flex-col md:flex-row ${collapsed ? "" : "md:bg-[linear-gradient(to_right,#0b223d_16rem,transparent_16rem)]"}`}>
-      <div className="app-sidebar relative z-20 flex items-center gap-3 px-3 py-2.5 text-white shadow-md md:hidden">
+      <div className="app-sidebar sticky top-0 z-20 flex items-center gap-3 px-3 py-2.5 text-white shadow-md md:hidden">
         <button type="button" onClick={() => setMobileOpen(true)} aria-label="Buka menu" aria-expanded={mobileOpen} className="grid size-9 place-items-center rounded-xl bg-white/15">
           <Icon name="menu" className="size-5" />
         </button>

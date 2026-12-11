@@ -144,14 +144,15 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 
 	perms := []string{}
 	for _, p := range tenantPermissions {
-		if Can(u.Role, p) {
+		if UserCan(u, p) {
 			perms = append(perms, p)
 		}
 	}
 	tenant := map[string]any{"id": u.TenantID, "name": u.TenantName, "address": nil, "phone": nil, "taxRate": u.TaxRate, "serviceRate": u.ServiceRate, "serviceLabel": u.ServiceLabel,
-		"receiptFooter": nil, "businessType": typ, "businessTypeLabel": prof.Label, "receiptLogo": s.ReceiptLogoFor(t)}
+		"receiptFooter": nil, "businessType": typ, "businessTypeLabel": prof.Label, "receiptLogo": s.ReceiptLogoFor(t), "pos": u.Pos}
 	if t != nil {
 		tenant["address"], tenant["phone"], tenant["receiptFooter"] = t.Address, t.Phone, t.ReceiptFooter
+		tenant["locationComplete"], tenant["regionText"] = t.LocationComplete(), t.RegionText()
 	}
 	var reason any
 	if branch.Reason != "" {
@@ -178,7 +179,7 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 	}
 	var cashierMax any
 	if u.Role == "CASHIER" {
-		cashierMax = CashierMaxDiscountPercent
+		cashierMax = s.PosSettingsOf(u.TenantID).CashierMax()
 	}
 	materials := false
 	for _, m := range menus {
@@ -192,8 +193,20 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 			stores = append(stores, map[string]any{"id": st.ID, "name": st.Name, "businessType": st.BusinessType, "role": st.Role, "current": st.ID == u.TenantID})
 		}
 	}
+	ownedStores := []map[string]any{}
+	if u.Role == "OWNER" {
+		company, _ := s.CompanyOf(u.TenantID)
+		for _, st := range s.StoresFor(u.ID) {
+			ownedStores = append(ownedStores, map[string]any{"id": st.ID, "name": st.Name, "status": st.Status, "isBranch": company != nil && st.ID != company.ID, "current": st.ID == u.TenantID})
+		}
+	}
 	return map[string]any{
-		"user":         map[string]any{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role, "roleLabel": roleLabel(u.Role)},
+		"ownedStores": ownedStores,
+		"user":        map[string]any{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role, "roleLabel": roleLabel(u.Role), "hasPin": s.HasPin(u.ID)},
+		// Supervisor dengan hash PIN: aplikasi kasir memeriksa PIN persetujuan saat offline.
+		"supervisors": s.Supervisors(u.TenantID, true),
+		// Jumlah pengguna ber-PIN: menu "Ganti kasir" di aplikasi hanya tampil bila ada pengguna lain untuk dipilih.
+		"pinUserCount": len(s.PinUsers(u.TenantID)),
 		"permissions":  perms,
 		"tenant":       tenant,
 		"plan":         u.Plan,
@@ -205,7 +218,7 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 			"topup":     map[string]any{"enabled": topup && Can(u.Role, PermPosUse)},
 			"ai":        map[string]any{"enabled": ai, "name": aiName},
 			"queueOnly": IsQueueOnly(typ), "orderStatus": contains(OrderStatusTypes, typ), "orderStatuses": orderStatuses,
-			"vehicleInfo": typ == "BENGKEL", "materials": materials, "defaultProductType": prof.DefaultProductType,
+			"productUnits": true, "vehicleInfo": typ == "BENGKEL", "materials": materials, "defaultProductType": prof.DefaultProductType,
 			"cashierMaxDiscountPercent": cashierMax, "offlineMaxAgeDays": OfflineMaxAgeDays,
 		},
 		"brand":  s.Brand(),

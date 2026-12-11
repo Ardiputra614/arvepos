@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -24,7 +25,8 @@ var csp = strings.Join([]string{
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob: https://res.cloudinary.com",
 	"font-src 'self' data:",
-	"connect-src 'self' https://api.cloudinary.com",
+	// 127.0.0.1:17777 = ARVEPoS Cetak, program bantu cetak di komputer kasir Windows (cmd/cetak-windows).
+	"connect-src 'self' https://api.cloudinary.com http://127.0.0.1:17777",
 	"media-src 'self' blob:",
 	"object-src 'none'",
 	"base-uri 'self'",
@@ -32,21 +34,45 @@ var csp = strings.Join([]string{
 	"frame-ancestors 'none'",
 }, "; ")
 
+// Halaman yang sengaja dimuat di iframe tersembunyi milik ARVEPoS sendiri untuk dicetak: nota/struk (/api/receipt/...)
+// dan tiket kios antrean (/queue/<id>/print). Hanya halaman ini yang boleh dibingkai, dan hanya oleh situs yang sama;
+// halaman lain, API, dan media tetap tidak boleh dibingkai sama sekali.
+var (
+	cspFrameSelf   = strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self'", 1)
+	printFramePath = regexp.MustCompile(`^/(api/receipt/[^/]+|queue/[^/]+/print)/?$`)
+)
+
+func printFrameAllowed(path string) bool { return printFramePath.MatchString(path) }
+
 func securityHeaders(c *gin.Context) {
 	h := c.Writer.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
+	frameSelf := printFrameAllowed(c.Request.URL.Path)
+	if frameSelf {
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+	} else {
+		h.Set("X-Frame-Options", "DENY")
+	}
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	h.Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	if h.Get("Content-Security-Policy") == "" {
-		h.Set("Content-Security-Policy", csp)
+		if frameSelf {
+			h.Set("Content-Security-Policy", cspFrameSelf)
+		} else {
+			h.Set("Content-Security-Policy", csp)
+		}
 	}
 	if strings.HasPrefix(core.AppURL(), "https://") {
 		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	}
 	if strings.HasPrefix(c.Request.URL.Path, "/api/v1/") {
 		h.Set("X-API-Version", "1")
+	}
+	// Jawaban API berisi data toko: jangan disimpan browser atau proxy. Rute publik yang boleh di-cache
+	// (wilayah, kontak) menimpa header ini sendiri.
+	if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+		h.Set("Cache-Control", "no-store")
 	}
 	c.Next()
 }

@@ -121,3 +121,21 @@ func TestAntiFramingHeadersOnWebAPIAndMedia(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintPagesMayBeFramedBySameOriginOnly(t *testing.T) {
+	h := New(nil, "").Handler()
+	for _, target := range []string{"/queue/abc123/print", "/api/receipt/sale123"} {
+		w := mediaRequest(h, target)
+		if got := w.Header().Get("X-Frame-Options"); got != "SAMEORIGIN" {
+			t.Errorf("%s X-Frame-Options=%q", target, got)
+		}
+		if got := w.Header().Get("Content-Security-Policy"); !strings.Contains(got, "frame-ancestors 'self'") {
+			t.Errorf("%s CSP=%q", target, got)
+		}
+	}
+	for _, target := range []string{"/queue/abc123", "/queue/abc123/print/extra", "/api/receipt/a/b"} {
+		if printFrameAllowed(target) {
+			t.Errorf("%s should not be frameable", target)
+		}
+	}
+}

@@ -37,6 +37,7 @@ export type ShellData = {
   pendingPay: { id: string; planName: string; months: number; amount: number; paymentUrl: string; expiresAt?: string | null } | null;
   pendingWithdrawals: { count: number; late: number } | null;
   ipaymuSandbox?: boolean;
+  locationIncomplete?: boolean;
   salesToday: number;
   free: { name: string; maxSalesPerDay: number };
   canPay: boolean;
@@ -155,7 +156,7 @@ function Shell({ data }: { data: ShellData }) {
         </>
       }
     >
-      <main className="min-w-0 flex-1 p-4 pb-24 md:p-8">
+      <main className="min-w-0 flex-1 p-4 md:p-8">
         {user.locked ? (
           <div className="mx-auto max-w-2xl space-y-5">
             <h1 className="text-xl font-bold tracking-tight">Akun ini di luar batas paket</h1>
@@ -176,10 +177,16 @@ function Shell({ data }: { data: ShellData }) {
         ) : (
           <>
             {pendingWithdrawals ? (
-              <p className={`mb-5 flex flex-wrap items-center gap-x-2 rounded-2xl border px-4 py-3 text-sm ${pendingWithdrawals.late ? "border-danger/40 bg-danger-soft text-danger" : "border-tag/60 bg-warn-soft"}`}>
+              <p className={`mb-5 rounded-2xl border px-4 py-3 text-sm ${pendingWithdrawals.late ? "border-danger/40 bg-danger-soft text-danger" : "border-tag/60 bg-warn-soft"}`}>
                 <strong>{pendingWithdrawals.count} penarikan saldo topup</strong> menunggu transfer
                 {pendingWithdrawals.late ? <>, {pendingWithdrawals.late} sudah lewat batas 3 hari</> : null}.{" "}
                 <Link href="/admin/topup" className="font-semibold underline">Proses sekarang</Link>
+              </p>
+            ) : null}
+            {data.locationIncomplete ? (
+              <p role="status" data-testid="location-banner" className="mb-5 rounded-2xl border border-tag/60 bg-warn-soft px-4 py-3 text-sm">
+                <strong>Lengkapi alamat toko.</strong> Isi alamat, provinsi, kabupaten/kota, kecamatan, dan nomor HP toko.{" "}
+                <Link href="/settings" className="font-semibold text-brand underline">Buka Pengaturan</Link>
               </p>
             ) : null}
             {data.ipaymuSandbox ? (
@@ -189,23 +196,23 @@ function Shell({ data }: { data: ShellData }) {
               </p>
             ) : null}
             {pendingPay && payStillValid ? (
-              <div className="mb-5 flex flex-col items-stretch gap-3 rounded-2xl border border-brand/40 bg-brand-soft px-4 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center">
-                <span className="min-w-0 sm:flex-1">
+              <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-brand/40 bg-brand-soft px-4 py-3 text-sm">
+                <span className="min-w-0 basis-full sm:basis-auto sm:flex-1">
                   Tagihan <strong>{pendingPay.planName} {pendingPay.months} bulan · {formatRupiah(pendingPay.amount)}</strong> menunggu pembayaran{validUntilText(pendingPay.expiresAt) ? <span className="text-muted"> ({validUntilText(pendingPay.expiresAt)})</span> : null}.
                 </span>
-                <a href={pendingPay.paymentUrl} className="rounded-lg bg-brand px-4 py-2 text-center font-semibold text-brand-ink">
+                <a href={pendingPay.paymentUrl} className="rounded-lg bg-brand px-4 py-2 font-semibold text-brand-ink">
                   Lanjutkan pembayaran
                 </a>
                 <form action={checkPaymentNow}>
                   <input type="hidden" name="paymentId" value={pendingPay.id} />
-                  <button type="submit" className="w-full rounded-lg border border-brand/40 bg-surface px-4 py-2 font-semibold text-brand">
+                  <button type="submit" className="rounded-lg border border-brand/40 bg-surface px-4 py-2 font-semibold text-brand">
                     Sudah bayar? Cek status
                   </button>
                 </form>
               </div>
             ) : null}
             {access?.state === "trial" ? (
-              <p className="mb-5 flex flex-wrap items-center gap-x-2 rounded-2xl border border-tag/60 bg-warn-soft px-4 py-3 text-sm">
+              <p className="mb-5 rounded-2xl border border-tag/60 bg-warn-soft px-4 py-3 text-sm">
                 Trial: sisa <strong>{access.trialDaysLeft} hari</strong>, semua fitur aktif. Setelah itu tanpa berlangganan, usaha turun ke paket {free.name}
                 {free.maxSalesPerDay >= 0 ? ` (maks. ${free.maxSalesPerDay} transaksi per hari)` : ""}; data tetap aman.{" "}
                 {canPay ? (
@@ -216,7 +223,7 @@ function Shell({ data }: { data: ShellData }) {
               </p>
             ) : null}
             {access?.state === "paid" && endsAt && dueSoon ? (
-              <p className="mb-5 flex flex-wrap items-center gap-x-2 rounded-2xl border border-tag/60 bg-warn-soft px-4 py-3 text-sm">
+              <p className="mb-5 rounded-2xl border border-tag/60 bg-warn-soft px-4 py-3 text-sm">
                 Langganan berakhir <strong>{formatDate(endsAt)}</strong>. Setelah itu usaha turun ke paket {free.name}.{" "}
                 {canPay ? (
                   <Link href="/settings" className="font-semibold text-brand underline">
@@ -226,7 +233,7 @@ function Shell({ data }: { data: ShellData }) {
               </p>
             ) : null}
             {access?.state === "free" && !branch?.isBranch ? (
-              <p className="mb-5 flex flex-wrap items-center gap-x-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
+              <p className="mb-5 rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
                 Paket <strong>{free.name}</strong>
                 {free.maxSalesPerDay >= 0 ? <>: {data.salesToday} dari {free.maxSalesPerDay} transaksi hari ini</> : null}.{" "}
                 {canPay ? (

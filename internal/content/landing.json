@@ -23,12 +23,12 @@
   },
   "nav": {
    "loginLabel": "Masuk",
-   "ctaLabel": "Coba 7 hari"
+   "ctaLabel": "Coba {trialDays} hari"
   },
   "hero": {
    "title": "Kasir yang paham cara usahamu berjualan.",
-   "subtitle": "Toko kelontong, grosir, kafe, laundry, atau bengkel. Pilih jenis usahamu saat daftar, dan {brand} hanya menampilkan fitur yang kamu pakai.",
-   "primaryLabel": "Coba gratis 7 hari",
+   "subtitle": "Toko kelontong, grosir, toko bangunan, apotek, kafe, laundry, atau bengkel. Pilih jenis usahamu saat daftar, dan {brand} hanya menampilkan fitur yang kamu pakai.",
+   "primaryLabel": "Coba gratis {trialDays} hari",
    "secondaryLabel": "Lihat fitur",
    "image": "",
    "receiptTitle": "{brand}",
@@ -54,14 +54,14 @@
      "value": "✓"
     }
    ],
-   "receiptTotalLabel": "Trial 7 hari",
+   "receiptTotalLabel": "Trial {trialDays} hari",
    "receiptTotalValue": "Rp 0"
   },
   "stats": {
    "show": true,
    "items": [
     {
-     "value": "6",
+     "value": "8",
      "label": "jenis usaha dengan fitur sendiri"
     },
     {
@@ -96,13 +96,24 @@
     },
     {
      "name": "Grosir",
-     "description": "Distributor dan toko grosir yang menjual dalam jumlah besar.",
+     "description": "Distributor, toko grosir, dan toko bangunan yang menjual dalam jumlah besar.",
      "image": "",
      "points": [
       "Tiga level harga: umum, member, grosir",
-      "Harga otomatis mengikuti jenis pelanggan",
-      "Stok masuk dan penyesuaian tercatat",
-      "Laporan per kasir dan metode bayar"
+      "Satuan bertingkat: pcs, pack, dus, sak",
+      "Jual tempo dengan uang muka dan daftar piutang",
+      "Nota besar rangkap dan surat jalan"
+     ]
+    },
+    {
+     "name": "Apotek",
+     "description": "Apotek dan toko obat.",
+     "image": "",
+     "points": [
+      "Nomor batch dan tanggal kedaluwarsa",
+      "Yang paling dulu kedaluwarsa terjual lebih dulu",
+      "Golongan obat dan buku resep",
+      "Pembelian dan hutang ke pemasok"
      ]
     },
     {
@@ -176,8 +187,8 @@
      "description": "Stok berkurang setiap ada penjualan. Peringatan saat stok menipis, dan setiap penyesuaian tercatat."
     },
     {
-     "title": "Struk printer termal",
-     "description": "Cetak struk 58 atau 80 mm, cetak ulang kapan saja, lengkap dengan info bank untuk kartu dan transfer."
+     "title": "Struk, nota besar, dan surat jalan",
+     "description": "Struk 58 atau 80 mm, nota besar rangkap untuk printer dot matrix, dan surat jalan. Printer Bluetooth atau USB, tanpa driver pabrikan."
     },
     {
      "title": "Laporan penjualan",
@@ -202,6 +213,18 @@
     {
      "title": "Pelanggan dan poin",
      "description": "Simpan data pelanggan, beri harga member atau grosir, dan kumpulkan poin."
+    },
+    {
+     "title": "Piutang dan hutang",
+     "description": "Jual tempo dengan uang muka, tagih dan catat cicilan, serta catat pembelian dan hutang ke pemasok dengan jatuh temponya."
+    },
+    {
+     "title": "Kedaluwarsa dan batch",
+     "description": "Lacak nomor batch dan tanggal kedaluwarsa. Barang yang lebih dulu kedaluwarsa otomatis terjual lebih dulu."
+    },
+    {
+     "title": "Tetap jalan saat offline",
+     "description": "Aplikasi HP tetap bisa berjualan, menagih piutang, dan mencetak nota tanpa internet, lalu sinkron sendiri saat tersambung."
     }
    ]
   },
@@ -248,10 +271,10 @@
   "pricing": {
    "show": true,
    "title": "Harga sederhana",
-   "subtitle": "Mulai gratis dengan trial 7 hari semua fitur. Setelah itu tetap bisa jualan dengan paket Gratis, atau pilih paket yang pas untuk usahamu.",
-   "freeName": "Trial 7 hari",
+   "subtitle": "Mulai gratis dengan trial {trialDays} hari semua fitur. Setelah itu tetap bisa jualan dengan paket Gratis, atau pilih paket yang pas untuk usahamu.",
+   "freeName": "Trial {trialDays} hari",
    "freeFeatures": [
-    "Semua fitur paket tertinggi selama 7 hari",
+    "Semua fitur paket tertinggi selama {trialDays} hari",
     "1 usaha",
     "Pengguna dan produk tanpa batas",
     "Tanpa kartu kredit"
@@ -281,7 +304,7 @@
     },
     {
      "q": "Printer apa yang bisa dipakai?",
-     "a": "Printer termal 58 mm atau 80 mm. Struk juga bisa dicetak lewat printer biasa dari browser."
+     "a": "Printer struk termal 58 mm atau 80 mm (Bluetooth atau USB), dan printer dot matrix seperti Epson LX-310 untuk nota besar rangkap dan surat jalan. Tidak perlu driver pabrikan: dari HP cukup colok atau pasangkan, dari komputer Windows pakai program bantu kecil. Printer inkjet atau laser juga bisa lewat dialog cetak browser."
     },
     {
      "q": "Bisa untuk banyak cabang?",
@@ -300,7 +323,7 @@
      "a": "Dari menu Pengaturan, pilih paket dan jumlah bulan dan bayar lewat QRIS atau virtual account. Paket aktif otomatis setelah pembayaran diterima."
     },
     {
-     "q": "Apa yang terjadi setelah trial 7 hari?",
+     "q": "Apa yang terjadi setelah trial {trialDays} hari?",
      "a": "Jika berlangganan, semua data tetap dan kamu lanjut berjualan. Jika tidak, usaha otomatis memakai paket Gratis (batas transaksi per hari dan fitur dasar). Semua data tetap aman dan fitur lengkap aktif lagi begitu berlangganan."
     }
    ]
@@ -323,8 +346,8 @@
   "cta": {
    "show": true,
    "title": "Siap merapikan usahamu?",
-   "subtitle": "Coba gratis 7 hari, pilih jenis usaha, dan mulai berjualan hari ini.",
-   "label": "Coba gratis 7 hari"
+   "subtitle": "Coba gratis {trialDays} hari, pilih jenis usaha, dan mulai berjualan hari ini.",
+   "label": "Coba gratis {trialDays} hari"
   },
   "footer": {
    "text": "Aplikasi kasir untuk semua jenis usaha."

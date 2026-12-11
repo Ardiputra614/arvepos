@@ -4,4 +4,5 @@ export type StoreState = { error?: string; ok?: string } | undefined;
 
 export { switchStore } from "@/runtime/auth-actions";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const setBranchActive = (...args: any[]): Promise<any> => callAction("stores.setBranchActive", args);
 export const createStore = (...args: any[]): Promise<any> => callAction("stores.createStore", args);

@@ -1,5 +1,6 @@
 "use client";
 
+import { NumberInput } from "@/components/number-input";
 import { useMemo, useState } from "react";
 import { combinations, suggestSku, variantKey, variantLabel, MAX_VARIANT_ATTRS, MAX_VARIANTS, type VariantAttr } from "@/lib/variants";
 
@@ -222,15 +223,15 @@ export function VariantEditor({
                           <td className="px-3 py-2 font-medium whitespace-nowrap">{label}</td>
                           <td className="px-2 py-2"><input aria-label={`SKU ${label}`} value={r.sku} maxLength={40} onChange={(e) => update(i, { sku: e.target.value })} className={`${cell} w-40`} /></td>
                           <td className="px-2 py-2"><input aria-label={`Barcode ${label}`} value={r.barcode} maxLength={80} onChange={(e) => update(i, { barcode: e.target.value })} className={`${cell} w-32`} /></td>
-                          <td className="px-2 py-2"><input aria-label={`Harga ${label}`} type="number" min={0} value={r.price} onChange={(e) => update(i, { price: Number(e.target.value) || 0 })} className={`${cell} w-28`} /></td>
-                          <td className="px-2 py-2"><input aria-label={`Harga member ${label}`} type="number" min={0} value={r.memberPrice || ""} placeholder="= harga" onChange={(e) => update(i, { memberPrice: Number(e.target.value) || 0 })} className={`${cell} w-24`} /></td>
-                          <td className="px-2 py-2"><input aria-label={`Modal ${label}`} type="number" min={0} value={r.cost} onChange={(e) => update(i, { cost: Number(e.target.value) || 0 })} className={`${cell} w-24`} /></td>
+                          <td className="px-2 py-2"><NumberInput aria-label={`Harga ${label}`} min={0} value={r.price} onValueChange={(n) => update(i, { price: n })} className={`${cell} w-28`} /></td>
+                          <td className="px-2 py-2"><NumberInput aria-label={`Harga member ${label}`} min={0} value={r.memberPrice} placeholder="= harga" onValueChange={(n) => update(i, { memberPrice: n })} className={`${cell} w-24`} /></td>
+                          <td className="px-2 py-2"><NumberInput aria-label={`Modal ${label}`} min={0} value={r.cost} onValueChange={(n) => update(i, { cost: n })} className={`${cell} w-24`} /></td>
                           {!isService ? (
                             <td className="px-2 py-2">
                               {r.id ? (
                                 <span className="text-muted" title="Ubah stok varian lewat menu Stok">{r.existingStock ?? 0}</span>
                               ) : (
-                                <input aria-label={`Stok awal ${label}`} type="number" min={0} step={decimal ? "any" : 1} value={r.stock} onChange={(e) => update(i, { stock: Number(e.target.value) || 0 })} className={`${cell} w-20`} />
+                                <NumberInput aria-label={`Stok awal ${label}`} min={0} allowDecimal={decimal} value={r.stock} onValueChange={(n) => update(i, { stock: n })} className={`${cell} w-20`} />
                               )}
                             </td>
                           ) : null}

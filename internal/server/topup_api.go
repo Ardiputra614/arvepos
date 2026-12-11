@@ -63,7 +63,7 @@ func (s *Server) apiTopupCreate(c *gin.Context) {
 		apiError(c, 400, "invalid_request", "clientRef (uuid) wajib dikirim.")
 		return
 	}
-	in := core.TopupInput{SKU: rawText(m["sku"]), CustomerNo: rawText(m["customerNo"]), ClientRef: ref}
+	in := core.TopupInput{SKU: rawText(m["sku"]), CustomerNo: rawText(m["customerNo"]), ClientRef: ref, PaymentMethod: rawText(m["paymentMethod"])}
 	if v, ok := m["paid"]; ok && string(v) != "null" {
 		n := core.JSNumberString(rawText(v))
 		in.Paid = &n

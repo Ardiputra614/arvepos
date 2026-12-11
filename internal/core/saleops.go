@@ -14,7 +14,7 @@ import (
 // Padanan lib/receipt.ts (receiptFor), voidSaleAs (lib/services/sales.ts), returnSaleAs (lib/services/operations.ts),
 // dan lib/services/orders.ts.
 
-var methodLabel = map[string]string{"CASH": "Tunai", "QRIS": "QRIS", "CARD": "Kartu", "TRANSFER": "Transfer"}
+var methodLabel = map[string]string{"CASH": "Tunai", "QRIS": "QRIS", "CARD": "Kartu", "TRANSFER": "Transfer", "TEMPO": "Tempo (piutang)"}
 
 // ReceiptBranding: baris promosi di struk untuk paket yang memakainya (Gratis), menurut paket saat transaksi.
 func (s *Store) ReceiptBranding(tenantID string, at time.Time) *string {
@@ -32,11 +32,14 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 	}
 	var number, cashierID, method, status string
 	var customerID, plate, worker, bank, ref, orderStatus, dine *string
-	var subtotal, discount, tax, service, total, paid, change, created int64
+	var subtotal, discount, tax, service, total, paid, change, created, credit, due, promoDiscount, rounding int64
+	var dueAt *int64
+	var delivery *string
 	err := s.DB.QueryRow(`SELECT number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change, payment_method, payment_bank,
-		payment_ref, status, order_status, dine_option, vehicle_plate, service_worker, created_at FROM sales WHERE id = ? AND tenant_id = ?`, saleID, actor.TenantID).
+		payment_ref, status, order_status, dine_option, vehicle_plate, service_worker, created_at, credit_amount, due_amount, due_at, delivery_address,
+		promo_discount, rounding FROM sales WHERE id = ? AND tenant_id = ?`, saleID, actor.TenantID).
 		Scan(&number, &cashierID, &customerID, &subtotal, &discount, &tax, &service, &total, &paid, &change, &method, &bank, &ref, &status, &orderStatus,
-			&dine, &plate, &worker, &created)
+			&dine, &plate, &worker, &created, &credit, &due, &dueAt, &delivery, &promoDiscount, &rounding)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -53,8 +56,22 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 	if cashierName == "" {
 		cashierName = "-"
 	}
-	d := &ReceiptData{Number: number, DateText: FormatDateTime(createdAt), Cashier: cashierName, Subtotal: subtotal, Discount: discount,
-		Tax: tax, Service: service, Total: total, Paid: paid, Change: change, Voided: status == "VOID", ExtraLines: []ExtraLine{}, Items: []ReceiptLine{}}
+	d := &ReceiptData{Number: number, DateText: FormatDateTime(createdAt), Cashier: cashierName, Subtotal: subtotal, Discount: max(0, discount-promoDiscount),
+		Tax: tax, Service: service, Total: total, Paid: paid, Change: change, Voided: status == "VOID", ExtraLines: []ExtraLine{}, Items: []ReceiptLine{},
+		Rounding: rounding}
+	if prows, err := s.DB.Query(`SELECT name, kind, amount FROM sale_promos WHERE sale_id = ? ORDER BY rowid`, saleID); err == nil {
+		for prows.Next() {
+			var name, kind string
+			var amount int64
+			if prows.Scan(&name, &kind, &amount) == nil {
+				d.Saved += amount
+				if kind == PromoBXGY || kind == PromoMinSpend {
+					d.Promos = append(d.Promos, ReceiptPromo{name, amount})
+				}
+			}
+		}
+		prows.Close()
+	}
 	d.ShopName = "Toko"
 	if t != nil {
 		d.ShopName, d.Address, d.Phone, d.Footer = t.Name, t.Address, t.Phone, t.ReceiptFooter
@@ -65,14 +82,14 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 	} else {
 		d.PaymentMethod = method
 	}
-	rows, err := s.DB.Query(`SELECT name, options, qty, price, subtotal FROM sale_items WHERE sale_id = ? ORDER BY rowid`, saleID)
+	rows, err := s.DB.Query(`SELECT i.name, i.options, i.qty, i.price, i.subtotal, coalesce(i.unit_name, ''), coalesce(p.unit, '') FROM sale_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.sale_id = ? ORDER BY i.rowid`, saleID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var it ReceiptLine
 		var opts *string
-		if rows.Scan(&it.Name, &opts, &it.Qty, &it.Price, &it.Subtotal) == nil {
+		if rows.Scan(&it.Name, &opts, &it.Qty, &it.Price, &it.Subtotal, &it.Unit, &it.BaseUnit) == nil {
 			if opts != nil && *opts != "" {
 				for _, o := range strings.Split(*opts, ", ") {
 					if o != "" {
@@ -91,9 +108,16 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 	tk, _ := ScanTicket(s.DB.QueryRow(`SELECT `+ticketCols+` FROM queue_tickets WHERE tenant_id = ? AND sale_id = ?`, actor.TenantID, saleID))
 	if customerID != nil {
 		var name string
-		if s.DB.QueryRow(`SELECT name FROM customers WHERE id = ?`, *customerID).Scan(&name) == nil {
+		var phone, addr *string
+		if s.DB.QueryRow(`SELECT name, phone, address FROM customers WHERE id = ?`, *customerID).Scan(&name, &phone, &addr) == nil {
 			d.ExtraLines = append(d.ExtraLines, ExtraLine{"Pelanggan", name})
+			d.Customer = &NotaCustomer{Name: name, Phone: deref(phone), Address: deref(addr)}
 		}
+	}
+	d.ExtraLines = append(d.ExtraLines, creditLines(credit, due, dueAt, paid)...)
+	d.Credit, d.Due, d.DeliveryAddress = credit, due, deref(delivery)
+	if dueAt != nil && due > 0 {
+		d.DueDate = FormatDate(time.Unix(*dueAt, 0))
 	}
 	add := func(label string, v *string) {
 		if v != nil && *v != "" {
@@ -165,7 +189,7 @@ func (s *Store) VoidSale(actor *CurrentUser, saleID string) error {
 		return BusinessError("Kamu tidak punya izin untuk aksi ini.")
 	}
 	now := Now()
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txT(actor.TenantID, func(tx *sql.Tx) error {
 		var number, status string
 		var customerID *string
 		var earned, redeemed, total int64
@@ -184,7 +208,10 @@ func (s *Store) VoidSale(actor *CurrentUser, saleID string) error {
 		if tx.QueryRow(`SELECT id FROM sale_returns WHERE sale_id = ? LIMIT 1`, saleID).Scan(&x) == nil {
 			return BusinessError("Transaksi ini sudah ada retur. Retur sisa barangnya saja, tidak bisa dibatalkan.")
 		}
-		rows, err := tx.Query(`SELECT product_id, qty FROM sale_items WHERE sale_id = ? AND product_id IS NOT NULL ORDER BY rowid`, saleID)
+		if tx.QueryRow(`SELECT id FROM receivable_payments WHERE sale_id = ? LIMIT 1`, saleID).Scan(&x) == nil {
+			return BusinessError("Nota tempo ini sudah ada pembayaran piutangnya. Pakai retur, tidak bisa dibatalkan.")
+		}
+		rows, err := tx.Query(`SELECT product_id, qty * unit_factor FROM sale_items WHERE sale_id = ? AND product_id IS NOT NULL ORDER BY rowid`, saleID)
 		if err != nil {
 			return err
 		}
@@ -204,6 +231,9 @@ func (s *Store) VoidSale(actor *CurrentUser, saleID string) error {
 			if _, err := tx.Exec(`UPDATE products SET stock = stock + ? WHERE id = ? AND tenant_id = ?`, it.qty, it.pid, actor.TenantID); err != nil {
 				return err
 			}
+			if err := restoreBatches(tx, actor.TenantID, saleID, it.pid, -1); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(`INSERT INTO stock_movements (id, tenant_id, product_id, user_id, type, qty, note, created_at) VALUES (?, ?, ?, ?, 'VOID', ?, ?, ?)`,
 				NewUUID(), actor.TenantID, it.pid, actor.ID, it.qty, "Batal "+number, now.Unix()); err != nil {
 				return err
@@ -218,7 +248,7 @@ func (s *Store) VoidSale(actor *CurrentUser, saleID string) error {
 				return err
 			}
 		}
-		if _, err := tx.Exec(`UPDATE sales SET status = 'VOID' WHERE id = ?`, saleID); err != nil {
+		if _, err := tx.Exec(`UPDATE sales SET status = 'VOID', due_amount = 0 WHERE id = ?`, saleID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE queue_tickets SET status = 'BATAL', done_at = ? WHERE tenant_id = ? AND sale_id = ? AND status IN ('MENUNGGU','DIPANGGIL','DIPROSES','SIAP','LEWAT')`,
@@ -245,16 +275,19 @@ func (s *Store) ReturnSale(actor *CurrentUser, saleID string, requested map[stri
 	now := Now()
 	var retID string
 	var amount int64
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txT(actor.TenantID, func(tx *sql.Tx) error {
 		var number string
-		err := tx.QueryRow(`SELECT number FROM sales WHERE id = ? AND tenant_id = ? AND status = 'PAID'`, saleID, actor.TenantID).Scan(&number)
+		var customerID *string
+		var earned, redeemed int64
+		err := tx.QueryRow(`SELECT number, customer_id, points_earned, points_redeemed FROM sales WHERE id = ? AND tenant_id = ? AND status = 'PAID'`, saleID, actor.TenantID).
+			Scan(&number, &customerID, &earned, &redeemed)
 		if err == sql.ErrNoRows {
 			return BusinessError("Transaksi tidak ditemukan atau sudah dibatalkan")
 		}
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT i.id, i.product_id, i.qty, i.price, i.cost, p.decimal_stock FROM sale_items i
+		rows, err := tx.Query(`SELECT i.id, i.product_id, i.qty, i.price, i.cost, i.unit_factor, p.decimal_stock FROM sale_items i
 			LEFT JOIN products p ON p.id = i.product_id AND p.tenant_id = ? WHERE i.sale_id = ? ORDER BY i.rowid`, actor.TenantID, saleID)
 		if err != nil {
 			return err
@@ -264,12 +297,13 @@ func (s *Store) ReturnSale(actor *CurrentUser, saleID string, requested map[stri
 			pid         *string
 			qty         float64
 			price, cost int64
+			factor      float64
 			decimal     sql.NullBool
 		}
 		var items []item
 		for rows.Next() {
 			var it item
-			if err := rows.Scan(&it.id, &it.pid, &it.qty, &it.price, &it.cost, &it.decimal); err != nil {
+			if err := rows.Scan(&it.id, &it.pid, &it.qty, &it.price, &it.cost, &it.factor, &it.decimal); err != nil {
 				rows.Close()
 				return err
 			}
@@ -293,7 +327,7 @@ func (s *Store) ReturnSale(actor *CurrentUser, saleID string, requested map[stri
 		type sel struct {
 			id           string
 			pid          *string
-			qty          float64
+			qty, baseQty float64
 			amount, cogs int64
 		}
 		var selected []sel
@@ -307,25 +341,60 @@ func (s *Store) ReturnSale(actor *CurrentUser, saleID string, requested map[stri
 			if qty == 0 {
 				continue
 			}
-			isDecimal := it.pid == nil || (it.decimal.Valid && it.decimal.Bool)
+			isDecimal := it.pid == nil || (it.factor == 1 && it.decimal.Valid && it.decimal.Bool)
 			if !isDecimal && !isInt(qty) {
 				return BusinessError("Jumlah retur harus satuan utuh")
 			}
 			a := int64(JSRound(float64(it.price) * qty))
 			amount += a
-			selected = append(selected, sel{it.id, it.pid, qty, a, int64(JSRound(float64(it.cost) * qty))})
+			selected = append(selected, sel{it.id, it.pid, qty, qty * it.factor, a, int64(JSRound(float64(it.cost) * qty))})
 		}
 		if len(selected) == 0 {
 			return BusinessError("Pilih barang yang dikembalikan")
+		}
+		// Uang kembali tidak pernah melebihi sisa total nota (diskon, promo, dan pembulatan sudah memotong total).
+		var saleTotal, alreadyReturned int64
+		_ = tx.QueryRow(`SELECT total FROM sales WHERE id = ?`, saleID).Scan(&saleTotal)
+		_ = tx.QueryRow(`SELECT coalesce(sum(amount), 0) FROM sale_returns WHERE sale_id = ?`, saleID).Scan(&alreadyReturned)
+		if left := max(0, saleTotal-alreadyReturned); amount > left {
+			amount = left
 		}
 		retID = NewUUID()
 		var reasonVal any
 		if reason != "" {
 			reasonVal = reason
 		}
-		if _, err := tx.Exec(`INSERT INTO sale_returns (id, tenant_id, sale_id, user_id, amount, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			retID, actor.TenantID, saleID, actor.ID, amount, reasonVal, now.Unix()); err != nil {
+		// Nota tempo: retur mengurangi sisa piutang lebih dulu; hanya kelebihannya yang dikembalikan sebagai uang.
+		var due int64
+		_ = tx.QueryRow(`SELECT due_amount FROM sales WHERE id = ?`, saleID).Scan(&due)
+		dueReduced := due
+		if amount < dueReduced {
+			dueReduced = amount
+		}
+		if dueReduced > 0 {
+			if _, err := tx.Exec(`UPDATE sales SET due_amount = due_amount - ? WHERE id = ?`, dueReduced, saleID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(`INSERT INTO sale_returns (id, tenant_id, sale_id, user_id, amount, reason, created_at, due_reduced) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			retID, actor.TenantID, saleID, actor.ID, amount, reasonVal, now.Unix(), dueReduced); err != nil {
 			return err
+		}
+		// Poin ikut proporsi nota: poin hasil belanja yang diretur ditarik, poin yang dipakai dikembalikan.
+		if customerID != nil && saleTotal > 0 && amount > 0 {
+			oldRet, newRet := float64(alreadyReturned), float64(alreadyReturned+amount)
+			share := func(p int64, r float64) int64 { return int64(JSRound(float64(p) * r / float64(saleTotal))) }
+			back := share(redeemed, newRet) - share(redeemed, oldRet)
+			took := share(earned, newRet) - share(earned, oldRet)
+			if delta := back - took; delta != 0 {
+				if _, err := tx.Exec(`UPDATE customers SET points = max(0, points + ?) WHERE id = ? AND tenant_id = ?`, delta, *customerID, actor.TenantID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(`INSERT INTO point_transactions (id, tenant_id, customer_id, sale_id, user_id, type, points, note, created_at) VALUES (?, ?, ?, ?, ?, 'RETURN', ?, ?, ?)`,
+					NewUUID(), actor.TenantID, *customerID, saleID, actor.ID, delta, "Retur "+number, now.Unix()); err != nil {
+					return err
+				}
+			}
 		}
 		for _, it := range selected {
 			if _, err := tx.Exec(`INSERT INTO sale_return_items (id, return_id, sale_item_id, qty, amount, cogs) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -333,11 +402,14 @@ func (s *Store) ReturnSale(actor *CurrentUser, saleID string, requested map[stri
 				return err
 			}
 			if it.pid != nil {
-				if _, err := tx.Exec(`UPDATE products SET stock = stock + ? WHERE id = ? AND tenant_id = ?`, it.qty, *it.pid, actor.TenantID); err != nil {
+				if _, err := tx.Exec(`UPDATE products SET stock = stock + ? WHERE id = ? AND tenant_id = ?`, it.baseQty, *it.pid, actor.TenantID); err != nil {
+					return err
+				}
+				if err := restoreBatches(tx, actor.TenantID, saleID, *it.pid, it.baseQty); err != nil {
 					return err
 				}
 				if _, err := tx.Exec(`INSERT INTO stock_movements (id, tenant_id, product_id, user_id, type, qty, note, created_at) VALUES (?, ?, ?, ?, 'RETURN', ?, ?, ?)`,
-					NewUUID(), actor.TenantID, *it.pid, actor.ID, it.qty, "Retur "+number, now.Unix()); err != nil {
+					NewUUID(), actor.TenantID, *it.pid, actor.ID, it.baseQty, "Retur "+number, now.Unix()); err != nil {
 					return err
 				}
 			}
@@ -432,4 +504,36 @@ func (s *Store) SetServiceInfo(actor *CurrentUser, saleID, plate, worker string)
 		return "", BusinessError("Transaksi tidak ditemukan atau sudah dibatalkan")
 	}
 	return "Data kendaraan disimpan", nil
+}
+
+// WithSupervisor: kasir tanpa izin batal/retur boleh melakukannya bila toko mengizinkan (PinVoid) dan Owner/Admin/
+// Manager memasukkan PIN di perangkat kasir. Mengembalikan pengguna dengan izin sementara (ID tetap kasir) dan nama
+// supervisor untuk catatan. Bila kasir sudah punya izin, approval diabaikan.
+func (s *Store) WithSupervisor(actor *CurrentUser, ap *Approval, action string) (*CurrentUser, string, error) {
+	if Can(actor.Role, PermSalesVoid) {
+		return actor, "", nil
+	}
+	if actor.Role != "CASHIER" || !s.PosSettingsOf(actor.TenantID).PinVoid {
+		return nil, "", BusinessError("Kamu tidak punya izin untuk aksi ini.")
+	}
+	if ap == nil {
+		return nil, "", BusinessError("Perlu PIN supervisor untuk " + action)
+	}
+	ap.Offline = false // batal/retur selalu online: PIN diperiksa server
+	name, err := s.CheckApproval(actor.TenantID, ap, false)
+	if err != nil {
+		return nil, "", err
+	}
+	elevated := *actor
+	elevated.Role = "MANAGER"
+	return &elevated, name, nil
+}
+
+// LogSupervisorApproval: catatan audit persetujuan supervisor.
+func (s *Store) LogSupervisorApproval(actor *CurrentUser, saleID, detail string) {
+	var entity any
+	if saleID != "" {
+		entity = saleID
+	}
+	s.execAudit(actor.TenantID, actor.ID, "SUPERVISOR_APPROVAL", entity, detail)
 }

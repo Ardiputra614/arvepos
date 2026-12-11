@@ -27,7 +27,7 @@ export function NewProductPage() {
       {(d) => (
         <>
           <PageHeader title={termsFor(user.businessType).productNew} />
-          <ProductForm features={featuresOf(user as never)} initial={newProductDefaults(user.businessType)} categories={d.categories.map((c) => c.name)} imageUploadEnabled={d.imageUploadEnabled} optionGroups={optionGroupSummaries(d.groups)} />
+          <ProductForm features={featuresOf(user as never)} initial={{ ...newProductDefaults(user.businessType), ...(user.businessType === "APOTEK" ? { drugClass: "" } : {}) }} categories={d.categories.map((c) => c.name)} imageUploadEnabled={d.imageUploadEnabled} optionGroups={optionGroupSummaries(d.groups)} />
         </>
       )}
     </WithPage>
@@ -69,8 +69,8 @@ export function EditProductPage() {
               selectedGroups={d.selectedGroups ?? []}
               initial={{
                 imageUrl: product.imageUrl, id: product.id, sku: product.sku, name: product.name, category: current, barcode: product.barcode, description: product.description,
-                productType: product.productType, unit: product.unit, memberPrice: product.memberPrice, wholesalePrice: product.wholesalePrice, decimalStock: product.decimalStock,
-                price: product.price, cost: product.cost, minStock: product.minStock, active: product.active,
+                productType: product.productType, unit: product.unit, memberPrice: product.memberPrice, wholesalePrice: product.wholesalePrice, decimalStock: product.decimalStock, ...(user.businessType === "APOTEK" || product.drugClass ? { drugClass: product.drugClass ?? "" } : {}),
+                units: product.units, price: product.price, cost: product.cost, minStock: product.minStock, active: product.active,
               }}
             />
           </>

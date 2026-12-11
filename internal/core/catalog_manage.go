@@ -132,6 +132,9 @@ func actDeleteProduct(c ActionCtx, f Form) (ActionResult, error) {
 		}
 		rows.Close()
 		for _, r := range all {
+			if _, err := tx.Exec(`UPDATE product_packagings SET retired_at = ? WHERE tenant_id = ? AND product_id = ? AND retired_at IS NULL`, now.Unix(), u.TenantID, r.id); err != nil {
+				return err
+			}
 			sku := deletedSKU(r.sku, r.id)
 			if _, err := tx.Exec(`UPDATE products SET deleted_at = ?, active = 0, sku = ? WHERE id = ? AND tenant_id = ?`, now.Unix(), sku, r.id, u.TenantID); err != nil {
 				return err

@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -224,7 +225,21 @@ func (s *Server) apiStockAdjust(c *gin.Context) {
 		return
 	}
 	note, _ := tail.(map[string]any)["note"].(string)
-	msg, err := s.store.AdjustStock(a.User, productID, typ, qty, note)
+	opts := core.StockAdjustmentOptions{}
+	if raw, ok := m["unitId"]; ok && json.Unmarshal(raw, &opts.UnitID) != nil {
+		reject("Satuan tidak valid")
+		return
+	}
+	if raw, ok := m["offlineAt"]; ok || strings.HasSuffix(c.FullPath(), "/offline") {
+		var at time.Time
+		if a.TokenKind != "DEVICE" || json.Unmarshal(raw, &at) != nil || at.IsZero() {
+			reject("Stok offline hanya bisa dikirim dari aplikasi kasir dengan waktu yang valid")
+			return
+		}
+		opts.OfflineAt = &at
+		opts.ClientRef = strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+	}
+	msg, err := s.store.AdjustStock(a.User, productID, typ, qty, note, opts)
 	if err != nil {
 		reject(err.Error())
 		return

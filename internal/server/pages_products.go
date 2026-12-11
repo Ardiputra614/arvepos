@@ -18,7 +18,7 @@ func init() {
 		q := strings.TrimSpace(p.Q("q"))
 		where, args := "p.tenant_id = ? AND p.deleted_at IS NULL", []any{u.TenantID}
 		if q != "" {
-			where += " AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ?)"
+			where += " AND (lower(p.name) LIKE lower(?) OR lower(p.sku) LIKE lower(?) OR lower(p.barcode) LIKE lower(?))"
 			like := "%" + q + "%"
 			args = append(args, like, like, like)
 		}
@@ -86,6 +86,14 @@ func init() {
 			return nil, pageRedirect("/404")
 		}
 		pr := prod[0]
+		units, err := core.ListProductUnits(p.s.db, u.TenantID, []string{id})
+		if err != nil {
+			return nil, err
+		}
+		pr["units"] = units[id]
+		if dc := st.Rows([]string{"drugClass:s"}, `SELECT drug_class FROM products WHERE id = ? AND tenant_id = ?`, id, u.TenantID); len(dc) > 0 {
+			pr["drugClass"] = dc[0]["drugClass"]
+		}
 		if par, ok := pr["parentId"].(string); ok && par != "" {
 			return nil, pageRedirect("/products/" + par)
 		}

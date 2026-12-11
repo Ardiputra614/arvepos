@@ -111,12 +111,12 @@ export const DEFAULT_LANDING: LandingContent = {
     description: "Kasir, stok, struk printer termal, laporan, dan banyak cabang dalam satu aplikasi. Fitur menyesuaikan jenis usahamu.",
     image: "",
   },
-  nav: { loginLabel: "Masuk", ctaLabel: "Coba 7 hari" },
+  nav: { loginLabel: "Masuk", ctaLabel: "Coba 14 hari" },
   hero: {
     title: "Kasir yang paham cara usahamu berjualan.",
     subtitle:
       "Toko kelontong, grosir, kafe, laundry, atau bengkel. Pilih jenis usahamu saat daftar, dan {brand} hanya menampilkan fitur yang kamu pakai.",
-    primaryLabel: "Coba gratis 7 hari",
+    primaryLabel: "Coba gratis 14 hari",
     secondaryLabel: "Lihat fitur",
     image: "",
     receiptTitle: "{brand}",
@@ -127,7 +127,7 @@ export const DEFAULT_LANDING: LandingContent = {
       { label: "Laporan harian s.d. tahunan", value: "✓" },
       { label: "Banyak cabang, satu akun", value: "✓" },
     ],
-    receiptTotalLabel: "Trial 7 hari",
+    receiptTotalLabel: "Trial 14 hari",
     receiptTotalValue: "Rp 0",
   },
   stats: {
@@ -228,9 +228,9 @@ export const DEFAULT_LANDING: LandingContent = {
   pricing: {
     show: true,
     title: "Harga sederhana",
-    subtitle: "Mulai gratis dengan trial 7 hari semua fitur. Setelah itu tetap bisa jualan dengan paket Gratis, atau pilih paket yang pas untuk usahamu.",
-    freeName: "Trial 7 hari",
-    freeFeatures: ["Semua fitur paket tertinggi selama 7 hari", "1 usaha", "Pengguna dan produk tanpa batas", "Tanpa kartu kredit"],
+    subtitle: "Mulai gratis dengan trial 14 hari semua fitur. Setelah itu tetap bisa jualan dengan paket Gratis, atau pilih paket yang pas untuk usahamu.",
+    freeName: "Trial 14 hari",
+    freeFeatures: ["Semua fitur paket tertinggi selama 14 hari", "1 usaha", "Pengguna dan produk tanpa batas", "Tanpa kartu kredit"],
     proName: "Pro",
     proFeatures: ["Pengguna dan produk tanpa batas", "Tambah cabang sesuai kebutuhan", "Semua fitur sesuai jenis usaha", "Ringkasan gabungan semua cabang"],
     proPriceFallback: "Hubungi kami",
@@ -247,7 +247,7 @@ export const DEFAULT_LANDING: LandingContent = {
       { q: "Apakah jenis usaha bisa diganti?", a: "Jenis usaha dipilih saat daftar supaya fitur langsung sesuai. Jika perlu diganti, hubungi kami." },
       { q: "Bagaimana dengan keamanan data?", a: "Data setiap usaha terpisah, setiap peran hanya melihat yang ia perlukan, dan semua perubahan penting tercatat di riwayat." },
       { q: "Bagaimana cara bayar langganan?", a: "Dari menu Pengaturan, pilih paket dan jumlah bulan dan bayar lewat QRIS atau virtual account. Paket aktif otomatis setelah pembayaran diterima." },
-      { q: "Apa yang terjadi setelah trial 7 hari?", a: "Jika berlangganan, semua data tetap dan kamu lanjut berjualan. Jika tidak, usaha otomatis memakai paket Gratis (batas transaksi per hari dan fitur dasar). Semua data tetap aman dan fitur lengkap aktif lagi begitu berlangganan." },
+      { q: "Apa yang terjadi setelah trial 14 hari?", a: "Jika berlangganan, semua data tetap dan kamu lanjut berjualan. Jika tidak, usaha otomatis memakai paket Gratis (batas transaksi per hari dan fitur dasar). Semua data tetap aman dan fitur lengkap aktif lagi begitu berlangganan." },
     ],
   },
   contact: {
@@ -265,7 +265,7 @@ export const DEFAULT_LANDING: LandingContent = {
     tiktok: "",
     youtube: "",
   },
-  cta: { show: true, title: "Siap merapikan usahamu?", subtitle: "Coba gratis 7 hari, pilih jenis usaha, dan mulai berjualan hari ini.", label: "Coba gratis 7 hari" },
+  cta: { show: true, title: "Siap merapikan usahamu?", subtitle: "Coba gratis 14 hari, pilih jenis usaha, dan mulai berjualan hari ini.", label: "Coba gratis 14 hari" },
   footer: { text: "Aplikasi kasir untuk semua jenis usaha." },
 };
 

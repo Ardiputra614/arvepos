@@ -5,7 +5,7 @@
 export type PaperWidth = 58 | 80;
 
 /** options: pilihan tambahan, dicetak di baris sendiri di bawah nama ("  + Less sugar"). */
-export type ReceiptLine = { name: string; qty: number; price: number; subtotal: number; options?: string[] };
+export type ReceiptLine = { name: string; qty: number; unit?: string; price: number; subtotal: number; options?: string[] };
 
 export type ReceiptData = {
   shopName: string;
@@ -149,7 +149,7 @@ export function buildReceipt(data: ReceiptData, width: PaperWidth = 80): Uint8Ar
   for (const it of data.items) {
     for (const l of wrap(it.name, cols)) line(l);
     for (const o of it.options ?? []) for (const l of wrap(`  + ${o}`, cols)) line(l);
-    line(row(`  ${it.qty} x ${formatMoney(it.price)}`, formatMoney(it.subtotal), cols));
+    line(row(`  ${it.qty}${it.unit ? ` ${it.unit}` : ""} x ${formatMoney(it.price)}`, formatMoney(it.subtotal), cols));
   }
   line(dash);
 
@@ -209,7 +209,7 @@ export function receiptText(data: ReceiptData, width: PaperWidth = 58): string {
   for (const it of data.items) {
     out.push(...wrap(it.name, cols));
     for (const o of it.options ?? []) out.push(...wrap(`  + ${o}`, cols));
-    out.push(row(`  ${it.qty} x ${formatMoney(it.price)}`, formatMoney(it.subtotal), cols));
+    out.push(row(`  ${it.qty}${it.unit ? ` ${it.unit}` : ""} x ${formatMoney(it.price)}`, formatMoney(it.subtotal), cols));
   }
   out.push(dash, row("Subtotal", formatMoney(data.subtotal), cols));
   if (data.discount > 0) out.push(row("Diskon", "-" + formatMoney(data.discount), cols));

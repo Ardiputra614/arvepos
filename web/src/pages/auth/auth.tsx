@@ -9,7 +9,7 @@ import { verifyEmailToken } from "@/app/actions/account";
 import { usePage, Loading, useTitle } from "@/runtime/page";
 
 // Padanan app/(auth)/*: masuk, daftar, lupa/reset password, verifikasi email.
-type AuthData = { brand: { name: string; logoUrl: string | null }; registrationOpen: boolean; emailFlows: boolean; appsAvailable: boolean };
+type AuthData = { brand: { name: string; logoUrl: string | null }; registrationOpen: boolean; emailFlows: boolean; appsAvailable: boolean; betaOpen?: boolean };
 const Ctx = createContext<AuthData | null>(null);
 const useAuth = () => useContext(Ctx)!;
 
@@ -68,7 +68,7 @@ export function RegisterPage() {
       </div>
     );
   }
-  return <RegisterForm initialType={jenis || "UMUM"} />;
+  return <RegisterForm initialType={jenis || "UMUM"} betaOpen={!!a.betaOpen} />;
 }
 
 export function ForgotPasswordPage() {

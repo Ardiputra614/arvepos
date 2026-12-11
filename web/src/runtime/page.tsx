@@ -61,7 +61,7 @@ export function usePage<T>(name: string, extraQuery = "", opts: { withSearch?: b
   const [state, setState] = useState<{ key: string; data: T | undefined }>(() => ({ key, data: cache.get(key)?.data as T | undefined }));
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
-  // Alamat berubah: jangan tampilkan data halaman sebelumnya untuk rute lain.
+  // Alamat berubah: jangan tampilkan data halaman sebelumnya untuk rute lain; pakai data tersimpan alamat baru bila ada.
   const data = state.key === key ? state.data : cache.get(key)?.data as T | undefined;
   const load = useCallback(async (force = true) => {
     const my = ++seq.current;
@@ -81,7 +81,9 @@ export function usePage<T>(name: string, extraQuery = "", opts: { withSearch?: b
         if (my !== seq.current) return;
         if (body?.redirect) {
           clearPageCache();
-          navigate(body.redirect, { replace: true });
+          // Belum login: kembali ke halaman ini setelah masuk (mis. tautan langganan dari email/WhatsApp).
+          const here = window.location.pathname + window.location.search;
+          navigate(body.redirect === "/login" && here !== "/" ? `/login?next=${encodeURIComponent(here)}` : body.redirect, { replace: true });
           return;
         }
         if (status >= 400) {

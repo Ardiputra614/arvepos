@@ -99,9 +99,12 @@ OK    Notifikasi browser Super Admin (VAPID): SIAP
 | `push-check`: "tidak berisi aplikasi com.arvepos.pos" | google-services.json dari aplikasi lain. Tambahkan aplikasi Android dengan nama paket itu, unduh ulang. |
 | `push-check`: "dari project Firebase yang berbeda" | Dua file dari project berbeda. Unduh keduanya dari project yang sama. |
 | `push-check`: "Token Google … ditolak" | Kunci akun layanan dihapus/dicabut, atau jam server salah. Buat kunci baru; cek `timedatectl`. |
-| HP: "belum diaktifkan di server" | `.env` belum terbaca: periksa path file, lalu `pm2 restart pos-go --update-env`. |
-| HP: "Izin notifikasi ditolak" | Pengaturan HP › Aplikasi › Kasir › Notifikasi → nyalakan → Aktifkan lagi di aplikasi. |
+| `push-check`: "permission denied" | Folder `rahasia` milik root, server/pm2 jalan sebagai user lain. `sudo chown -R USER:USER rahasia` (USER = pemilik proses pm2, lihat `ps -o user= -p $(pgrep -f pos-go-react/pos)`), lalu jalankan ulang. |
+| `sudo ./pos push-check` OK, tanpa sudo gagal | Sama seperti di atas: yang dipakai server adalah hasil tanpa sudo (bila pm2 bukan root). |
+| HP: "belum diaktifkan di server" | `.env` belum terbaca atau file tidak bisa dibaca user server: periksa path dan izin file, lalu `pm2 restart pos-go --update-env`. Tutup aplikasi sepenuhnya, buka lagi. |
+| HP: "Izin notifikasi ditolak" | Pengaturan HP › Aplikasi › ARVEPoS › Notifikasi → nyalakan → Aktifkan lagi di aplikasi. |
 | Tes terkirim tapi tidak muncul di HP | Mode hemat baterai/Jangan Ganggu. Cek `pm2 logs pos-go | grep push` untuk pesan dari Google. |
+| Masuk panel, tidak muncul di atas layar | HP mematikan pop-up untuk aplikasi baru (Xiaomi, Oppo, Vivo, Samsung). Aplikasi › Notifikasi HP › kartu "Supaya muncul di atas layar". |
 | Super Admin di iPhone | Belum didukung (Safari butuh situs dipasang ke Layar Utama sebagai aplikasi web). Pakai Chrome di Android/laptop. |
 
 ## Yang dikirim

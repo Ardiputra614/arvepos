@@ -901,6 +901,9 @@ type TopupInput struct {
 	SKU, CustomerNo string
 	Paid            *float64
 	ClientRef       string
+	// PaymentMethod: cara pembeli membayar ke toko: CASH (bawaan) | QRIS | TRANSFER | CARD. Selain tunai dianggap
+	// lunas sebesar harga (tidak masuk uang tunai kas shift). Saldo deposit toko tetap dipotong sebesar modal.
+	PaymentMethod string
 }
 
 // CreateTopupOrder: kasir menjual topup tunai; saldo deposit dipotong, penjualan tercatat, pesanan dikirim ke VIP.
@@ -987,8 +990,15 @@ func (s *Store) CreateTopupOrder(u *CurrentUser, in TopupInput) (map[string]any,
 	if svc.Input.Format == "one" && zone != "" {
 		return nil, BusinessError("Nomor tujuan tidak valid.")
 	}
+	method := strings.ToUpper(strings.TrimSpace(in.PaymentMethod))
+	if method == "" {
+		method = "CASH"
+	}
+	if method != "CASH" && method != "QRIS" && method != "TRANSFER" && method != "CARD" {
+		return nil, BusinessError("Cara bayar tidak dikenal.")
+	}
 	paid := item.Price
-	if in.Paid != nil {
+	if in.Paid != nil && method == "CASH" {
 		paid = int64(*in.Paid)
 	}
 	if paid < item.Price {
@@ -1021,8 +1031,8 @@ func (s *Store) CreateTopupOrder(u *CurrentUser, in TopupInput) (map[string]any,
 		tx.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND number LIKE ?`, u.TenantID, prefix+"%").Scan(&count)
 		saleID := NewUUID()
 		if _, e := tx.Exec(`INSERT INTO sales (id, tenant_id, number, cashier_id, subtotal, total, paid, change, cogs, gross_profit, payment_method, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CASH', ?)`, saleID, u.TenantID, prefix+pad4(count+1), u.ID, item.Price, item.Price, paid, paid-item.Price,
-			item.Cost, item.Price-item.Cost, now.Unix()); e != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, saleID, u.TenantID, prefix+pad4(count+1), u.ID, item.Price, item.Price, paid, paid-item.Price,
+			item.Cost, item.Price-item.Cost, method, now.Unix()); e != nil {
 			return e
 		}
 		if _, e := tx.Exec(`INSERT INTO sale_items (id, sale_id, product_id, name, price, cost, cogs, qty, subtotal, custom_description, is_custom) VALUES (?, ?, NULL, ?, ?, ?, ?, 1, ?, ?, 1)`,
@@ -1516,4 +1526,6 @@ func (s *Store) GetTopupOrder(u *CurrentUser, id string) map[string]any {
 }
 
 // BalanceGuardFor: batas saldo VIP untuk katalog (halaman Super Admin).
-func (s *Store) BalanceGuardFor(p PlatformTopup, now time.Time) *balanceGuard { return s.balanceGuard(p, now) }
+func (s *Store) BalanceGuardFor(p PlatformTopup, now time.Time) *balanceGuard {
+	return s.balanceGuard(p, now)
+}

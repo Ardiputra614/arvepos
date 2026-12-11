@@ -532,7 +532,7 @@ func (s *Store) PlatformTopupOverview() map[string]any {
 	s.DB.QueryRow(`SELECT coalesce(sum(deposit_balance), 0) FROM tenants WHERE parent_tenant_id IS NULL AND slug <> ?`, PlatformSlug).Scan(&total)
 	var count, failed int
 	var revenue, platformProfit, storeProfit int64
-	s.DB.QueryRow(`SELECT coalesce(sum(status <> 'FAILED'), 0), coalesce(sum(status = 'FAILED'), 0), coalesce(sum(case when status <> 'FAILED' then price else 0 end), 0),
+	s.DB.QueryRow(`SELECT coalesce(sum(case when status <> 'FAILED' then 1 else 0 end), 0), coalesce(sum(case when status = 'FAILED' then 1 else 0 end), 0), coalesce(sum(case when status <> 'FAILED' then price else 0 end), 0),
 		coalesce(sum(case when status <> 'FAILED' then cost - base_cost else 0 end), 0), coalesce(sum(case when status <> 'FAILED' then profit else 0 end), 0)
 		FROM topup_orders WHERE created_at >= ?`, time.Now().Add(-30*24*time.Hour).Unix()).Scan(&count, &failed, &revenue, &platformProfit, &storeProfit)
 	pending := []map[string]any{}
