@@ -41,7 +41,7 @@ func init() {
 			q = string(r[:40])
 		}
 		if q != "" {
-			where, args = append(where, "s.number LIKE ?"), append(args, "%"+q+"%")
+			where, args = append(where, "lower(s.number) LIKE lower(?)"), append(args, "%"+q+"%")
 		}
 		return gin.H{"rows": p.s.store.Rows([]string{"id:s", "number:s", "total:n", "method:s", "status:s", "createdAt:t", "cashier:s", "customer:s"},
 			`SELECT s.id, s.number, s.total, s.payment_method, s.status, s.created_at, us.name, c.name FROM sales s JOIN users us ON s.cashier_id = us.id
@@ -51,6 +51,17 @@ func init() {
 
 func init() {
 	// Detail struk (padanan app/(app)/sales/[id]/page.tsx).
+	page("receivables", func(p *pageCtx) (any, error) {
+		if err := p.requirePerm(core.PermSalesView); err != nil {
+			return nil, err
+		}
+		status := p.Q("status")
+		items, sum, err := p.s.store.Receivables(p.U, status, p.Q("customerId"), p.Q("q"), 300)
+		if err != nil {
+			return nil, err
+		}
+		return gin.H{"items": items, "summary": sum, "status": status, "canPay": core.Can(p.U.Role, core.PermPosUse)}, nil
+	})
 	page("sale", func(p *pageCtx) (any, error) {
 		if err := p.requirePerm(core.PermSalesView); err != nil {
 			return nil, err
@@ -58,9 +69,10 @@ func init() {
 		u, st := p.U, p.s.store
 		rows := st.Rows([]string{"id:s", "number:s", "cashierId:s", "customerId:s", "subtotal:n", "discount:n", "tax:n", "serviceCharge:n", "total:n", "paid:n", "change:n", "paymentMethod:s",
 			"status:s", "createdAt:t", "cogs:n", "grossProfit:n", "orderStatus:s", "vehiclePlate:s", "serviceWorker:s", "paymentBank:s", "paymentRef:s", "dineOption:s",
-			"pointsEarned:n", "pointsRedeemed:n", "customerType:s"},
+			"pointsEarned:n", "pointsRedeemed:n", "customerType:s", "creditAmount:n", "dueAmount:n", "dueAt:t", "deliveryAddress:s", "promoDiscount:n", "rounding:n"},
 			`SELECT id, number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change, payment_method, status, created_at, cogs, gross_profit, order_status,
-			vehicle_plate, service_worker, payment_bank, payment_ref, dine_option, points_earned, points_redeemed, customer_type FROM sales WHERE id = ? AND tenant_id = ?`, p.Q("id"), u.TenantID)
+			vehicle_plate, service_worker, payment_bank, payment_ref, dine_option, points_earned, points_redeemed, customer_type, credit_amount, due_amount, due_at, delivery_address,
+			promo_discount, rounding FROM sales WHERE id = ? AND tenant_id = ?`, p.Q("id"), u.TenantID)
 		if len(rows) == 0 {
 			return nil, pageRedirect("/404")
 		}
@@ -69,8 +81,14 @@ func init() {
 			return nil, pageRedirect("/404")
 		}
 		id := sale["id"].(string)
-		items := st.Rows([]string{"id:s", "productId:s", "name:s", "price:n", "qty:n", "subtotal:n", "options:s", "customDescription:s", "isCustom:b"},
-			`SELECT id, product_id, name, price, qty, subtotal, options, custom_description, is_custom FROM sale_items WHERE sale_id = ?`, id)
+		sale["receivablePayments"] = st.ReceivablePayments(u.TenantID, id)
+		if rx := st.Rows([]string{"rxNumber:s", "rxDoctor:s", "rxPatient:s"}, `SELECT rx_number, rx_doctor, rx_patient FROM sales WHERE id = ? AND tenant_id = ?`, id, u.TenantID); len(rx) > 0 {
+			sale["rxNumber"], sale["rxDoctor"], sale["rxPatient"] = rx[0]["rxNumber"], rx[0]["rxDoctor"], rx[0]["rxPatient"]
+		}
+		sale["batches"] = st.Rows([]string{"name:s", "batchNo:s", "expiresAt:t", "qty:n"}, `SELECT p.name, b.batch_no, b.expires_at, sb.qty FROM sale_batches sb
+			JOIN product_batches b ON b.id = sb.batch_id JOIN products p ON p.id = sb.product_id WHERE sb.sale_id = ? AND sb.tenant_id = ? AND sb.qty > 0 ORDER BY sb.rowid`, id, u.TenantID)
+		items := st.Rows([]string{"id:s", "productId:s", "name:s", "price:n", "qty:n", "subtotal:n", "options:s", "customDescription:s", "isCustom:b", "unit:s"},
+			`SELECT id, product_id, name, price, qty, subtotal, options, custom_description, is_custom, unit_name FROM sale_items WHERE sale_id = ?`, id)
 		cashier := st.Rows([]string{"name:s"}, `SELECT name FROM users WHERE id = ?`, sale["cashierId"])
 		var customer any
 		if sale["customerId"] != nil {
@@ -102,6 +120,9 @@ func init() {
 			if pi := info[pid]; pi != nil {
 				unit, dec = pi["unit"], pi["decimalStock"]
 			}
+			if it["unit"] != nil {
+				unit, dec = it["unit"], false
+			}
 			returnItems = append(returnItems, gin.H{"id": it["id"], "name": name, "unit": unit, "price": it["price"], "qty": it["qty"], "returned": returned[it["id"].(string)], "decimal": dec})
 		}
 		returns := st.Rows([]string{"id:s", "amount:n", "reason:s", "createdAt:t"}, `SELECT id, amount, reason, created_at FROM sale_returns WHERE sale_id = ? AND tenant_id = ? ORDER BY created_at DESC`, id, u.TenantID)
@@ -122,7 +143,10 @@ func init() {
 			cashierName = cashier[0]
 		}
 		return gin.H{"sale": sale, "items": items, "cashier": cashierName, "customer": customer, "tenant": tenantInfo, "branding": st.ReceiptBranding(u.TenantID, saleTime(sale)),
-			"logo": logo, "returnItems": returnItems, "returns": returns, "ticket": ticket}, nil
+			"logo": logo, "returnItems": returnItems, "returns": returns, "ticket": ticket,
+			"promos": st.Rows([]string{"name:s", "kind:s", "amount:n"}, `SELECT name, kind, amount FROM sale_promos WHERE sale_id = ? ORDER BY rowid`, p.Q("id")),
+			// Kasir: batal/retur dengan PIN supervisor (pengaturan toko).
+			"pinVoid": u.Role == "CASHIER" && u.Pos.PinVoid, "supervisors": st.Supervisors(u.TenantID, false)}, nil
 	})
 }
 

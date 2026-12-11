@@ -186,10 +186,17 @@ func init() {
 			}
 			return out, nil
 		}),
-		"sales.voidSale": perm(core.PermSalesVoid, false, func(s *Server, r *webReq) (any, error) {
+		"sales.voidSale": perm(core.PermPosUse, false, func(s *Server, r *webReq) (any, error) {
 			id := r.F.Str("saleId")
-			if err := s.store.VoidSale(r.U, id); err != nil {
+			u, sup, err := s.store.WithSupervisor(r.U, webApproval(r), "membatalkan transaksi")
+			if err != nil {
 				return okOrErrResult(err)
+			}
+			if err := s.store.VoidSale(u, id); err != nil {
+				return okOrErrResult(err)
+			}
+			if sup != "" {
+				s.store.LogSupervisorApproval(r.U, id, "Batal transaksi oleh kasir disetujui "+sup)
 			}
 			s.publish(r.U.TenantID, "sales")
 			return gin.H{"ok": "Transaksi dibatalkan"}, nil
@@ -217,6 +224,68 @@ func init() {
 				return okOrErrResult(err)
 			}
 			return gin.H{"ok": "Shift dibuka"}, nil
+		}),
+		"receivables.pay": perm(core.PermPosUse, false, func(s *Server, r *webReq) (any, error) {
+			n := 0.0
+			if v, ok := r.F.Get("amount"); ok {
+				n = core.JSNumberString(v)
+			}
+			left, err := s.store.PayReceivable(r.U, r.F.Str("saleId"), n, r.F.Str("method"), r.F.Str("note"))
+			if err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "sales")
+			if left == 0 {
+				return gin.H{"ok": "Pembayaran dicatat. Nota LUNAS."}, nil
+			}
+			return gin.H{"ok": "Pembayaran dicatat. Sisa piutang " + core.FormatRupiah(float64(left)) + "."}, nil
+		}),
+		"purchases.create": perm(core.PermStockManage, false, func(s *Server, r *webReq) (any, error) {
+			var in core.PurchaseInput
+			if json.Unmarshal(r.ArgRaw(0), &in) != nil {
+				return gin.H{"error": "Data pembelian tidak valid."}, nil
+			}
+			id, number, err := s.store.CreatePurchase(r.U, in)
+			if err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "products")
+			return gin.H{"ok": "Pembelian " + number + " tersimpan. Stok sudah bertambah.", "id": id, "number": number}, nil
+		}),
+		"purchases.pay": perm(core.PermStockManage, false, func(s *Server, r *webReq) (any, error) {
+			n := 0.0
+			if v, ok := r.F.Get("amount"); ok {
+				n = core.JSNumberString(v)
+			}
+			left, err := s.store.PayPayable(r.U, r.F.Str("purchaseId"), n, r.F.Str("method"), r.F.Str("note"), r.F.On("fromDrawer"))
+			if err != nil {
+				return okOrErrResult(err)
+			}
+			if left == 0 {
+				return gin.H{"ok": "Pembayaran dicatat. Hutang LUNAS."}, nil
+			}
+			return gin.H{"ok": "Pembayaran dicatat. Sisa hutang " + core.FormatRupiah(float64(left)) + "."}, nil
+		}),
+		"purchases.void": perm(core.PermStockManage, false, func(s *Server, r *webReq) (any, error) {
+			if err := s.store.VoidPurchase(r.U, r.F.Str("purchaseId")); err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "products")
+			return gin.H{"ok": "Pembelian dibatalkan. Stok dikembalikan."}, nil
+		}),
+		"batches.add": perm(core.PermStockManage, false, func(s *Server, r *webReq) (any, error) {
+			n := 0.0
+			if v, ok := r.F.Get("qty"); ok {
+				n = core.JSNumberString(v)
+			}
+			return okOrErr("Batch dicatat", s.store.AddBatch(r.U, r.F.Str("productId"), r.F.Str("batchNo"), r.F.Str("expiresAt"), n))
+		}),
+		"batches.dispose": perm(core.PermStockManage, false, func(s *Server, r *webReq) (any, error) {
+			if err := s.store.DisposeBatch(r.U, r.F.Str("batchId"), r.F.Str("reason")); err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "products")
+			return gin.H{"ok": "Batch dikeluarkan dari stok."}, nil
 		}),
 		"operations.cashMove": perm(core.PermPosUse, false, func(s *Server, r *webReq) (any, error) {
 			n := 0.0
@@ -253,7 +322,7 @@ func init() {
 			}
 			return gin.H{"ok": "Shift ditutup"}, nil
 		}),
-		"operations.returnSale": perm(core.PermSalesVoid, false, func(s *Server, r *webReq) (any, error) {
+		"operations.returnSale": perm(core.PermPosUse, false, func(s *Server, r *webReq) (any, error) {
 			req := map[string]float64{}
 			for k, v := range r.F {
 				if strings.HasPrefix(k, "qty_") {
@@ -264,8 +333,15 @@ func init() {
 					req[k[4:]] = n
 				}
 			}
-			if _, _, err := s.store.ReturnSale(r.U, r.F.Str("saleId"), req, r.F.Str("reason")); err != nil {
+			u, sup, err := s.store.WithSupervisor(r.U, webApproval(r), "retur")
+			if err != nil {
 				return okOrErrResult(err)
+			}
+			if _, _, err := s.store.ReturnSale(u, r.F.Str("saleId"), req, r.F.Str("reason")); err != nil {
+				return okOrErrResult(err)
+			}
+			if sup != "" {
+				s.store.LogSupervisorApproval(r.U, r.F.Str("saleId"), "Retur oleh kasir disetujui "+sup)
 			}
 			s.publish(r.U.TenantID, "sales")
 			return gin.H{"ok": "Retur dicatat"}, nil
@@ -422,6 +498,14 @@ func init() {
 			s.store.TogglePin(r.U, r.F.Str("id"), r.F.Str("pinned") == "1")
 			return nil, nil
 		},
+		"notifications.deleteNotification": func(s *Server, r *webReq) (any, error) {
+			r.F = core.Form{"id": r.Arg(0)}
+			return v1("notifications.delete", "")(s, r)
+		},
+		"notifications.deleteReadNotifications": perm(core.PermSettingsManage, false, func(s *Server, r *webReq) (any, error) {
+			_, err := s.store.DeleteReadNotifications(r.U)
+			return nil, err
+		}),
 		"notifications.markAllNotificationsRead": perm(core.PermDashboardView, false, func(s *Server, r *webReq) (any, error) {
 			return nil, s.store.MarkAllNotificationsRead(r.U)
 		}),
@@ -430,7 +514,7 @@ func init() {
 		"topup.submitTopup": perm(core.PermPosUse, false, func(s *Server, r *webReq) (any, error) {
 			var m map[string]json.RawMessage
 			_ = json.Unmarshal(r.ArgRaw(0), &m)
-			in := core.TopupInput{SKU: rawText(m["sku"]), CustomerNo: rawText(m["customerNo"]), ClientRef: rawText(m["clientRef"])}
+			in := core.TopupInput{SKU: rawText(m["sku"]), CustomerNo: rawText(m["customerNo"]), ClientRef: rawText(m["clientRef"]), PaymentMethod: rawText(m["paymentMethod"])}
 			if v, ok := m["paid"]; ok && string(v) != "null" {
 				n := core.JSNumberString(rawText(v))
 				in.Paid = &n
@@ -508,6 +592,92 @@ func init() {
 		"admin.setTenantStatus": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
 			s.store.SetTenantStatus(r.F.Str("tenantId"), r.F.Str("status"))
 			return nil, nil
+		}),
+		// ---------- Promo dan PIN ----------
+		"promos.save": perm(core.PermProductsView, false, func(s *Server, r *webReq) (any, error) {
+			f := core.Form{}
+			for k, v := range r.F {
+				f[k] = v
+			}
+			if days, ok := r.all["days"]; ok && len(days) > 1 {
+				f["days"] = strings.Join(days, ",")
+			}
+			id, err := s.store.SavePromo(r.U, f)
+			if err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "promos")
+			return gin.H{"ok": "Promo disimpan", "id": id}, nil
+		}),
+		"promos.toggle": perm(core.PermProductsView, false, func(s *Server, r *webReq) (any, error) {
+			on := r.F.Str("active") == "on" || r.F.Str("active") == "1" || r.F.Str("active") == "true"
+			if err := s.store.SetPromoActive(r.U, r.F.Str("id"), on); err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "promos")
+			if on {
+				return gin.H{"ok": "Promo diaktifkan"}, nil
+			}
+			return gin.H{"ok": "Promo dimatikan"}, nil
+		}),
+		"promos.delete": perm(core.PermProductsView, false, func(s *Server, r *webReq) (any, error) {
+			if err := s.store.DeletePromo(r.U, r.F.Str("id")); err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "promos")
+			return gin.H{"ok": "Promo dihapus"}, nil
+		}),
+		"settings.savePos": perm(core.PermSettingsManage, false, func(s *Server, r *webReq) (any, error) {
+			if _, err := s.store.SavePosSettings(r.U.TenantID, r.F); err != nil {
+				return okOrErrResult(err)
+			}
+			s.publish(r.U.TenantID, "settings")
+			return gin.H{"ok": "Pengaturan kasir disimpan"}, nil
+		}),
+		"profile.setPin": perm("", false, func(s *Server, r *webReq) (any, error) {
+			if err := s.store.SetMyPin(r.U, r.F.Str("password"), r.F.Str("pin")); err != nil {
+				return okOrErrResult(err)
+			}
+			if r.F.Str("pin") == "" {
+				return gin.H{"ok": "PIN dihapus"}, nil
+			}
+			return gin.H{"ok": "PIN disimpan"}, nil
+		}),
+		// pin.verify: periksa PIN supervisor untuk aksi di kasir web yang tidak tercatat di server (hapus barang).
+		"pin.verify": perm(core.PermPosUse, false, func(s *Server, r *webReq) (any, error) {
+			if _, err := s.store.CheckApproval(r.U.TenantID, webApproval(r), false); err != nil {
+				return okOrErrResult(err)
+			}
+			return gin.H{"ok": "PIN benar"}, nil
+		}),
+		"admin.saveTrialDays": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
+			if err := s.store.SetTrialDays(r.F.Str("days")); err != nil {
+				return nil, err
+			}
+			return okOrErr("Lama trial disimpan. Berlaku untuk usaha yang mendaftar sesudah ini.", nil)
+		}),
+		"admin.savePlayPurchaseInfo": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
+			on := r.F.On("enabled")
+			msg := "Info pembelian di aplikasi Play Store dimatikan. Aplikasi kembali netral saat dibuka berikutnya."
+			if on {
+				msg = "Info pembelian di aplikasi Play Store dinyalakan."
+			}
+			return okOrErr(msg, s.store.SetPlayPurchaseInfo(on))
+		}),
+		"admin.saveBeta": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
+			return okOrErr("Pengaturan uji coba disimpan", s.store.SaveBetaConfig(r.F.On("enabled"), r.F.Str("link"), r.F.Str("group")))
+		}),
+		"admin.removeBetaTester": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
+			return okOrErr("Email dihapus dari daftar", s.store.RemoveBetaTester(r.F.Str("id")))
+		}),
+		"beta.join": perm(core.PermSettingsManage, false, func(s *Server, r *webReq) (any, error) {
+			if !r.F.On("consent") {
+				return gin.H{"error": "Centang persetujuan dulu."}, nil
+			}
+			return okOrErr("Email didaftarkan sebagai penguji", s.store.JoinBeta(r.U, r.F.Str("email")))
+		}),
+		"beta.leave": perm(core.PermSettingsManage, false, func(s *Server, r *webReq) (any, error) {
+			return okOrErr("Email ditarik dari daftar penguji", s.store.LeaveBeta(r.U, r.F.Str("email")))
 		}),
 		"admin.saveBrand": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
 			return okOrErr(s.store.SaveBrand(r.F.Str("brandName"), r.F.Str("logoUrl")))
@@ -770,4 +940,13 @@ func (s *Server) webAction(c *gin.Context) {
 		return
 	}
 	c.JSON(200, gin.H{"result": res})
+}
+
+// webApproval: PIN supervisor dari formulir web (field approvalBy dan approvalPin).
+func webApproval(r *webReq) *core.Approval {
+	by := r.F.Str("approvalBy")
+	if by == "" {
+		return nil
+	}
+	return &core.Approval{By: by, Pin: r.F.Str("approvalPin")}
 }

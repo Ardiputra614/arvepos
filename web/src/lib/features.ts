@@ -1,7 +1,7 @@
 // Fitur yang tampil per jenis usaha. Setiap usaha bisa menyalakan/mematikannya sendiri di Pengaturan.
 // Mematikan fitur hanya menyembunyikan tampilannya; data lama tetap ada dan tetap dihitung.
 
-export const FEATURE_KEYS = ["barcode", "priceTiers", "variants", "options", "materials"] as const;
+export const FEATURE_KEYS = ["barcode", "priceTiers", "variants", "options", "materials", "cashierStock"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export type Features = Record<FeatureKey, boolean>;
 
@@ -11,19 +11,20 @@ export const FEATURE_INFO: Record<FeatureKey, { label: string; description: stri
   variants: { label: "Varian produk", description: "Satu produk dengan banyak ukuran/warna, masing-masing punya stok sendiri." },
   options: { label: "Pilihan tambahan", description: "Pilihan saat menjual, mis. tingkat gula, es, express, extra." },
   materials: { label: "Bahan baku & produksi", description: "Resep, stok bahan, dan modal dari bahan (HPP)." },
+  cashierStock: { label: "Kasir boleh atur stok", description: "Kasir bisa mencatat barang masuk, koreksi stok, dan stock opname. Semua perubahan tercatat atas namanya." },
 };
 
-const ALL: Features = { barcode: true, priceTiers: true, variants: true, options: true, materials: true };
+const ALL: Features = { barcode: true, priceTiers: true, variants: true, options: true, materials: true, cashierStock: false };
 
 export const DEFAULT_FEATURES: Record<string, Features> = {
   UMUM: ALL,
-  RETAIL: { barcode: true, priceTiers: true, variants: true, options: false, materials: false },
-  GROSIR: { barcode: true, priceTiers: true, variants: true, options: false, materials: false },
-  CAFE: { barcode: false, priceTiers: false, variants: true, options: true, materials: true },
-  LAUNDRY: { barcode: false, priceTiers: false, variants: false, options: true, materials: false },
-  BENGKEL: { barcode: true, priceTiers: false, variants: false, options: false, materials: false },
-  SALON: { barcode: false, priceTiers: false, variants: false, options: true, materials: false },
-  ANTREAN: { barcode: false, priceTiers: false, variants: false, options: false, materials: false },
+  RETAIL: { barcode: true, priceTiers: true, variants: true, options: false, materials: false, cashierStock: false },
+  GROSIR: { barcode: true, priceTiers: true, variants: true, options: false, materials: false, cashierStock: false },
+  CAFE: { barcode: false, priceTiers: false, variants: true, options: true, materials: true, cashierStock: false },
+  LAUNDRY: { barcode: false, priceTiers: false, variants: false, options: true, materials: false, cashierStock: false },
+  BENGKEL: { barcode: true, priceTiers: false, variants: false, options: false, materials: false, cashierStock: false },
+  SALON: { barcode: false, priceTiers: false, variants: false, options: true, materials: false, cashierStock: false },
+  ANTREAN: { barcode: false, priceTiers: false, variants: false, options: false, materials: false, cashierStock: false },
 };
 
 export function defaultFeatures(businessType: string): Features {

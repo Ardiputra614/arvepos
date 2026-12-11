@@ -21,12 +21,13 @@ import (
 //	POST /api/v1/app/action/:name  → body JSON objek berisi field form → {"ok": true, ...hasil} atau 422/403
 //	POST /api/v1/me/password       → ganti password sendiri; HP ini tetap masuk, perangkat lain dikeluarkan.
 
-var appPages = map[string]bool{"settings": true, "topup-saldo": true, "queue-settings": true, "customers": true}
+var appPages = map[string]bool{"promos": true, "settings": true, "topup-saldo": true, "queue-settings": true, "customers": true}
 
 var appActions = map[string]bool{
 	"settings.saveFeatures": true, "settings.saveReceiptLogo": true, "settings.clearSampleData": true,
 	"topup.startDeposit": true, "topup.checkDeposits": true, "topup.submitWithdrawal": true, "topup.cancelMyWithdrawal": true, "topup.saveMarkup": true,
 	"queue.saveQueueSettings": true, "queue.resetQueueKey": true,
+	"promos.save": true, "promos.toggle": true, "promos.delete": true, "profile.setPin": true, "settings.savePos": true,
 }
 
 func (s *Server) appPage(c *gin.Context) {

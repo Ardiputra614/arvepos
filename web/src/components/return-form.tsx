@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { returnSale } from "@/app/actions/operations";
 import { Button, ErrorText, Input } from "@/components/ui";
+import { SupervisorPinDialog, type Supervisor } from "@/components/supervisor-pin";
 
 type Item = { id: string; name: string; unit: string; price: number; qty: number; returned: number; decimal: boolean };
 type State = { error?: string; ok?: string } | undefined;
@@ -14,11 +15,17 @@ const rupiah = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency"
 
 // Retur sebagian: pilih jumlah per barang yang dikembalikan. Stok bertambah, uang dicatat dikembalikan,
 // dan transaksi asli tetap ada. Jumlah dibatasi sisa yang belum pernah diretur.
-export function ReturnForm({ saleId, items }: { saleId: string; items: Item[] }) {
+// supervisors diisi untuk kasir: retur perlu PIN supervisor (Owner/Admin/Manager) sebelum dikirim.
+export function ReturnForm({ saleId, items, supervisors }: { saleId: string; items: Item[]; supervisors?: Supervisor[] }) {
+  const [ask, setAsk] = useState<FormData | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [reason, setReason] = useState("");
   // Setelah retur berhasil, isian dikosongkan. Sisa per barang ikut diperbarui dari server.
   const [state, action, pending] = useActionState<State, FormData>(async (_prev, fd) => {
+    if (supervisors && !fd.get("approvalBy")) {
+      setAsk(fd);
+      return undefined;
+    }
     const result = await returnSale(fd);
     if (result?.ok) {
       setQty({});
@@ -33,6 +40,21 @@ export function ReturnForm({ saleId, items }: { saleId: string; items: Item[] })
   const set = (it: Item, v: number) => setQty((q) => ({ ...q, [it.id]: Math.min(Math.max(0, Number.isFinite(v) ? v : 0), remaining(it)) }));
 
   return (
+    <>
+    {ask ? (
+      <SupervisorPinDialog
+        supervisors={supervisors ?? []}
+        reason="Catat retur"
+        onCancel={() => setAsk(null)}
+        onOk={(a) => {
+          const fd = ask;
+          setAsk(null);
+          fd.set("approvalBy", a.by);
+          fd.set("approvalPin", a.pin);
+          startTransition(() => action(fd));
+        }}
+      />
+    ) : null}
     <form action={action} className="space-y-3">
       <input type="hidden" name="saleId" value={saleId} />
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -106,5 +128,6 @@ export function ReturnForm({ saleId, items }: { saleId: string; items: Item[] })
         </p>
       ) : null}
     </form>
+    </>
   );
 }

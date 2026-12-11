@@ -308,7 +308,7 @@ func sendFCM(token string, m PushMsg) (gone bool, err error) {
 	if m.Screen != "" {
 		data["screen"] = m.Screen
 	}
-	note := map[string]any{"channel_id": "arvepos_" + m.Topic, "icon": "ic_stat_notify", "color": "#0F766E"}
+	note := map[string]any{"channel_id": "arvepos_" + m.Topic, "icon": "ic_stat_notify", "color": "#0B223D"}
 	if m.Tag != "" {
 		note["tag"] = m.Tag
 	}

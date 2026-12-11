@@ -118,8 +118,8 @@ func (s *Store) ShiftReportFor(actor *CurrentUser, id string) (*ShiftReport, err
 	r.CashSales, r.CashRefunds, r.CashIn, r.CashOut, r.ExpectedCash = d.sales, d.refunds, d.in, d.out, d.expected
 
 	win := []any{actor.TenantID, r.UserID, opened, until}
-	if rows, err := s.DB.Query(`SELECT payment_method, count(*), COALESCE(SUM(total), 0) FROM sales
-		WHERE tenant_id = ? AND cashier_id = ? AND status = 'PAID' AND created_at >= ? AND created_at <= ? GROUP BY payment_method ORDER BY 3 DESC`, win...); err == nil {
+	if rows, err := s.DB.Query(`SELECT CASE WHEN credit_amount > 0 THEN 'TEMPO' ELSE payment_method END, count(*), COALESCE(SUM(total), 0) FROM sales
+		WHERE tenant_id = ? AND cashier_id = ? AND status = 'PAID' AND created_at >= ? AND created_at <= ? GROUP BY 1 ORDER BY 3 DESC`, win...); err == nil {
 		for rows.Next() {
 			var m ShiftMethod
 			if rows.Scan(&m.Method, &m.Count, &m.Total) == nil {
@@ -173,7 +173,7 @@ func (s *Store) AddCashMovement(actor *CurrentUser, typ string, amount float64, 
 		return "", BusinessError("Keterangan maksimal 100 karakter")
 	}
 	label := map[string]string{"IN": "Kas masuk", "OUT": "Kas keluar"}[typ]
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txT(actor.TenantID, func(tx *sql.Tx) error {
 		id, openedAt, opening, ok := openShiftOf(tx, actor)
 		if !ok {
 			return BusinessError("Buka shift dulu sebelum mencatat kas masuk/keluar.")

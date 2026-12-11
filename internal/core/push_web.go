@@ -97,7 +97,7 @@ type webSubKeys struct {
 // ValidWebSubscription: endpoint https dan kunci berbentuk benar (dicek saat browser mendaftar).
 func ValidWebSubscription(endpoint string, p256dh, auth string) bool {
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "https" || u.Host == "" || len(endpoint) > 2000 {
+	if err != nil || u.Scheme != "https" || u.Host == "" || len(endpoint) > 2000 || !webPushHostAllowed(u.Hostname()) {
 		return false
 	}
 	pk, e1 := base64.RawURLEncoding.DecodeString(strings.TrimRight(p256dh, "="))
@@ -187,6 +187,10 @@ func sendWebPush(t pushTarget, m PushMsg) (gone bool, err error) {
 	if json.Unmarshal([]byte(*t.Keys), &keys) != nil {
 		return true, nil
 	}
+	// Langganan lama dengan alamat di luar layanan push resmi dibuang, tidak dikirimi (lihat webPushHosts).
+	if u, err := url.Parse(t.Token); err != nil || u.Scheme != "https" || !webPushHostAllowed(u.Hostname()) {
+		return true, nil
+	}
 	ua, e1 := base64.RawURLEncoding.DecodeString(strings.TrimRight(keys.P256dh, "="))
 	auth, e2 := base64.RawURLEncoding.DecodeString(strings.TrimRight(keys.Auth, "="))
 	if e1 != nil || e2 != nil {
@@ -229,4 +233,30 @@ func sendWebPush(t pushTarget, m PushMsg) (gone bool, err error) {
 		return true, nil // langganan browser sudah berakhir
 	}
 	return false, fmt.Errorf("web push %d: %s", res.StatusCode, truncateRunes(string(b), 200))
+}
+
+// webPushHosts: layanan push resmi browser (Chrome/Edge/Opera/Samsung: FCM, Firefox: Mozilla, Edge lama: WNS, Safari: Apple).
+// Endpoint dikirim oleh browser pengguna; tanpa daftar ini pengguna yang login bisa membuat server mengirim
+// permintaan ke alamat mana pun, termasuk layanan internal (SSRF). WEB_PUSH_HOSTS menambah host (dipisah koma).
+var webPushHosts = []string{"fcm.googleapis.com", "android.googleapis.com", ".push.services.mozilla.com", ".notify.windows.com", ".push.apple.com"}
+
+var webPushAllowAny = false // hanya untuk tes
+
+func webPushHostAllowed(host string) bool {
+	if webPushAllowAny {
+		return true
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	list := webPushHosts
+	for _, h := range strings.Split(os.Getenv("WEB_PUSH_HOSTS"), ",") {
+		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
+			list = append(list[:len(list):len(list)], h)
+		}
+	}
+	for _, h := range list {
+		if host == strings.TrimPrefix(h, ".") || (strings.HasPrefix(h, ".") && strings.HasSuffix(host, h)) {
+			return true
+		}
+	}
+	return false
 }

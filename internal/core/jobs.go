@@ -15,6 +15,8 @@ import (
 
 const inactiveTitle = "Akun tidak aktif akan dihapus"
 
+const trialTodayTitle = "Trial berakhir hari ini"
+
 type JobReport struct {
 	Checked int
 	Notices int
@@ -43,19 +45,34 @@ func (s *Store) ownersOf(companyID string) []owner {
 func (s *Store) notify(c *Tenant, title, message, wa string, now time.Time) {
 	_, _ = s.DB.Exec(`INSERT INTO notifications (id, tenant_id, title, message, sender_id, created_at) VALUES (?, ?, ?, ?, NULL, ?)`,
 		NewUUID(), c.ID, title, message, now.Unix())
-	// Push hanya kalimat pertama (status), tanpa ajakan membayar: notifikasi tampil di aplikasi versi Play Store juga.
-	s.PushTenant(c.ID, PushMsg{Topic: TopicInfo, Title: title, Body: firstSentence(message), Perm: PermSettingsManage, Screen: "settings"})
+	// Push hanya kalimat pertama (status): notifikasi tampil di aplikasi versi Play Store juga. Situs pembelian
+	// (tanpa tautan) hanya disebut bila Super Admin menyalakan info pembelian untuk aplikasi Play.
+	body := firstSentence(message)
+	if site := PurchaseSite(); site != "" && s.PlayPurchaseInfo() {
+		body += " Pembelian paket melalui " + site + "."
+	}
+	s.PushTenant(c.ID, PushMsg{Topic: TopicInfo, Title: title, Body: body, Perm: PermSettingsManage, Screen: "settings"})
 	if wa != "" {
 		s.NotifyOwnerWa(c.ID, c.Phone, title, message, wa)
 	}
-	appURL := strings.TrimRight(os.Getenv("APP_URL"), "/")
+	link := SubscriptionLink()
 	for _, o := range s.ownersOf(c.ID) {
 		body := "Halo " + o.name + ",\n\n" + message
-		if appURL != "" {
-			body += "\n\nBuka " + appURL + "/settings untuk berlangganan."
+		if link != "" {
+			body += "\n\nPilih paket dan bayar di " + link + " (masuk dengan akun Owner)."
 		}
 		SendMail(o.email, title, body+"\n")
 	}
+}
+
+// SubscriptionLink: tautan pendek ke halaman paket langganan di web (APP_URL/langganan), "" bila APP_URL kosong.
+// Hanya dipakai di email/WhatsApp, tidak pernah di aplikasi versi Play Store.
+func SubscriptionLink() string {
+	appURL := strings.TrimRight(os.Getenv("APP_URL"), "/")
+	if appURL == "" {
+		return ""
+	}
+	return appURL + "/langganan"
 }
 
 func (s *Store) companyIDs(companyID string) []any {
@@ -229,12 +246,26 @@ func (s *Store) RunSubscriptionJobs(now time.Time) JobReport {
 			continue
 
 		case "trial":
-			if c.TrialNoticeLevel < 1 && a.TrialEndsAt != nil && a.TrialEndsAt.Sub(now) <= 2*day {
+			// H-2 (tidak dikirim bila trial sudah berakhir hari ini juga: cukup pesan hari H).
+			if c.TrialNoticeLevel < 1 && a.TrialEndsAt != nil && a.TrialEndsAt.Sub(now) <= 2*day && DayKey(now) != DayKey(*a.TrialEndsAt) {
 				s.notify(c, "Trial akan berakhir", "Masa trial "+c.Name+" berakhir "+FormatDateTime(*a.TrialEndsAt)+
 					". Pilih paket di Pengaturan › Langganan supaya semua fitur tetap aktif. Jika tidak berlangganan, usaha turun ke "+freeRule+"; data tetap aman.",
 					"trial:"+c.ID+":1", now)
 				setTrial(1)
 				r.Notices++
+			}
+			// Hari H: trial berakhir hari ini (WIB). Dikirim mulai pukul 08.00, atau lebih awal bila trial habis
+			// dalam 2 jam. Sekali per usaha (dicek dari notifikasi yang sudah ada).
+			if a.TrialEndsAt != nil && DayKey(now) == DayKey(*a.TrialEndsAt) && a.TrialEndsAt.After(now) &&
+				(now.In(WIB).Hour() >= 8 || a.TrialEndsAt.Sub(now) <= 2*time.Hour) {
+				var sent int
+				_ = s.DB.QueryRow(`SELECT count(*) FROM notifications WHERE tenant_id = ? AND title = ?`, c.ID, trialTodayTitle).Scan(&sent)
+				if sent == 0 {
+					s.notify(c, trialTodayTitle, "Masa trial "+c.Name+" berakhir hari ini pukul "+FormatTime(*a.TrialEndsAt)+
+						" WIB. Pilih paket supaya semua fitur tetap aktif. Jika tidak berlangganan, usaha turun ke "+freeRule+"; data tetap aman.",
+						"trial:"+c.ID+":hari-h", now)
+					r.Notices++
+				}
 			}
 			continue
 		}

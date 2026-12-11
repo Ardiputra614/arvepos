@@ -301,6 +301,9 @@ func (s *Store) saveVariants(tx *sql.Tx, tenantID, userID string, parent *produc
 		if match == nil {
 			match = byKey[variantKey(row.Values)]
 		}
+		if err := checkUnitBarcode(tx, tenantID, row.SKU, row.Barcode); err != nil {
+			return err
+		}
 		var dup string
 		if tx.QueryRow(`SELECT id FROM products WHERE tenant_id = ? AND sku = ?`, tenantID, row.SKU).Scan(&dup) == nil && (match == nil || dup != match.ID) {
 			return BusinessError("SKU \"" + row.SKU + "\" sudah dipakai produk lain")
@@ -540,6 +543,10 @@ func actSaveProduct(c ActionCtx, f Form) (ActionResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	units, err := readProductUnits(f, unit)
+	if err != nil {
+		return nil, err
+	}
 	optionIDs := readOptionGroupIDs(f)
 	plan := c.Store.EntitlementForTenant(u.TenantID, Now())
 	if variants != nil && len(variants.Rows) > 0 && !plan.FVariants {
@@ -565,7 +572,7 @@ func actSaveProduct(c ActionCtx, f Form) (ActionResult, error) {
 	}
 	now := Now()
 	uid := u.ID
-	err = c.Store.tx(func(tx *sql.Tx) error {
+	err = c.Store.txT(c.User.TenantID, func(tx *sql.Tx) error {
 		if category != "" {
 			var cid string
 			if tx.QueryRow(`SELECT id FROM categories WHERE tenant_id = ? AND name = ?`, u.TenantID, category).Scan(&cid) != nil {
@@ -581,6 +588,9 @@ func actSaveProduct(c ActionCtx, f Form) (ActionResult, error) {
 			if tx.QueryRow(`SELECT parent_id FROM products WHERE id = ? AND tenant_id = ?`, id, u.TenantID).Scan(&parent) == nil && parent.Valid && parent.String != "" {
 				return BusinessError("Ini varian. Ubah lewat produk induknya.")
 			}
+		}
+		if err := checkUnitBarcode(tx, u.TenantID, sku, barcode); err != nil {
+			return err
 		}
 		var dup string
 		if tx.QueryRow(`SELECT id FROM products WHERE tenant_id = ? AND sku = ?`, u.TenantID, sku).Scan(&dup) == nil && dup != id {
@@ -630,6 +640,32 @@ func actSaveProduct(c ActionCtx, f Form) (ActionResult, error) {
 					return e
 				}
 			}
+			hasVariants := before.HasVariants
+			if variants != nil {
+				hasVariants = len(variants.Rows) > 0
+			}
+			if units != nil {
+				if len(units) > 0 && (hasVariants || ptype != "PRODUCT") {
+					return BusinessError("Satuan tambahan tersedia untuk barang tanpa varian")
+				}
+				if e := saveProductUnits(tx, u.TenantID, id, units, vals, now); e != nil {
+					return e
+				}
+			} else if hasVariants || ptype != "PRODUCT" || unit != before.Unit ||
+				vals.Price != before.Price || vals.MemberPrice != before.MemberPrice || vals.WholesalePrice != before.WholesalePrice {
+				active, e := ListProductUnits(tx, u.TenantID, []string{id})
+				if e != nil {
+					return e
+				}
+				if len(active[id]) > 0 {
+					if hasVariants || ptype != "PRODUCT" || unit != before.Unit {
+						return BusinessError("Atur ulang satuan tambahan sebelum mengubah jenis atau satuan dasar")
+					}
+					if e := saveProductUnits(tx, u.TenantID, id, active[id], vals, now); e != nil {
+						return e
+					}
+				}
+			}
 			if optionIDs != nil && plan.FOptions {
 				return saveOptionLinks(tx, u.TenantID, id, optionIDs)
 			}
@@ -653,6 +689,14 @@ func actSaveProduct(c ActionCtx, f Form) (ActionResult, error) {
 			cost, min_stock, decimal_stock, active, stock, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			append(append([]any{newID, u.TenantID}, valueArgs...), initial, now.Unix())...); e != nil {
 			return e
+		}
+		if len(units) > 0 {
+			if withVariants || ptype != "PRODUCT" {
+				return BusinessError("Satuan tambahan tersedia untuk barang tanpa varian")
+			}
+			if e := saveProductUnits(tx, u.TenantID, newID, units, vals, now); e != nil {
+				return e
+			}
 		}
 		created := vals
 		created.ID, created.Stock = newID, initial
@@ -678,6 +722,20 @@ func actSaveProduct(c ActionCtx, f Form) (ActionResult, error) {
 	}
 	if err != nil {
 		return nil, asBusiness(err, "Produk gagal disimpan. Coba lagi.", "simpan produk gagal")
+	}
+	// Golongan obat (apotek): dikirim hanya oleh form yang menampilkannya. Berlaku juga untuk varian produk ini.
+	if class, sent := f.Get("drugClass"); sent {
+		var val any
+		if class != "" {
+			if !contains(DrugClasses, class) {
+				return nil, BusinessError("Golongan obat tidak dikenal")
+			}
+			val = class
+		}
+		if _, e := c.Store.DB.Exec(`UPDATE products SET drug_class = ? WHERE tenant_id = ? AND (sku = ? OR parent_id IN (SELECT id FROM products WHERE tenant_id = ? AND sku = ?))`,
+			val, u.TenantID, sku, u.TenantID, sku); e != nil {
+			return nil, asBusiness(e, "Golongan obat gagal disimpan.", "simpan golongan obat gagal")
+		}
 	}
 	return ActionResult{}, nil
 }

@@ -29,7 +29,7 @@ func (p *pageCtx) Q(k string) string { return p.c.Query(k) }
 
 // requirePerm: tanpa izin → ke halaman awal perannya.
 func (p *pageCtx) requirePerm(perm string) error {
-	if !core.Can(p.U.Role, perm) {
+	if !core.UserCan(p.U, perm) {
 		return pageRedirect(core.HomeFor(p.U.Role))
 	}
 	return nil

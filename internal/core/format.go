@@ -50,3 +50,9 @@ func FormatRupiah(n float64) string {
 	}
 	return "Rp " + thousands(v)
 }
+
+// MonthLabel: "November 2026".
+func MonthLabel(t time.Time) string {
+	w := t.In(WIB)
+	return monthLong[int(w.Month())-1] + " " + strconv.Itoa(w.Year())
+}

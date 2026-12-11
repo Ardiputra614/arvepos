@@ -57,8 +57,8 @@ export function ShiftPanel({ current, shifts, showUser = false }: { current: Shi
           <Button type="submit">Buka shift</Button>
         </ActionForm>
       ) : (
-        <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
-          <div>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="min-w-0">
             <p className="mb-2 text-sm text-muted">Dibuka {formatDateTime(d(current.openedAt))} · {current.transactions} transaksi · {current.itemsSold} barang</p>
             <dl className="rounded-xl bg-paper p-3 text-sm" data-testid="shift-drawer">
               <Line label="Modal awal" value={current.openingCash} />

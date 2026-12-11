@@ -94,6 +94,13 @@ func init() {
 				top = append(top, x.id)
 			}
 		}
+		units, err := core.ListProductUnits(s.db, u.TenantID, top)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range products {
+			x["units"] = units[x["id"].(string)]
+		}
 		groups, _ := core.ProductGroupIDs(s.db, u.TenantID, top)
 		if groups == nil {
 			groups = map[string][]string{}
@@ -115,7 +122,22 @@ func init() {
 			}
 		}
 		customers := s.store.Rows([]string{"id:s", "name:s", "customerType:s", "points:n"}, `SELECT id, name, customer_type, points FROM customers WHERE tenant_id = ? ORDER BY name ASC`, u.TenantID)
-		return gin.H{"products": products, "optionGroups": opt, "productGroups": groups, "customers": customers, "queueTicket": queueTicket}, nil
+		if !s.store.EntitlementForTenant(u.TenantID, p.Now).FPriceTiers {
+			for _, c := range customers {
+				c["customerType"] = "GENERAL"
+			}
+		}
+		// Produk yang hanya boleh diserahkan dengan resep (apotek): kasir diminta mengisi data resep.
+		rxIDs := []string{}
+		for _, r := range p.s.store.Rows([]string{"id:s"}, `SELECT id FROM products WHERE tenant_id = ? AND active = 1 AND drug_class IN ('KERAS', 'PSIKOTROPIKA', 'NARKOTIKA')`, u.TenantID) {
+			if id, ok := r["id"].(string); ok {
+				rxIDs = append(rxIDs, id)
+			}
+		}
+		return gin.H{"products": products, "optionGroups": opt, "productGroups": groups, "customers": customers, "queueTicket": queueTicket, "rxProductIds": rxIDs,
+			// Promo otomatis dan pengaturan kasir (pembulatan, stok minus, PIN supervisor; tanpa hash PIN).
+			"promos": s.store.Promos(u.TenantID), "pos": u.Pos, "supervisors": s.store.Supervisors(u.TenantID, false),
+			"cashierMaxDiscount": u.Pos.CashierMax()}, nil
 	})
 }
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -88,10 +89,15 @@ func (s *Server) webRegister(c *gin.Context) {
 	f := s.webBody(c)
 	ip := clientIP(c)
 	r, err := s.store.Register(core.RegisterInput{StoreName: f["storeName"], Name: f["name"], Email: f["email"], Password: f["password"],
-		BusinessType: f["businessType"], Sample: f["sample"] == "on"}, func() (bool, int) { return s.limit.Hit("register:ip:"+ip, 5, time.Hour) })
+		BusinessType: f["businessType"], Sample: f["sample"] == "on",
+		Location: core.StoreLocation{Address: f["address"], Phone: f["phone"], Province: f["provinceCode"], Regency: f["regencyCode"], District: f["districtCode"]}}, func() (bool, int) { return s.limit.Hit("register:ip:"+ip, 5, time.Hour) })
 	if err != nil {
 		apiError(c, 422, "rejected", err.Error())
 		return
+	}
+	// Email Google untuk uji coba aplikasi Android (opsional). Gagal mendaftar penguji tidak menggagalkan pendaftaran toko.
+	if te := strings.TrimSpace(f["testerEmail"]); te != "" && f["testerConsent"] == "on" {
+		_ = s.store.JoinBeta(&core.CurrentUser{ID: r.UserID, TenantID: r.TenantID, Role: r.Role}, te)
 	}
 	if r.NeedsVerify {
 		c.JSON(201, gin.H{"ok": true, "verify": true})

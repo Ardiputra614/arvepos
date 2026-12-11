@@ -10,19 +10,22 @@ type Features struct {
 	Variants   bool `json:"variants"`
 	Options    bool `json:"options"`
 	Materials  bool `json:"materials"`
+	// CashierStock: kasir boleh mencatat barang masuk, koreksi, dan stock opname (bawaan mati).
+	CashierStock bool `json:"cashierStock"`
 }
 
-var FeatureKeys = []string{"barcode", "priceTiers", "variants", "options", "materials"}
+var FeatureKeys = []string{"barcode", "priceTiers", "variants", "options", "materials", "cashierStock"}
 
 var FeatureInfo = map[string][2]string{
-	"barcode":    {"Barcode & scan", "Kolom barcode di produk dan tombol scan di kasir."},
-	"priceTiers": {"Harga member & grosir", "Harga berbeda untuk pelanggan member dan grosir."},
-	"variants":   {"Varian produk", "Satu produk dengan banyak ukuran/warna, masing-masing punya stok sendiri."},
-	"options":    {"Pilihan tambahan", "Pilihan saat menjual, mis. tingkat gula, es, express, extra."},
-	"materials":  {"Bahan baku & produksi", "Resep, stok bahan, dan modal dari bahan (HPP)."},
+	"barcode":      {"Barcode & scan", "Kolom barcode di produk dan tombol scan di kasir."},
+	"priceTiers":   {"Harga member & grosir", "Harga berbeda untuk pelanggan member dan grosir."},
+	"variants":     {"Varian produk", "Satu produk dengan banyak ukuran/warna, masing-masing punya stok sendiri."},
+	"options":      {"Pilihan tambahan", "Pilihan saat menjual, mis. tingkat gula, es, express, extra."},
+	"materials":    {"Bahan baku & produksi", "Resep, stok bahan, dan modal dari bahan (HPP)."},
+	"cashierStock": {"Kasir boleh atur stok", "Kasir bisa mencatat barang masuk, koreksi stok, dan stock opname. Semua perubahan tercatat atas namanya."},
 }
 
-var allFeatures = Features{true, true, true, true, true}
+var allFeatures = Features{Barcode: true, PriceTiers: true, Variants: true, Options: true, Materials: true}
 
 var defaultFeatures = map[string]Features{
 	"UMUM":    allFeatures,
@@ -62,6 +65,7 @@ func ParseFeatures(raw *string, businessType string) Features {
 	set("variants", &base.Variants)
 	set("options", &base.Options)
 	set("materials", &base.Materials)
+	set("cashierStock", &base.CashierStock)
 	return base
 }
 

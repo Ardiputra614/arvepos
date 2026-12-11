@@ -9,9 +9,9 @@ export type NavItem = { key: string; href: string; label: string };
 
 // Menu dikelompokkan supaya mudah dipindai. Kunci yang tidak terdaftar masuk kelompok "Lainnya".
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Platform", keys: ["admin", "plans", "landing", "contact-admin", "guide-editor", "whatsapp", "topup-admin", "ai-admin", "social-upload"] },
-  { title: "Jualan", keys: ["dashboard", "pos", "topup", "queue", "shift", "sales", "reports", "queue-report"] },
-  { title: "Barang", keys: ["products", "categories", "stock", "materials"] },
+  { title: "Platform", keys: ["admin", "plans", "landing", "contact-admin", "beta-admin", "guide-editor", "whatsapp", "topup-admin", "ai-admin", "social-upload"] },
+  { title: "Jualan", keys: ["dashboard", "pos", "topup", "queue", "shift", "sales", "receivables", "rx", "reports", "queue-report"] },
+  { title: "Barang", keys: ["products", "categories", "stock", "purchases", "expiry", "materials"] },
   { title: "Bisnis", keys: ["operations", "customers", "users", "audit", "settings", "stores"] },
   { title: "Catatan & bantuan", keys: ["notes", "notifications", "guide"] },
 ];

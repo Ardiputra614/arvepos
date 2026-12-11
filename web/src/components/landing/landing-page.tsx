@@ -186,7 +186,7 @@ export function LandingPage({ content: c, theme, brand, plans, appHref, image, a
               {c.cta.subtitle ? <p className="mt-4 max-w-xl text-lg opacity-85">{fill(c.cta.subtitle)}</p> : null}
             </div>
             <Link href={appHref ?? "/register"} className="lp-tag inline-block text-lg font-extrabold">
-              {appHref ? "Buka aplikasi" : fill(c.cta.label) || "Coba gratis 7 hari"}
+              {appHref ? "Buka aplikasi" : fill(c.cta.label) || "Coba gratis 14 hari"}
             </Link>
           </div>
         </div>
@@ -380,7 +380,7 @@ function Hero({ c, fill, variant, appHref, image, androidHref, stores }: { c: La
           {h.subtitle ? <p className="mt-6 max-w-xl text-lg leading-relaxed text-[var(--lp-muted)] md:text-xl">{fill(h.subtitle)}</p> : null}
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href={appHref ?? "/register"} className="rounded-full bg-[var(--lp-accent)] px-6 py-3 text-base font-bold text-[var(--lp-accent-ink)]">
-              {appHref ? "Buka aplikasi" : fill(h.primaryLabel) || "Coba gratis 7 hari"}
+              {appHref ? "Buka aplikasi" : fill(h.primaryLabel) || "Coba gratis 14 hari"}
             </Link>
             {h.secondaryLabel ? (
               <a href={secondaryHref} className="rounded-full border border-[var(--lp-line)] px-6 py-3 text-base font-semibold hover:border-[var(--lp-ink)]">
@@ -440,7 +440,7 @@ const rupiahLp = (n: number) => new Intl.NumberFormat("id-ID", { style: "currenc
 function Pricing({ c, fill, plans }: { c: LandingContent; fill: Fill; plans: PlanView[] }) {
   const p = c.pricing;
   const cards = plans.length ? plans : null;
-  // Ada paket Gratis: kartu trial diganti kartu Gratis (trial 7 hari tetap berlaku untuk semua pendaftar).
+  // Ada paket Gratis: kartu trial diganti kartu Gratis (trial 14 hari tetap berlaku untuk semua pendaftar).
   const hasFree = Boolean(cards?.some((x) => x.isFree));
   return (
     <Section id="harga" title={fill(p.title)} subtitle={fill(p.subtitle)}>
@@ -453,7 +453,7 @@ function Pricing({ c, fill, plans }: { c: LandingContent; fill: Fill; plans: Pla
           </p>
           <PlanList items={p.freeFeatures.map(fill)} />
           <Link href="/register" className="mt-8 rounded-full border border-[var(--lp-line)] px-5 py-3 text-center font-semibold hover:border-[var(--lp-ink)]">
-            Coba gratis 7 hari
+            Coba gratis 14 hari
           </Link>
         </div>
         )}
@@ -477,7 +477,7 @@ function Pricing({ c, fill, plans }: { c: LandingContent; fill: Fill; plans: Pla
                 <span className="text-sm opacity-85">{plan.isFree ? "selamanya" : "per usaha / bulan"}</span>
               </p>
               {plan.isFree ? (
-                <p className="mt-2 text-sm font-semibold">Termasuk trial 7 hari semua fitur</p>
+                <p className="mt-2 text-sm font-semibold">Termasuk trial 14 hari semua fitur</p>
               ) : plan.yearlyDiscount > 0 ? (
                 <p className="mt-2 text-sm font-semibold">Hemat {plan.yearlyDiscount}% bayar 12 bulan</p>
               ) : null}

@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,15 +22,17 @@ func (s *Server) apiSaleDetail(c *gin.Context) {
 	id := c.Param("id")
 	var number, status, method, cashier string
 	var customerID *string
-	var subtotal, discount, tax, service, total, paid, change, created int64
-	err := s.db.QueryRow(`SELECT number, status, payment_method, subtotal, discount, tax, service_charge, total, paid, change, customer_id, created_at, cashier_id
-		FROM sales WHERE id = ? AND tenant_id = ?`, id, a.User.TenantID).
-		Scan(&number, &status, &method, &subtotal, &discount, &tax, &service, &total, &paid, &change, &customerID, &created, &cashier)
+	var subtotal, discount, tax, service, total, paid, change, created, creditAmount, dueAmount int64
+	var dueAt *int64
+	var delivery *string
+	err := s.db.QueryRow(`SELECT number, status, payment_method, subtotal, discount, tax, service_charge, total, paid, change, customer_id, created_at, cashier_id,
+		credit_amount, due_amount, due_at, delivery_address FROM sales WHERE id = ? AND tenant_id = ?`, id, a.User.TenantID).
+		Scan(&number, &status, &method, &subtotal, &discount, &tax, &service, &total, &paid, &change, &customerID, &created, &cashier, &creditAmount, &dueAmount, &dueAt, &delivery)
 	if err != nil || (a.User.Role == "CASHIER" && cashier != a.User.ID) {
 		apiError(c, 404, "not_found", "Penjualan tidak ditemukan.")
 		return
 	}
-	rows, err := s.db.Query(`SELECT id, product_id, name, options, price, qty, subtotal, is_custom FROM sale_items WHERE sale_id = ? ORDER BY rowid`, id)
+	rows, err := s.db.Query(`SELECT id, product_id, name, options, price, qty, subtotal, is_custom, unit_name FROM sale_items WHERE sale_id = ? ORDER BY rowid`, id)
 	if err != nil {
 		apiError(c, 500, "internal", "Data gagal dimuat.")
 		return
@@ -43,16 +47,23 @@ func (s *Server) apiSaleDetail(c *gin.Context) {
 		Qty       float64 `json:"qty"`
 		Subtotal  int64   `json:"subtotal"`
 		IsCustom  bool    `json:"isCustom"`
+		Unit      *string `json:"unit"`
 	}
 	items := []item{}
 	for rows.Next() {
 		var it item
-		if rows.Scan(&it.ID, &it.ProductID, &it.Name, &it.Options, &it.Price, &it.Qty, &it.Subtotal, &it.IsCustom) == nil {
+		if rows.Scan(&it.ID, &it.ProductID, &it.Name, &it.Options, &it.Price, &it.Qty, &it.Subtotal, &it.IsCustom, &it.Unit) == nil {
 			items = append(items, it)
 		}
 	}
+	var dueText *string
+	if dueAt != nil && creditAmount > 0 {
+		t := core.FormatDate(time.Unix(*dueAt, 0))
+		dueText = &t
+	}
 	c.JSON(200, gin.H{"id": id, "number": number, "status": status, "paymentMethod": method, "subtotal": subtotal, "discount": discount,
-		"tax": tax, "serviceCharge": service, "total": total, "paid": paid, "change": change, "customerId": customerID, "createdAt": core.JSTime(time.Unix(created, 0)), "items": items})
+		"tax": tax, "serviceCharge": service, "total": total, "paid": paid, "change": change, "customerId": customerID, "createdAt": core.JSTime(time.Unix(created, 0)), "items": items,
+		"creditAmount": creditAmount, "dueAmount": dueAmount, "dueAt": dueText, "deliveryAddress": delivery, "canPayReceivable": dueAmount > 0 && status == "PAID" && core.Can(a.User.Role, core.PermPosUse)})
 }
 
 func paperWidth(raw string) int {
@@ -72,6 +83,10 @@ func (s *Server) apiSaleReceipt(c *gin.Context) {
 		apiError(c, 404, "not_found", "Struk tidak ditemukan.")
 		return
 	}
+	if doc := notaDoc(c); doc != "" {
+		writeNota(c, d, doc)
+		return
+	}
 	width := paperWidth(c.Query("width"))
 	bytes := core.BuildReceipt(*d, width)
 	if c.Query("format") == "json" {
@@ -83,19 +98,34 @@ func (s *Server) apiSaleReceipt(c *gin.Context) {
 }
 
 func (s *Server) apiSaleVoid(c *gin.Context) {
-	a := s.authenticate(c, core.PermSalesVoid)
+	// Kasir tanpa izin batal boleh memakai PIN supervisor (body {"approval": {"by", "pin"}}), bila toko mengizinkan.
+	a := s.authenticate(c, core.PermPosUse)
 	if a == nil {
 		return
 	}
-	if err := s.store.VoidSale(a.User, c.Param("id")); err != nil {
+	var body struct {
+		Approval *core.Approval `json:"approval"`
+	}
+	if raw, _ := io.ReadAll(io.LimitReader(c.Request.Body, 4096)); len(bytes.TrimSpace(raw)) > 0 {
+		_ = json.Unmarshal(raw, &body)
+	}
+	u, sup, err := s.store.WithSupervisor(a.User, body.Approval, "membatalkan transaksi")
+	if err != nil {
+		apiError(c, 403, "forbidden", err.Error())
+		return
+	}
+	if err := s.store.VoidSale(u, c.Param("id")); err != nil {
 		apiError(c, 422, "rejected", err.Error())
 		return
+	}
+	if sup != "" {
+		s.store.LogSupervisorApproval(a.User, c.Param("id"), "Batal transaksi oleh kasir disetujui "+sup)
 	}
 	c.JSON(200, gin.H{"ok": true})
 }
 
 func (s *Server) apiSaleReturn(c *gin.Context) {
-	a := s.authenticate(c, core.PermSalesVoid)
+	a := s.authenticate(c, core.PermPosUse)
 	if a == nil {
 		return
 	}
@@ -104,7 +134,8 @@ func (s *Server) apiSaleReturn(c *gin.Context) {
 			SaleItemID string   `json:"saleItemId"`
 			Qty        *float64 `json:"qty"`
 		} `json:"items"`
-		Reason *string `json:"reason"`
+		Reason   *string        `json:"reason"`
+		Approval *core.Approval `json:"approval"`
 	}
 	if !readJSON(c, &body) {
 		apiError(c, 400, "invalid_request", "Pilih barang yang dikembalikan")
@@ -130,10 +161,18 @@ func (s *Server) apiSaleReturn(c *gin.Context) {
 		}
 		reason = *body.Reason
 	}
-	id, amount, err := s.store.ReturnSale(a.User, c.Param("id"), requested, reason)
+	u, sup, err := s.store.WithSupervisor(a.User, body.Approval, "retur")
+	if err != nil {
+		apiError(c, 403, "forbidden", err.Error())
+		return
+	}
+	id, amount, err := s.store.ReturnSale(u, c.Param("id"), requested, reason)
 	if err != nil {
 		apiError(c, 422, "rejected", err.Error())
 		return
+	}
+	if sup != "" {
+		s.store.LogSupervisorApproval(a.User, c.Param("id"), "Retur oleh kasir disetujui "+sup)
 	}
 	c.JSON(201, gin.H{"ok": true, "returnId": id, "amount": amount})
 }

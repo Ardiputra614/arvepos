@@ -422,6 +422,8 @@ func featureOf(f Features, k string) bool {
 		return f.Options
 	case "materials":
 		return f.Materials
+	case "cashierStock":
+		return f.CashierStock
 	}
 	return false
 }

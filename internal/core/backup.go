@@ -21,7 +21,7 @@ import (
 
 // Backup database (sama dengan lib/backup.ts dan lib/backup-offsite.ts):
 //   - salinan konsisten lewat VACUUM INTO (aman walau aplikasi sedang menulis), diperiksa integrity_check;
-//   - backup lebih tua dari BACKUP_KEEP_DAYS dihapus (hanya file berpola pos-*.db);
+//   - backup lebih tua dari BACKUP_KEEP_DAYS dihapus (hanya backup dari jenis database yang sama);
 //   - BACKUP_COPY_CMD menyalin ke luar server, dienkripsi dulu bila BACKUP_ENCRYPT_KEY diisi;
 //   - status terakhir di <BACKUP_DIR>/status.json (tampil di halaman admin).
 //
@@ -123,15 +123,14 @@ func DecryptBackup(src, dest, pass string) error {
 	return os.WriteFile(dest, plain, 0o600)
 }
 
-var backupName = regexp.MustCompile(`^pos-.*\.db$`)
+var backupName = regexp.MustCompile(`^pos-.*\.(db|dump)$`)
 
 // RunBackup: buat backup lokal, periksa, dan hapus backup lama.
 func (s *Store) RunBackup(dir string, keepDays int) (file string, removed int, err error) {
 	if err = os.MkdirAll(dir, 0o750); err != nil {
 		return
 	}
-	stamp := strings.NewReplacer(":", "-", ".", "-").Replace(isoNow())
-	file = filepath.Join(dir, "pos-"+stamp+".db")
+	file = BackupPath(dir, ".db")
 	if _, err = s.DB.Exec(`VACUUM INTO ?`, file); err != nil {
 		return "", 0, fmt.Errorf("membuat salinan: %w", err)
 	}
@@ -159,10 +158,20 @@ func (s *Store) RunBackup(dir string, keepDays int) (file string, removed int, e
 	for _, side := range []string{file + "-wal", file + "-shm"} {
 		os.Remove(side)
 	}
+	return file, PruneBackups(dir, file, keepDays), nil
+}
+
+func BackupPath(dir, extension string) string {
+	stamp := strings.NewReplacer(":", "-", ".", "-").Replace(isoNow())
+	return filepath.Join(dir, "pos-"+stamp+extension)
+}
+
+func PruneBackups(dir, file string, keepDays int) int {
+	var removed int
 	cutoff := time.Now().Add(-time.Duration(keepDays) * 24 * time.Hour)
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if !backupName.MatchString(e.Name()) {
+		if !backupName.MatchString(e.Name()) || filepath.Ext(e.Name()) != filepath.Ext(file) {
 			continue
 		}
 		full := filepath.Join(dir, e.Name())
@@ -172,7 +181,7 @@ func (s *Store) RunBackup(dir string, keepDays int) (file string, removed int, e
 			}
 		}
 	}
-	return file, removed, nil
+	return removed
 }
 
 func ReadBackupStatusFile(dir string) *BackupStatus {

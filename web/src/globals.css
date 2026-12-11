@@ -6,13 +6,14 @@
   --ink: #0b1a2e;
   --muted: #5b6577;
   --line: #d8dee8;
-  --brand: #0066ff;
+  --brand: #0b223d; /* biru tua, sama dengan sidebar */
   --brand-ink: #ffffff;
-  --brand-soft: #e6f0ff;
+  --brand-soft: #e4eaf3;
   --tag: #f6c928; /* kuning label harga */
   --danger: #b3261e;
   --danger-soft: #fbe7e5;
   --warn-soft: #fdf1c9;
+  --success: #1b7a3a; /* hijau promo/hemat */
   --brand-deep: #0b223d;
 }
 
@@ -29,6 +30,7 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-warn-soft: var(--warn-soft);
+  --color-success: var(--success);
   --font-sans: ui-sans-serif, "Segoe UI", "Helvetica Neue", Roboto, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 }

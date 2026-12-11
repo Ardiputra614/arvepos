@@ -1,8 +1,13 @@
 "use client";
 
+import { NumberInput } from "@/components/number-input";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { checkout } from "@/app/actions/sales";
+import { unitPrice, type ProductUnit } from "@/lib/product-units";
+import { applyPromos, cashRounding, type Promo } from "@/lib/promo";
+import { SupervisorPinDialog } from "@/components/supervisor-pin";
+import { pointRules, type PosSettings } from "@/components/pos-settings-card";
 import { formatRupiah } from "@/lib/format";
 import { variantKey, type VariantAttr } from "@/lib/variants";
 import { KeyHint, Button, ErrorText, Field, Input } from "@/components/ui";
@@ -29,6 +34,7 @@ export type PosProduct = {
   stock: number;
   category: string | null;
   unit: string;
+  units?: ProductUnit[] | null;
   productType: string;
   decimalStock: boolean;
   imageUrl?: string | null;
@@ -40,7 +46,7 @@ export type PosProduct = {
 export type PosOptionGroup = { id: string; name: string; minSelect: number; maxSelect: number; items: { id: string; name: string; price: number }[] };
 type Customer = { id: string; name: string; customerType: string; points: number };
 type Method = "CASH" | "QRIS" | "CARD" | "TRANSFER";
-type Line = { key: string; productId: string; options: string[]; qty: number };
+type Line = { key: string; productId: string; options: string[]; qty: number; unit?: ProductUnit; promoId?: string };
 type CustomItem = { name: string; description: string; price: number; qty: number };
 
 const METHODS: [Method, string, string][] = [
@@ -50,12 +56,13 @@ const METHODS: [Method, string, string][] = [
   ["TRANSFER", "Transfer", "🏦"],
 ];
 
-const lineKey = (productId: string, options: string[]) => `${productId}|${[...options].sort().join(",")}`;
+const lineKey = (productId: string, options: string[], unit?: ProductUnit, promoId = "") => JSON.stringify([productId, unit?.id ?? "", [...options].sort(), promoId]);
 
 export function PosTerminal({
   products,
   optionGroups = [],
   productGroups = {},
+  rxProductIds = [],
   customers,
   taxRate,
   serviceRate = 0,
@@ -64,13 +71,27 @@ export function PosTerminal({
   queueTicket,
   showScan = true,
   terms = "produk",
+  promos = [],
+  pos,
+  supervisors = [],
+  cashierMaxDiscount = 10,
+  role,
 }: {
+  /** Promo otomatis toko ini (dihitung sama dengan server). */
+  promos?: Promo[];
+  /** Pengaturan kasir: pembulatan tunai, stok minus, PIN supervisor. */
+  pos?: PosSettings;
+  supervisors?: { id: string; name: string; role: string }[];
+  cashierMaxDiscount?: number;
+  role?: string;
   showScan?: boolean;
   terms?: string;
   queueTicket?: { id: string; label: string; customerName: string | null; customerId: string | null; vehiclePlate: string | null; staff: string | null } | null;
   products: PosProduct[];
   optionGroups?: PosOptionGroup[];
   productGroups?: Record<string, string[]>;
+  /** Produk golongan resep (apotek): kasir wajib mengisi data resep. */
+  rxProductIds?: string[];
   customers: Customer[];
   taxRate: number;
   /** Biaya layanan (service charge) %, dihitung sebelum pajak; sama dengan server (core.ServiceAndTax). */
@@ -92,6 +113,13 @@ export function PosTerminal({
   // Kafe: makan di sini / bawa pulang, tercetak di struk dan tampil di papan barista.
   const [dine, setDine] = useState<"DINE_IN" | "TAKE_AWAY">("DINE_IN");
   const [paid, setPaid] = useState(0);
+  // Jual tempo (piutang): wajib pilih pelanggan; "paid" menjadi uang muka (boleh 0).
+  const [credit, setCredit] = useState(false);
+  const [dueDate, setDueDate] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [rxNumber, setRxNumber] = useState("");
+  const [rxDoctor, setRxDoctor] = useState("");
+  const [rxPatient, setRxPatient] = useState("");
   const [error, setError] = useState<string>();
   const [cartOpen, setCartOpen] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
@@ -101,7 +129,7 @@ export function PosTerminal({
   const [payBank, setPayBank] = useState("");
   const [payRef, setPayRef] = useState("");
   const [serviceWorker, setServiceWorker] = useState(businessType === "BENGKEL" ? queueTicket?.staff ?? "" : "");
-  const [picker, setPicker] = useState<{ parent: PosProduct; variantId?: string } | null>(null);
+  const [picker, setPicker] = useState<{ parent: PosProduct; variantId?: string; unit?: ProductUnit } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -117,14 +145,13 @@ export function PosTerminal({
   const cats = useMemo(() => [...new Set(top.map((p) => p.category).filter(Boolean))] as string[], [top]);
   const customer = customers.find((c) => c.id === customerId);
 
-  const price = (p: PosProduct) =>
-    customer?.customerType === "WHOLESALE" && p.wholesalePrice > 0 ? p.wholesalePrice : customer?.customerType === "MEMBER" && p.memberPrice > 0 ? p.memberPrice : p.price;
+  const price = (p: PosProduct, unit?: ProductUnit) => unitPrice(p, customer?.customerType, unit);
   const extraOf = (options: string[]) => options.reduce((s, id) => s + (optionById.get(id)?.price ?? 0), 0);
-  const linePrice = (l: Line) => Math.max(0, price(byId.get(l.productId)!) + extraOf(l.options));
+  const linePrice = (l: Line) => Math.max(0, price(byId.get(l.productId)!, l.unit) + extraOf(l.options));
   const stockOf = (p: PosProduct) => (p.hasVariants ? (variantsOf.get(p.id) ?? []).reduce((s, v) => s + v.stock, 0) : p.stock);
   const priceLabel = (p: PosProduct) => {
     if (!p.hasVariants) return formatRupiah(price(p));
-    const prices = (variantsOf.get(p.id) ?? []).map(price);
+    const prices = (variantsOf.get(p.id) ?? []).map((v) => price(v));
     if (!prices.length) return "-";
     const lo = Math.min(...prices), hi = Math.max(...prices);
     return lo === hi ? formatRupiah(lo) : <><span className="text-xs font-medium text-muted">mulai </span>{formatRupiah(lo)}</>;
@@ -132,61 +159,106 @@ export function PosTerminal({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const match = (p: PosProduct) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode ?? "").includes(q);
+    const match = (p: PosProduct) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode ?? "").includes(q) || p.units?.some((u) => u.barcode.toLowerCase().includes(q));
     return top.filter((p) => (!category || p.category === category) && (!q || match(p) || (variantsOf.get(p.id) ?? []).some(match)));
   }, [top, variantsOf, query, category]);
 
   const validLines = lines.filter((l) => byId.has(l.productId));
-  const subtotal = validLines.reduce((s, l) => s + linePrice(l) * l.qty, 0) + customItems.reduce((s, x) => s + x.price * x.qty, 0);
-  const disc = Math.min(Math.max(discount, 0), subtotal);
-  const maxPointsDiscount = Math.min((customer?.points ?? 0) * 100, subtotal - disc);
-  const pointDiscount = Math.min(pointsRedeemed * 100, maxPointsDiscount);
-  const taxable = subtotal - disc - pointDiscount;
+  const customTotal = customItems.reduce((s, x) => s + x.price * x.qty, 0);
+  // Promo otomatis: harga promo, beli X gratis Y, tebus murah, minimal belanja (sama dengan server).
+  const promo = applyPromos(
+    promos,
+    validLines.map((l) => {
+      const p = byId.get(l.productId)!;
+      return { productId: l.productId, parentId: p.parentId ?? "", qty: l.qty, price: linePrice(l), extra: extraOf(l.options), baseUnit: !l.unit, promoId: l.promoId };
+    }),
+    customTotal,
+    new Date(),
+  );
+  const finalPrice = (i: number) => promo.prices[i] ?? 0;
+  const subtotal = validLines.reduce((s, l, i) => s + finalPrice(i) * l.qty, 0) + customTotal;
+  const promoDiscount = Math.min(promo.promoDiscount, subtotal);
+  const afterPromo = subtotal - promoDiscount;
+  const disc = Math.min(Math.max(discount, 0), afterPromo);
+  // Poin pelanggan: aturan toko (sama dengan server). Poin terpakai dibatasi saldo dan sisa belanja.
+  const points = pointRules(pos);
+  const pointsUsed = points.enabled && customer ? Math.max(0, Math.min(pointsRedeemed, customer.points, Math.floor((afterPromo - disc) / points.value))) : 0;
+  const pointDiscount = pointsUsed * points.value;
+  const taxable = afterPromo - disc - pointDiscount;
   const service = serviceRate > 0 ? Math.round((taxable * serviceRate) / 100) : 0;
   const tax = Math.round(((taxable + service) * taxRate) / 100);
-  const total = taxable + service + tax;
-  const change = method === "CASH" ? paid - total : 0;
+  const gross = taxable + service + tax;
+  const rounding = method === "CASH" && !credit ? cashRounding(gross, pos?.cashRounding ?? 0) : 0;
+  const total = gross - rounding;
+  const saved = promo.applied.reduce((s, a) => s + a.amount, 0);
+  const deductedPromos = promo.applied.filter((a) => a.kind === "BXGY" || a.kind === "MIN_SPEND");
+  // Diskon kasir di atas batas: perlu PIN supervisor (bila toko mengizinkan), selain itu ditolak.
+  const isCashier = role === "CASHIER";
+  const discountOverLimit = isCashier && disc * 100 > afterPromo * cashierMaxDiscount;
+  const change = method === "CASH" && !credit ? paid - total : 0;
+  const creditInvalid = credit && (!customerId || paid >= total || paid < 0);
   const cartCount = validLines.reduce((s, l) => s + l.qty, 0) + customItems.reduce((s, x) => s + x.qty, 0);
   // Kartu dan transfer: bank dan referensi wajib diisi (diperiksa lagi di server).
-  const payInfoMissing = (method === "CARD" || method === "TRANSFER") && (!payBank.trim() || !payRef.trim());
-  const canPay = cartCount > 0 && (method !== "CASH" || paid >= total) && !payInfoMissing;
+  const payInfoMissing = (method === "CARD" || method === "TRANSFER") && !(credit && paid <= 0) && (!payBank.trim() || !payRef.trim());
+  const staleUnit = validLines.some((l) => l.unit && !byId.get(l.productId)?.units?.some((u) => u.id === l.unit?.id));
+  const needsRx = validLines.some((l) => rxProductIds.includes(l.productId) || rxProductIds.includes(products.find((x) => x.id === l.productId)?.parentId ?? ""));
+  const rxMissing = needsRx && (!rxDoctor.trim() || !rxPatient.trim());
+  const canPay = promo.errors.length === 0 && !rxMissing && !staleUnit && cartCount > 0 && (credit ? !creditInvalid : method !== "CASH" || paid >= total) && !payInfoMissing;
 
-  const qtyInCart = (productId: string, except?: string) => lines.filter((l) => l.productId === productId && l.key !== except).reduce((s, l) => s + l.qty, 0);
-  const overStock = (p: PosProduct, qty: number) => p.productType !== "SERVICE" && qty > p.stock;
+  const qtyInCart = (productId: string, except?: string) => lines.filter((l) => l.productId === productId && l.key !== except).reduce((s, l) => s + l.qty * (l.unit?.factor ?? 1), 0);
+  const overStock = (p: PosProduct, qty: number) => !pos?.allowNegativeStock && p.productType !== "SERVICE" && qty > p.stock;
 
-  function addLine(p: PosProduct, options: string[] = [], qty = 1) {
+  function addLine(p: PosProduct, options: string[] = [], qty = 1, unit?: ProductUnit, promoId?: string) {
     setError(undefined);
-    if (overStock(p, qtyInCart(p.id) + qty)) {
+    if (overStock(p, qtyInCart(p.id) + qty * (unit?.factor ?? 1))) {
       setError(`Stok ${p.name} hanya ${p.stock}`);
       return false;
     }
-    const key = lineKey(p.id, options);
-    setLines((ls) => (ls.some((l) => l.key === key) ? ls.map((l) => (l.key === key ? { ...l, qty: l.qty + qty } : l)) : [...ls, { key, productId: p.id, options: [...options].sort(), qty }]));
+    const key = lineKey(p.id, options, unit, promoId);
+    setLines((ls) => (ls.some((l) => l.key === key) ? ls.map((l) => (l.key === key ? { ...l, qty: l.qty + qty } : l)) : [...ls, { key, productId: p.id, options: [...options].sort(), qty, unit, ...(promoId ? { promoId } : {}) }]));
     return true;
   }
 
+  // PIN supervisor: aksi tertunda dijalankan setelah PIN benar.
+  const [pinAsk, setPinAsk] = useState<{ reason: string; run: (a: { by: string; pin: string }) => void } | null>(null);
+  const [approval, setApproval] = useState<{ by: string; pin: string } | null>(null);
+  const needRemovePin = isCashier && !!pos?.pinRemoveItem;
+
   // Produk induk bervarian atau berpilihan tambahan membuka jendela pilihan dulu.
   // Varian tertentu (mis. hasil scan barcode varian) tanpa pilihan tambahan langsung masuk keranjang.
-  function tap(p: PosProduct) {
+  function tap(p: PosProduct, unit?: ProductUnit, scanned = false) {
     const parent = p.parentId ? byId.get(p.parentId) : p;
     if (!parent) return;
-    if ((parent.hasVariants && !p.parentId) || groupsFor(parent).length) setPicker({ parent, variantId: p.parentId ? p.id : undefined });
-    else addLine(p);
+    if ((parent.hasVariants && !p.parentId) || groupsFor(parent).length || (!scanned && p.units?.length)) setPicker({ parent, variantId: p.parentId ? p.id : undefined, unit });
+    else addLine(p, [], 1, unit);
   }
 
   function setQty(l: Line, qty: number) {
     const p = byId.get(l.productId)!;
-    if (qty > 0 && overStock(p, qtyInCart(p.id, l.key) + qty)) {
+    if (l.unit && (!Number.isInteger(qty) || qty * l.unit.factor > 1000000)) {
+      setError("Jumlah satuan tambahan harus bulat dan maksimal 1.000.000 dalam satuan dasar");
+      return;
+    }
+    if (qty > 0 && overStock(p, qtyInCart(p.id, l.key) + qty * (l.unit?.factor ?? 1))) {
       setError(`Stok ${p.name} hanya ${p.stock}`);
       return;
     }
-    setLines((ls) => (qty <= 0 ? ls.filter((x) => x.key !== l.key) : ls.map((x) => (x.key === l.key ? { ...x, qty } : x))));
+    const apply = () => setLines((ls) => (qty <= 0 ? ls.filter((x) => x.key !== l.key) : ls.map((x) => (x.key === l.key ? { ...x, qty } : x))));
+    if (needRemovePin && qty < l.qty) {
+      setPinAsk({ reason: `${qty <= 0 ? "Hapus" : "Kurangi"} ${p.name}`, run: () => apply() });
+      return;
+    }
+    apply();
   }
 
+  const productForCode = (code: string) => products.find((x) => x.barcode === code || x.sku === code || x.units?.some((u) => u.barcode && u.barcode === code));
+
   function findBarcode(code: string) {
-    const p = products.find((x) => x.barcode === code || x.sku === code);
+    code = code.trim();
+    if (!code) return;
+    const p = productForCode(code);
     if (p) {
-      tap(p);
+      tap(p, p.units?.find((u) => u.barcode === code), true);
       setScanCode("");
       setScanOpen(false);
       setQuery("");
@@ -227,37 +299,64 @@ export function PosTerminal({
   }
 
   function clearCart() {
+    setApproval(null);
     setLines([]);
     setCustomItems([]);
     setDiscount(0);
     setPaid(0);
     setPointsRedeemed(0);
+    setCredit(false);
+    setDueDate("");
+    setDeliveryAddress("");
+    setRxNumber("");
+    setRxDoctor("");
+    setRxPatient("");
   }
 
-  function pay() {
+  function pay(ap?: { by: string; pin: string }) {
     setError(undefined);
+    if (pointsUsed > 0 && pointsUsed < points.minRedeem) {
+      setError(`Minimal tukar ${points.minRedeem} poin`);
+      return;
+    }
+    const useApproval = ap ?? approval;
+    if (discountOverLimit && !useApproval) {
+      if (!pos?.pinDiscount) {
+        setError(`Diskon kasir maksimal ${cashierMaxDiscount}% dari subtotal. Minta Manager untuk diskon lebih besar.`);
+        return;
+      }
+      setPinAsk({ reason: `Diskon ${formatRupiah(disc)} melebihi batas kasir ${cashierMaxDiscount}%`, run: (a) => { setApproval(a); pay(a); } });
+      return;
+    }
     startTransition(async () => {
       const r = await checkout({
-        items: validLines.map((l) => ({ productId: l.productId, qty: l.qty, ...(l.options.length ? { options: l.options } : {}) })),
+        items: validLines.map((l) => ({ productId: l.productId, qty: l.qty, ...(l.unit ? { unitId: l.unit.id } : {}), ...(l.options.length ? { options: l.options } : {}), ...(l.promoId ? { promoId: l.promoId } : {}) })),
+        ...(discountOverLimit && useApproval ? { approval: useApproval } : {}),
         customItems,
         customerId: customerId || null,
         discount: disc,
         vehiclePlate: businessType === "BENGKEL" ? vehiclePlate : undefined,
         serviceWorker: businessType === "BENGKEL" ? serviceWorker : undefined,
         ...(businessType === "CAFE" ? { dineOption: dine } : {}),
-        pointsRedeemed,
-        paymentMethod: method,
-        paid: method === "CASH" ? paid : total,
+        pointsRedeemed: pointsUsed,
+        paymentMethod: credit && paid <= 0 ? "CASH" : method,
+        paid: credit ? Math.max(0, paid) : method === "CASH" ? paid : total,
+        ...(credit ? { credit: true, ...(dueDate ? { dueDate } : {}) } : {}),
+        ...(deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
+        ...(needsRx || rxNumber.trim() || rxDoctor.trim() || rxPatient.trim() ? { rxNumber: rxNumber.trim(), rxDoctor: rxDoctor.trim(), rxPatient: rxPatient.trim() } : {}),
         ...(ticket ? { queueTicketId: ticket.id } : {}),
-        ...(method === "CARD" || method === "TRANSFER" ? { paymentBank: payBank, paymentRef: payRef } : {}),
+        ...((method === "CARD" || method === "TRANSFER") && !(credit && paid <= 0) ? { paymentBank: payBank, paymentRef: payRef } : {}),
       });
       if (r.ok) router.push(`/sales/${r.saleId}?baru=1`);
-      else setError(r.error);
+      else {
+        if (/PIN/.test(r.error ?? "")) setApproval(null);
+        setError(r.error);
+      }
     });
   }
 
   // ---------- Tombol pintas keyboard (daftar lengkap: lib/shortcuts.ts, tekan F1 di Kasir) ----------
-  const dialogOpen = Boolean(picker) || serviceOpen || scanOpen;
+  const dialogOpen = Boolean(picker) || serviceOpen || scanOpen || Boolean(pinAsk);
   // Kotak isian dicari lewat id saat tombol ditekan (keranjang di HP baru tampil setelah dibuka).
   const focusField = (selector: string) => {
     setCartOpen(true);
@@ -339,7 +438,7 @@ export function PosTerminal({
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !query.trim()) return;
                 // Scanner barcode USB/Bluetooth mengetik kode lalu Enter.
-                if (products.some((x) => x.barcode === query.trim() || x.sku === query.trim())) findBarcode(query.trim());
+                if (query.trim() && productForCode(query.trim())) findBarcode(query.trim());
                 // Satu-satunya hasil pencarian langsung masuk keranjang.
                 else if (filtered.length === 1 && !(filtered[0].productType !== "SERVICE" && stockOf(filtered[0]) <= 0)) {
                   tap(filtered[0]);
@@ -424,26 +523,32 @@ export function PosTerminal({
           </button>
         </div>
         <div className="space-y-2">
+          {staleUnit && <ErrorText>Satuan berubah. Hapus baris terkait dan tambahkan lagi.</ErrorText>}
           {cartCount === 0 ? <p className="rounded-xl border border-dashed border-line px-3 py-8 text-center text-sm text-muted">Keranjang masih kosong. Ketuk produk untuk menambahkan.</p> : null}
-          {validLines.map((l) => {
+          {validLines.map((l, i) => {
             const p = byId.get(l.productId)!;
             const opts = l.options.map((id) => optionById.get(id)?.name).filter(Boolean).join(", ");
+            const base = linePrice(l);
+            const now = finalPrice(i);
             return (
               <div key={l.key} className="flex items-center gap-2 rounded-xl border border-line p-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{p.name}</p>
                   {opts ? <p className="truncate text-xs text-brand">+ {opts}</p> : null}
-                  <p className="text-xs text-muted">{formatRupiah(linePrice(l))} × {l.qty} = <b className="text-ink">{formatRupiah(linePrice(l) * l.qty)}</b></p>
+                  {l.promoId ? <p className="text-xs font-semibold text-success">Tebus murah</p> : null}
+                  <p className="text-xs text-muted">
+                    {l.qty} {l.unit?.name ?? p.unit} × {now < base ? <><s className="mr-1">{formatRupiah(base)}</s><b className="text-success">{formatRupiah(now)}</b></> : formatRupiah(now)} ={" "}
+                    <b className="text-ink">{formatRupiah(now * l.qty)}</b>
+                  </p>
                 </div>
                 <div className="flex shrink-0 items-center rounded-lg border border-line">
                   <button type="button" aria-label={`Kurangi ${p.name}`} className="px-2.5 py-1.5 text-lg leading-none" onClick={() => setQty(l, l.qty - 1)}>−</button>
-                  <input
+                  <NumberInput
                     aria-label={`Qty ${p.name}`}
-                    type="number"
                     min={0}
-                    step={p.decimalStock ? "0.01" : "1"}
+                    allowDecimal={!l.unit && !!p.decimalStock}
                     value={l.qty}
-                    onChange={(e) => setQty(l, Number(e.target.value) || 0)}
+                    onValueChange={(n) => setQty(l, n)}
                     className="w-12 border-x border-line bg-transparent py-1.5 text-center text-sm"
                   />
                   <button type="button" aria-label={`Tambah ${p.name}`} className="px-2.5 py-1.5 text-lg leading-none" onClick={() => setQty(l, l.qty + 1)}>+</button>
@@ -462,6 +567,20 @@ export function PosTerminal({
             </div>
           ))}
         </div>
+        {promo.errors.map((e) => <ErrorText key={e}>{e}. Hapus baris tebus murah atau tambah belanja.</ErrorText>)}
+        {promo.offers.filter((o) => o.used < o.limit && byId.has(o.productId)).map((o) => (
+          <div key={o.promoId} className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-success/40 bg-success/5 p-2.5 text-sm" data-testid={`tebus-${o.promoId}`}>
+            <span className="min-w-0">
+              <b>{o.name}</b>: {byId.get(o.productId)!.name} {formatRupiah(o.price)}
+              {!o.eligible ? <span className="block text-xs text-muted">Belanja {formatRupiah(o.minSpend - promo.spend)} lagi untuk bisa tebus.</span> : null}
+            </span>
+            {o.eligible ? (
+              <button type="button" className="shrink-0 rounded-lg bg-success px-3 py-1.5 text-xs font-bold text-white" onClick={() => addLine(byId.get(o.productId)!, [], 1, undefined, o.promoId)}>
+                Tebus
+              </button>
+            ) : null}
+          </div>
+        ))}
         <button type="button" onClick={() => setServiceOpen(true)} className="mt-3 w-full rounded-xl border border-dashed border-line px-3 py-2 text-sm font-medium hover:border-brand">
           + Tambah layanan custom
         </button>
@@ -506,19 +625,27 @@ export function PosTerminal({
               options={[{ value: "", label: "Umum" }, ...customers.map((c) => ({ value: c.id, label: c.name, hint: `${CUSTOMER_TYPE_LABEL[c.customerType] ?? c.customerType} · ${c.points} poin` }))]}
             />
           </Field>
-          {customer && customer.points > 0 ? (
-            <Field label={`Tukar poin (1 poin = Rp100, saldo ${customer.points})`}>
-              <Input type="number" min={0} max={customer.points} value={pointsRedeemed || ""} onChange={(e) => setPointsRedeemed(Math.min(customer.points, Number(e.target.value) || 0))} />
+          {points.enabled && customer && customer.points > 0 ? (
+            <Field label={`Tukar poin (1 poin = ${formatRupiah(points.value)}, saldo ${customer.points}${points.minRedeem > 0 ? `, minimal ${points.minRedeem}` : ""})`}>
+              <NumberInput ui min={0} max={customer.points} value={pointsRedeemed} onValueChange={setPointsRedeemed} />
+              {pointsRedeemed > 0 && pointsRedeemed < points.minRedeem ? <span className="mt-1 block text-xs text-danger">Minimal tukar {points.minRedeem} poin</span> : null}
             </Field>
           ) : null}
-          <Field label="Diskon (Rp)" kbd="F6"><Input id="pos-discount" type="number" min={0} value={discount || ""} onChange={(e) => setDiscount(Number(e.target.value) || 0)} /></Field>
+          <Field label="Diskon (Rp)" kbd="F6"><NumberInput ui id="pos-discount" min={0} value={discount} onValueChange={setDiscount} /></Field>
           <dl className="space-y-1 rounded-xl bg-paper p-3 text-sm">
             <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatRupiah(subtotal)}</dd></div>
+            {deductedPromos.map((a) => <div key={a.promoId} className="flex justify-between text-success"><dt>Promo {a.name}</dt><dd>-{formatRupiah(Math.min(a.amount, subtotal))}</dd></div>)}
             {disc > 0 ? <div className="flex justify-between text-danger"><dt>Diskon</dt><dd>-{formatRupiah(disc)}</dd></div> : null}
             {pointDiscount > 0 ? <div className="flex justify-between text-danger"><dt>Poin</dt><dd>-{formatRupiah(pointDiscount)}</dd></div> : null}
             {service > 0 ? <div className="flex justify-between"><dt>{serviceLabel} ({serviceRate}%)</dt><dd>{formatRupiah(service)}</dd></div> : null}
             {taxRate > 0 ? <div className="flex justify-between"><dt>Pajak</dt><dd>{formatRupiah(tax)}</dd></div> : null}
+            {rounding > 0 ? <div className="flex justify-between text-muted"><dt>Pembulatan</dt><dd>-{formatRupiah(rounding)}</dd></div> : null}
             <div className="flex items-baseline justify-between border-t border-line pt-2"><dt className="font-semibold">Total</dt><dd className="text-2xl font-black text-brand">{formatRupiah(total)}</dd></div>
+            {points.enabled && customer && total >= points.earnEvery ? (
+              <div className="flex justify-between text-xs text-muted" data-testid="pos-points-earn"><dt>{customer.name} dapat</dt><dd>{Math.floor(total / points.earnEvery)} poin</dd></div>
+            ) : null}
+            {saved > 0 ? <div className="flex justify-between text-xs font-semibold text-success" data-testid="pos-saved"><dt>Pembeli hemat</dt><dd>{formatRupiah(saved)}</dd></div> : null}
+            {discountOverLimit ? <p className="text-xs text-muted">Diskon melebihi batas kasir {cashierMaxDiscount}%{pos?.pinDiscount ? ": perlu PIN supervisor saat bayar." : "."}</p> : null}
           </dl>
           <div className="grid grid-cols-4 gap-1.5">
             {METHODS.map(([v, l, icon], i) => (
@@ -529,9 +656,41 @@ export function PosTerminal({
               </button>
             ))}
           </div>
-          {method === "CASH" ? (
+          {needsRx || businessType === "APOTEK" ? (
+            <details className="rounded-xl border border-line px-3 py-2 text-sm" open={needsRx || undefined} data-testid="rx-box">
+              <summary className="cursor-pointer font-semibold">Resep dokter{needsRx ? " (wajib: ada obat golongan resep)" : ""}</summary>
+              <div className="mt-2 space-y-2">
+                <Field label="Nama pasien"><Input id="pos-rx-patient" value={rxPatient} onChange={(e) => setRxPatient(e.target.value)} maxLength={80} /></Field>
+                <Field label="Nama dokter"><Input id="pos-rx-doctor" value={rxDoctor} onChange={(e) => setRxDoctor(e.target.value)} maxLength={80} /></Field>
+                <Field label="No. resep (bila ada)"><Input id="pos-rx-number" value={rxNumber} onChange={(e) => setRxNumber(e.target.value)} maxLength={80} /></Field>
+                {rxMissing ? <p className="font-semibold text-danger">Isi nama pasien dan dokter sebelum menyimpan.</p> : null}
+              </div>
+            </details>
+          ) : null}
+          {businessType !== "CAFE" ? (
+            <details className="rounded-xl border border-line px-3 py-2 text-sm" open={credit || undefined}>
+              <summary className="cursor-pointer font-semibold">Jual tempo / kirim barang</summary>
+              <div className="mt-2 space-y-2">
+                <label className="flex items-center gap-2">
+                  <input id="pos-credit" type="checkbox" checked={credit} onChange={(e) => { setCredit(e.target.checked); setPaid(0); }} />
+                  <span>Jual tempo (dicatat sebagai piutang)</span>
+                </label>
+                {credit ? (
+                  <>
+                    {!customerId ? <p className="font-semibold text-danger">Pilih pelanggan dulu.</p> : null}
+                    <Field label="Uang muka (boleh 0)"><NumberInput ui id="pos-dp" min={0} value={paid} onValueChange={setPaid} /></Field>
+                    {paid >= total && total > 0 ? <p className="font-semibold text-danger">Uang muka harus kurang dari total. Kalau lunas, matikan jual tempo.</p> : null}
+                    <Field label="Jatuh tempo (kosong = 30 hari)"><Input id="pos-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+                    <p className="flex justify-between rounded-xl bg-tag/25 px-3 py-2">Sisa piutang <b className="text-base">{formatRupiah(Math.max(total - paid, 0))}</b></p>
+                  </>
+                ) : null}
+                <Field label="Alamat kirim (untuk surat jalan)"><Input id="pos-delivery" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} maxLength={200} placeholder="Kosongkan bila diambil sendiri" /></Field>
+              </div>
+            </details>
+          ) : null}
+          {method === "CASH" && !credit ? (
             <>
-              <Field label="Uang diterima" kbd="F7"><Input id="pos-paid" type="number" min={0} value={paid || ""} onChange={(e) => setPaid(Number(e.target.value) || 0)} onKeyDown={(e) => { if (e.key === "Enter" && canPay && !pending) { e.preventDefault(); pay(); } }} className="h-11 text-base font-semibold" /></Field>
+              <Field label="Uang diterima" kbd="F7"><NumberInput ui id="pos-paid" min={0} value={paid} onValueChange={setPaid} onKeyDown={(e) => { if (e.key === "Enter" && canPay && !pending) { e.preventDefault(); pay(); } }} className="h-11 text-base font-semibold" /></Field>
               {total > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {quickCash.map((v, i) => (
@@ -557,8 +716,8 @@ export function PosTerminal({
             </div>
           ) : null}
           <ErrorText>{error}</ErrorText>
-          <Button className="h-12 w-full rounded-xl text-base shadow-md" disabled={!canPay || pending} onClick={pay}>
-            {pending ? "Memproses..." : `Bayar ${formatRupiah(total)}`}
+          <Button className="h-12 w-full rounded-xl text-base shadow-md" disabled={!canPay || pending} onClick={() => pay()}>
+            {pending ? "Memproses..." : credit ? `Simpan tempo ${formatRupiah(total)}` : `Bayar ${formatRupiah(total)}`}
             <span className="ml-2 hidden rounded border border-current/30 px-1 text-[10px] font-semibold opacity-70 lg:inline">F9</span>
           </Button>
           <button type="button" className="w-full text-sm text-muted underline" onClick={clearCart}>Kosongkan</button>
@@ -572,18 +731,31 @@ export function PosTerminal({
         </button>
       ) : null}
       {cartOpen ? <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setCartOpen(false)} aria-hidden /> : null}
+      {pinAsk ? (
+        <SupervisorPinDialog
+          supervisors={supervisors}
+          reason={pinAsk.reason}
+          onCancel={() => setPinAsk(null)}
+          onOk={(a) => {
+            const run = pinAsk.run;
+            setPinAsk(null);
+            run(a);
+          }}
+        />
+      ) : null}
 
       {picker ? (
         <ProductPicker
           parent={picker.parent}
           initialVariantId={picker.variantId}
+          initialUnit={picker.unit}
           variants={variantsOf.get(picker.parent.id) ?? []}
           groups={groupsFor(picker.parent)}
           price={price}
           inCart={qtyInCart}
           onClose={() => setPicker(null)}
-          onAdd={(p, options, qty) => {
-            if (addLine(p, options, qty)) setPicker(null);
+          onAdd={(p, options, qty, unit) => {
+            if (addLine(p, options, qty, unit)) setPicker(null);
           }}
         />
       ) : null}
@@ -623,6 +795,7 @@ export function PosTerminal({
 function ProductPicker({
   parent,
   initialVariantId,
+  initialUnit,
   variants,
   groups,
   price,
@@ -632,11 +805,12 @@ function ProductPicker({
 }: {
   parent: PosProduct;
   initialVariantId?: string;
+  initialUnit?: ProductUnit;
   variants: PosProduct[];
   groups: PosOptionGroup[];
-  price: (p: PosProduct) => number;
+  price: (p: PosProduct, unit?: ProductUnit) => number;
   inCart: (productId: string) => number;
-  onAdd: (p: PosProduct, options: string[], qty: number) => void;
+  onAdd: (p: PosProduct, options: string[], qty: number, unit?: ProductUnit) => void;
   onClose: () => void;
 }) {
   const attrs = parent.hasVariants ? parent.variantAttrs ?? [] : [];
@@ -649,6 +823,7 @@ function ProductPicker({
   });
   const [chosen, setChosen] = useState<Record<string, string[]>>(() => Object.fromEntries(groups.map((g) => [g.id, g.minSelect > 0 && g.maxSelect === 1 && g.items[0] ? [g.items[0].id] : []])));
   const [qty, setQty] = useState(1);
+  const [packageId, setPackageId] = useState(initialUnit?.id ?? "");
 
   const variant = parent.hasVariants ? (values.every(Boolean) ? byKey.get(variantKey(values as string[])) : undefined) : parent;
   const available = (v: PosProduct | undefined) => Boolean(v) && (v!.productType === "SERVICE" || v!.stock - inCart(v!.id) > 0);
@@ -663,9 +838,11 @@ function ProductPicker({
     return candidates.some(available) ? "ok" : "out";
   };
   const extra = groups.flatMap((g) => g.items.filter((i) => chosen[g.id]?.includes(i.id))).reduce((s, i) => s + i.price, 0);
-  const unit = variant ? Math.max(0, price(variant) + extra) : 0;
+  const pack = variant?.units?.find((u) => u.id === packageId);
+  const unit = variant ? Math.max(0, price(variant, pack) + extra) : 0;
+  const enough = variant && (variant.productType === "SERVICE" || variant.stock - inCart(variant.id) >= qty * (pack?.factor ?? 1));
   const missing = groups.filter((g) => (chosen[g.id]?.length ?? 0) < g.minSelect);
-  const canAdd = Boolean(variant) && available(variant) && missing.length === 0 && qty > 0;
+  const canAdd = Boolean(enough) && missing.length === 0 && qty > 0 && (!pack || qty * pack.factor <= 1000000);
 
   function toggle(g: PosOptionGroup, id: string) {
     setChosen((c) => {
@@ -711,6 +888,14 @@ function ProductPicker({
               </div>
             </fieldset>
           ))}
+          {variant && !!variant.units?.length && (
+            <Field label="Satuan jual">
+              <select value={packageId} onChange={(e) => setPackageId(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2">
+                <option value="">{variant.unit} · {formatRupiah(price(variant))}</option>
+                {variant.units.map((u) => <option key={u.id} value={u.id}>{u.name} · isi {u.factor} {variant.unit} · {formatRupiah(price(variant, u))}</option>)}
+              </select>
+            </Field>
+          )}
           {groups.map((g) => (
             <fieldset key={g.id}>
               <legend className="mb-2 flex w-full items-center justify-between text-sm font-semibold">
@@ -749,8 +934,8 @@ function ProductPicker({
             <span className="w-8 text-center font-bold" aria-live="polite">{qty}</span>
             <button type="button" aria-label="Tambah" className="px-3 py-2 text-lg" onClick={() => setQty((q) => q + 1)}>+</button>
           </div>
-          <Button className="h-12 flex-1 rounded-xl text-base" disabled={!canAdd} onClick={() => variant && onAdd(variant, Object.values(chosen).flat(), qty)}>
-            {!variant ? "Pilih varian" : !available(variant) ? "Stok habis" : missing.length ? `Pilih ${missing[0].name}` : `Tambah · ${formatRupiah(unit * qty)}`}
+          <Button className="h-12 flex-1 rounded-xl text-base" disabled={!canAdd} onClick={() => variant && onAdd(variant, Object.values(chosen).flat(), qty, pack)}>
+            {!variant ? "Pilih varian" : !enough ? "Stok tidak cukup" : missing.length ? `Pilih ${missing[0].name}` : `Tambah · ${formatRupiah(unit * qty)}`}
           </Button>
         </div>
       </div>
@@ -766,8 +951,8 @@ function ServiceForm({ onAdd, onClose }: { onAdd: (x: CustomItem) => void; onClo
   return (
     <div className="space-y-3">
       <Field label="Nama layanan"><Input value={n} onChange={(e) => setN(e.target.value)} placeholder="Contoh: Potong akrilik" /></Field>
-      <Field label="Harga"><Input type="number" min={0} value={p || ""} onChange={(e) => setP(Number(e.target.value) || 0)} /></Field>
-      <Field label="Qty"><Input type="number" min={0.01} step="any" value={q} onChange={(e) => setQ(Number(e.target.value) || 1)} /></Field>
+      <Field label="Harga"><NumberInput ui min={0} value={p} onValueChange={setP} /></Field>
+      <Field label="Qty"><NumberInput ui min={0.01} fallback={1} allowDecimal value={q} onValueChange={setQ} /></Field>
       <Field label="Keterangan"><textarea value={d} onChange={(e) => setD(e.target.value)} className="min-h-20 w-full rounded-md border border-line p-2 text-sm" /></Field>
       <div className="flex gap-2">
         <Button disabled={!n || p < 0} onClick={() => onAdd({ name: n, description: d, price: p, qty: q })}>Tambah</Button>

@@ -26,7 +26,7 @@ export const THEME_TOKENS: Record<ThemeId, ThemeTokens> = {
     ink: "#0b1a2e",
     muted: "#5b6577",
     line: "#d8dee8",
-    accent: "#0066ff",
+    accent: "#0b223d",
     tag: "#f6c928",
     band: "#0b223d",
     hero: "panel",

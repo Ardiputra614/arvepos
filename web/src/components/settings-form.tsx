@@ -4,11 +4,13 @@ import { useActionState } from "react";
 import { saveSettings } from "@/app/actions/settings";
 import { Button, ErrorText, Field, Input } from "@/components/ui";
 import { BUSINESS_TYPE_INFO, isQueueOnly, type BusinessType } from "@/lib/business-types";
+import { RegionPicker } from "@/components/region-picker";
 
 export function SettingsForm({
   initial,
 }: {
-  initial: { name: string; address: string | null; phone: string | null; taxRate: number; serviceRate?: number; serviceLabel?: string | null; businessType: string; receiptFooter: string | null };
+  initial: { name: string; address: string | null; phone: string | null; taxRate: number; serviceRate?: number; serviceLabel?: string | null; businessType: string; receiptFooter: string | null;
+    provinceCode?: string | null; regencyCode?: string | null; districtCode?: string | null };
 }) {
   const [state, action, pending] = useActionState(saveSettings, undefined);
   // Usaha antrean saja tidak memakai struk dan pajak.
@@ -25,11 +27,12 @@ export function SettingsForm({
       <Field label="Nama toko">
         <Input name="name" defaultValue={initial.name} required />
       </Field>
-      <Field label="Alamat" hint="Tampil di struk.">
-        <Input name="address" defaultValue={initial.address ?? ""} />
+      <Field label="Alamat toko" hint="Nama jalan, nomor, RT/RW. Tampil di struk.">
+        <Input name="address" required minLength={5} maxLength={200} defaultValue={initial.address ?? ""} />
       </Field>
-      <Field label="Telepon" hint="Tampil di struk.">
-        <Input name="phone" type="tel" defaultValue={initial.phone ?? ""} />
+      <RegionPicker initial={initial} />
+      <Field label="Nomor HP / WhatsApp toko" hint="Tampil di struk.">
+        <Input name="phone" type="tel" inputMode="tel" required placeholder="081234567890" maxLength={20} defaultValue={initial.phone ?? ""} />
       </Field>
       {queueOnly ? (
         <input type="hidden" name="receiptFooter" value={initial.receiptFooter ?? ""} />
