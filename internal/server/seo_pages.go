@@ -19,10 +19,17 @@ import (
 
 const defaultDescription = "Aplikasi kasir (POS) untuk toko dengan banyak peran: owner, admin, manager, kasir, dan gudang."
 
+// Gambar pratinjau bawaan (1200x630) untuk WhatsApp, Facebook, X, dan hasil pencarian, dipakai bila halaman tidak punya gambar sendiri.
+const (
+	defaultOGImage    = "/landing/og.jpg"
+	defaultOGImageAlt = "Tampilan menu Kasir aplikasi ARVEPoS"
+)
+
 type seoMeta struct {
 	title, description, canonical string
 	og                            bool
-	image                         string
+	ogType                        string // bawaan "website"
+	image, imageAlt               string // kosong: gambar bawaan
 	noindex                       bool
 	ld                            []any
 }
@@ -55,21 +62,31 @@ func (m seoMeta) head(base, brand string, logo *string) string {
 		}
 		b.WriteString(`<meta property="og:url" content="` + esc(abs) + `" />`)
 		b.WriteString(`<meta property="og:site_name" content="` + esc(brand) + `" />`)
-		if m.image != "" {
-			b.WriteString(`<meta property="og:image" content="` + esc(m.image) + `" />`)
+		b.WriteString(`<meta property="og:locale" content="id_ID" />`)
+		img, alt := m.image, m.imageAlt
+		if img == "" {
+			img = base + defaultOGImage
+			alt = strings.ReplaceAll(defaultOGImageAlt, "ARVEPoS", brand)
+			b.WriteString(`<meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />`)
+			b.WriteString(`<meta property="og:image:type" content="image/jpeg" />`)
 		}
-		b.WriteString(`<meta property="og:type" content="website" />`)
-		card := "summary"
-		if m.image != "" {
-			card = "summary_large_image"
+		b.WriteString(`<meta property="og:image" content="` + esc(img) + `" />`)
+		if alt != "" {
+			b.WriteString(`<meta property="og:image:alt" content="` + esc(alt) + `" />`)
 		}
-		b.WriteString(`<meta name="twitter:card" content="` + card + `" />`)
+		typ := m.ogType
+		if typ == "" {
+			typ = "website"
+		}
+		b.WriteString(`<meta property="og:type" content="` + typ + `" />`)
+		b.WriteString(`<meta name="twitter:card" content="summary_large_image" />`)
 		b.WriteString(`<meta name="twitter:title" content="` + esc(m.title) + `" />`)
 		if m.description != "" {
 			b.WriteString(`<meta name="twitter:description" content="` + esc(m.description) + `" />`)
 		}
-		if m.image != "" {
-			b.WriteString(`<meta name="twitter:image" content="` + esc(m.image) + `" />`)
+		b.WriteString(`<meta name="twitter:image" content="` + esc(img) + `" />`)
+		if alt != "" {
+			b.WriteString(`<meta name="twitter:image:alt" content="` + esc(alt) + `" />`)
 		}
 	}
 	if logo != nil && *logo != "" {
@@ -139,14 +156,99 @@ func pricingFAQ(plans []core.Plan, trialDays int) []faq {
 	return out
 }
 
-// publicSEO: (head, body, true) untuk halaman publik yang boleh diindeks; false untuk halaman lain.
-func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, bool) {
+// ld: objek JSON-LD schema.org (urutan kunci tidak penting bagi mesin pencari).
+type ld = map[string]any
+
+// planOffers: paket aktif sebagai Offer schema.org, harga sama dengan halaman Harga.
+func planOffers(plans []core.Plan, base string) []any {
+	out := []any{}
+	for _, pl := range plans {
+		o := ld{"@type": "Offer", "name": pl.Name, "price": "0", "priceCurrency": "IDR", "url": base + "/harga"}
+		if !pl.IsFree {
+			o["price"] = itoaPlain(pl.PriceMonthly)
+			o["priceSpecification"] = ld{"@type": "UnitPriceSpecification", "price": pl.PriceMonthly, "priceCurrency": "IDR", "unitText": "bulan per usaha"}
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// faqLD: FAQPage dari pertanyaan yang memang tampil di halaman.
+func faqLD(items []faq) ld {
+	qs := []any{}
+	for _, f := range items {
+		qs = append(qs, ld{"@type": "Question", "name": f.q, "acceptedAnswer": ld{"@type": "Answer", "text": f.a}})
+	}
+	return ld{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": qs}
+}
+
+// organizationLD: identitas brand untuk panel pengetahuan Google dan asisten AI. Kontak dan akun sosial dari Super Admin › Kontak.
+func (s *Server) organizationLD(base, brand string) ld {
+	logo := base + "/brand/icon-512.png"
+	if l := s.store.Brand().LogoURL; l != nil && strings.HasPrefix(*l, "https://") {
+		logo = *l
+	}
+	org := ld{"@context": "https://schema.org", "@type": "Organization", "@id": base + "/#organization", "name": brand, "url": base + "/", "logo": logo}
+	ct := s.store.PlatformContact()
+	point := ld{"@type": "ContactPoint", "contactType": "customer support", "availableLanguage": "Indonesian"}
+	var same []string
+	for _, k := range []string{"whatsapp", "phone", "email", "instagram", "tiktok", "youtube", "facebook"} {
+		v := ct[k]
+		if v == "" {
+			continue
+		}
+		switch k {
+		case "whatsapp":
+			point["telephone"] = "+" + strings.TrimPrefix(v, "+")
+		case "phone":
+			if point["telephone"] == nil {
+				point["telephone"] = v
+			}
+		case "email":
+			point["email"] = v
+		default:
+			if strings.HasPrefix(v, "https://") {
+				same = append(same, v)
+			}
+		}
+	}
+	if a := ct["address"]; a != "" {
+		org["address"] = a
+	}
+	if len(point) > 3 {
+		org["contactPoint"] = point
+	}
+	if len(same) > 0 {
+		org["sameAs"] = same
+	}
+	return org
+}
+
+func breadcrumbLD(base string, items ...[2]string) ld {
+	list := []any{}
+	for i, it := range items {
+		list = append(list, ld{"@type": "ListItem", "position": i + 1, "name": it[0], "item": base + it[1]})
+	}
+	return ld{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": list}
+}
+
+// publicSEO: head dan isi HTML untuk halaman publik. status 0: bukan halaman publik (seoFor yang menangani);
+// 404: alamat publik yang tidak ada (mis. panduan yang sudah dihapus), supaya tidak terindeks sebagai halaman kosong.
+func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, int) {
 	b := s.store.Brand()
 	base := publicBaseURL(c)
-	fill := func(t string) string { return strings.ReplaceAll(t, "{brand}", brand) }
+	trial := itoa(s.store.TrialDays())
+	fill := func(t string) string {
+		return strings.ReplaceAll(strings.ReplaceAll(t, "{brand}", brand), core.TrialPlaceholder, trial)
+	}
 	var m seoMeta
 	var body strings.Builder
 	h1 := func(t string) { body.WriteString("<h1>" + esc(t) + "</h1>") }
+	h2 := func(t string) {
+		if t != "" {
+			body.WriteString("<h2>" + esc(t) + "</h2>")
+		}
+	}
 	para := func(t string) {
 		if t != "" {
 			body.WriteString("<p>" + esc(t) + "</p>")
@@ -154,25 +256,37 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 	}
 	link := func(href, t string) { body.WriteString(`<li><a href="` + esc(href) + `">` + esc(t) + "</a></li>") }
 	nav := func() {
-		body.WriteString("<ul>")
+		body.WriteString(`<nav aria-label="Menu situs"><ul>`)
 		link("/", brand)
 		link("/harga", "Harga")
 		link("/panduan", "Panduan")
 		link("/unduh", "Unduh aplikasi")
+		link("/register", "Daftar gratis")
 		link("/kontak", "Kontak")
 		link("/privasi", "Kebijakan Privasi")
 		link("/syarat", "Syarat Layanan")
-		body.WriteString("</ul>")
+		body.WriteString("</ul></nav>")
 	}
+	str := func(m map[string]any, k string) string { v, _ := m[k].(string); return v }
+	list := func(v any) []map[string]any {
+		arr, _ := v.([]any)
+		out := []map[string]any{}
+		for _, x := range arr {
+			if mm := mapOfAny(x); len(mm) > 0 {
+				out = append(out, mm)
+			}
+		}
+		return out
+	}
+	shown := func(sec map[string]any) bool { v, ok := sec["show"].(bool); return len(sec) > 0 && (!ok || v) }
 
 	switch {
 	case p == "/":
 		land := s.store.LandingPublic()
 		if land["enabled"] != true {
-			return "", "", false
+			return "", "", 0
 		}
 		seo, hero := mapOfAny(land["seo"]), mapOfAny(land["hero"])
-		str := func(m map[string]any, k string) string { v, _ := m[k].(string); return v }
 		m = seoMeta{title: fill(str(seo, "title")), description: fill(str(seo, "description")), canonical: "/", og: true}
 		if m.title == "" {
 			m.title = brand
@@ -187,7 +301,98 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 		h1(fill(str(hero, "title")))
 		para(fill(str(hero, "subtitle")))
 		para(m.description)
+		body.WriteString(`<p><a href="/register">` + esc(fill(str(hero, "primaryLabel"))) + `</a></p>`)
+
+		// Isi bagian halaman utama sebagai teks biasa, urut seperti di layar, untuk mesin pencari dan asisten AI
+		// yang tidak menjalankan JavaScript.
+		var faqs []faq
+		for _, key := range core.NormalizeOrder(land["order"]) {
+			sec := mapOfAny(land[key])
+			if !shown(sec) {
+				continue
+			}
+			switch key {
+			case "businessTypes", "features", "steps":
+				h2(fill(str(sec, "title")))
+				para(fill(str(sec, "subtitle")))
+				if key == "steps" {
+					body.WriteString("<ol>")
+				} else {
+					body.WriteString("<ul>")
+				}
+				for _, it := range list(sec["items"]) {
+					name := str(it, "name")
+					if name == "" {
+						name = str(it, "title")
+					}
+					body.WriteString("<li><strong>" + esc(fill(name)) + "</strong>")
+					if d := fill(str(it, "description")); d != "" {
+						body.WriteString(": " + esc(d))
+					}
+					if pts, _ := it["points"].([]any); len(pts) > 0 {
+						body.WriteString("<ul>")
+						for _, pt := range pts {
+							if t, _ := pt.(string); t != "" {
+								body.WriteString("<li>" + esc(fill(t)) + "</li>")
+							}
+						}
+						body.WriteString("</ul>")
+					}
+					body.WriteString("</li>")
+				}
+				if key == "steps" {
+					body.WriteString("</ol>")
+				} else {
+					body.WriteString("</ul>")
+				}
+			case "pricing":
+				h2(fill(str(sec, "title")))
+				para(fill(str(sec, "subtitle")))
+				body.WriteString(`<p><a href="/harga">Lihat semua paket dan harga</a></p>`)
+			case "about":
+				h2(fill(str(sec, "title")))
+				for _, line := range strings.Split(fill(str(sec, "body")), "\n") {
+					para(strings.TrimSpace(line))
+				}
+			case "faq":
+				h2(fill(str(sec, "title")))
+				for _, it := range list(sec["items"]) {
+					q, a := fill(str(it, "q")), fill(str(it, "a"))
+					if q == "" || a == "" {
+						continue
+					}
+					faqs = append(faqs, faq{q, a})
+					body.WriteString("<h3>" + esc(q) + "</h3><p>" + esc(a) + "</p>")
+				}
+			case "cta":
+				h2(fill(str(sec, "title")))
+				para(fill(str(sec, "subtitle")))
+			}
+		}
 		nav()
+
+		plans, _ := s.store.ListPlans(true)
+		app := ld{
+			"@context": "https://schema.org", "@type": "SoftwareApplication", "name": brand, "url": base + "/",
+			"applicationCategory": "BusinessApplication", "applicationSubCategory": "Aplikasi kasir (POS)",
+			"operatingSystem": "Web, Android", "inLanguage": "id-ID", "image": base + defaultOGImage,
+			"publisher": ld{"@id": base + "/#organization"},
+		}
+		if m.description != "" {
+			app["description"] = m.description
+		}
+		if offers := planOffers(plans, base); len(offers) > 0 {
+			app["offers"] = offers
+		}
+		m.ld = []any{
+			s.organizationLD(base, brand),
+			ld{"@context": "https://schema.org", "@type": "WebSite", "@id": base + "/#website", "name": brand, "url": base + "/",
+				"inLanguage": "id-ID", "publisher": ld{"@id": base + "/#organization"}},
+			app,
+		}
+		if len(faqs) > 0 {
+			m.ld = append(m.ld, faqLD(faqs))
+		}
 	case p == "/harga":
 		plans, _ := s.store.ListPlans(true)
 		var paid []int64
@@ -220,74 +425,35 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 		if rng != "" {
 			d += ", paket berbayar " + rng + " per usaha per bulan"
 		}
-		m.description = d + ". Coba semua fitur " + itoa(s.store.TrialDays()) + " hari."
+		m.description = d + ". Coba semua fitur " + trial + " hari."
 		m.canonical, m.og = "/harga", true
 
-		type spec struct {
-			Type     string `json:"@type"`
-			Price    int64  `json:"price"`
-			Currency string `json:"priceCurrency"`
-			Unit     string `json:"unitText"`
-		}
-		type offer struct {
-			Type     string `json:"@type"`
-			Name     string `json:"name"`
-			Price    string `json:"price"`
-			Currency string `json:"priceCurrency"`
-			URL      string `json:"url"`
-			Spec     *spec  `json:"priceSpecification,omitempty"`
-		}
-		offers := []offer{}
 		body.WriteString("<h1>" + esc(m.title) + "</h1>")
 		para(m.description)
 		body.WriteString("<ul>")
 		for _, pl := range plans {
-			o := offer{Type: "Offer", Name: pl.Name, Price: "0", Currency: "IDR", URL: base + "/harga"}
 			price := "Gratis"
 			if !pl.IsFree {
-				o.Price = itoaPlain(pl.PriceMonthly)
-				o.Spec = &spec{"UnitPriceSpecification", pl.PriceMonthly, "IDR", "bulan per usaha"}
 				price = rupiahID(pl.PriceMonthly) + " per usaha per bulan"
 			}
-			offers = append(offers, o)
 			body.WriteString("<li><strong>" + esc(pl.Name) + "</strong>: " + esc(price) + ". " + esc(pl.Tagline) + "</li>")
 		}
 		body.WriteString("</ul>")
-		type answer struct {
-			Type string `json:"@type"`
-			Text string `json:"text"`
-		}
-		type question struct {
-			Type   string `json:"@type"`
-			Name   string `json:"name"`
-			Answer answer `json:"acceptedAnswer"`
-		}
-		qs := []question{}
-		body.WriteString("<h2>Pertanyaan umum</h2>")
-		for _, f := range pricingFAQ(plans, s.store.TrialDays()) {
-			qs = append(qs, question{"Question", f.q, answer{"Answer", f.a}})
+		h2("Pertanyaan umum")
+		faqs := pricingFAQ(plans, s.store.TrialDays())
+		for _, f := range faqs {
 			body.WriteString("<h3>" + esc(f.q) + "</h3><p>" + esc(f.a) + "</p>")
 		}
 		m.ld = []any{
-			struct {
-				Ctx      string  `json:"@context"`
-				Type     string  `json:"@type"`
-				Name     string  `json:"name"`
-				Category string  `json:"applicationCategory"`
-				OS       string  `json:"operatingSystem"`
-				URL      string  `json:"url"`
-				Offers   []offer `json:"offers"`
-			}{"https://schema.org", "SoftwareApplication", brand, "BusinessApplication", "Web, Android", base + "/harga", offers},
-			struct {
-				Ctx  string     `json:"@context"`
-				Type string     `json:"@type"`
-				Main []question `json:"mainEntity"`
-			}{"https://schema.org", "FAQPage", qs},
+			ld{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": brand, "applicationCategory": "BusinessApplication",
+				"operatingSystem": "Web, Android", "url": base + "/harga", "offers": planOffers(plans, base)},
+			faqLD(faqs),
+			breadcrumbLD(base, [2]string{brand, "/"}, [2]string{"Harga", "/harga"}),
 		}
 		nav()
 	case p == "/panduan":
 		g := s.store.GuidePublic()
-		m = seoMeta{title: fill(g.Title), description: fill(g.Intro), canonical: "/panduan"}
+		m = seoMeta{title: fill(g.Title), description: fill(g.Intro), canonical: "/panduan", og: true}
 		h1(m.title)
 		para(m.description)
 		body.WriteString("<ul>")
@@ -297,25 +463,24 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 			}
 		}
 		body.WriteString("</ul>")
+		m.ld = []any{breadcrumbLD(base, [2]string{brand, "/"}, [2]string{"Panduan", "/panduan"})}
+		nav()
 	case strings.HasPrefix(p, "/panduan/") && strings.Count(p, "/") == 2:
 		slug, _ := url.PathUnescape(strings.TrimPrefix(p, "/panduan/"))
 		g := s.store.GuidePublic()
 		var art *content.GuideArticle
 		for i := range g.Articles {
-			if g.Articles[i].Slug == slug {
+			if g.Articles[i].Slug == slug && guidePublic(g.Articles[i]) {
 				art = &g.Articles[i]
 				break
 			}
 		}
 		if art == nil {
 			m = seoMeta{title: "Panduan tidak ditemukan | " + brand, noindex: true}
-			return m.head(base, brand, b.LogoURL), "", true
+			return m.head(base, brand, b.LogoURL), "", 404
 		}
-		t := []rune(fill(art.Title) + " | Panduan " + brand)
-		if len(t) > 90 {
-			t = t[:90]
-		}
-		m = seoMeta{title: string(t) + " | " + brand, description: fill(art.Summary), canonical: "/panduan/" + url.PathEscape(art.Slug)}
+		m = seoMeta{title: guideArticleTitle(fill(art.Title), brand), description: fill(art.Summary),
+			canonical: "/panduan/" + url.PathEscape(art.Slug), og: true, ogType: "article"}
 		h1(fill(art.Title))
 		para(m.description)
 		for _, line := range strings.Split(fill(art.Body), "\n") {
@@ -323,78 +488,94 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, boo
 			para(line)
 		}
 		body.WriteString(`<p><a href="/panduan">Semua panduan</a></p>`)
+		m.ld = []any{
+			ld{"@context": "https://schema.org", "@type": "TechArticle", "headline": fill(art.Title), "description": m.description,
+				"inLanguage": "id-ID", "url": base + m.canonical, "mainEntityOfPage": base + m.canonical,
+				"about": ld{"@type": "SoftwareApplication", "name": brand}, "publisher": ld{"@type": "Organization", "name": brand, "url": base + "/"}},
+			breadcrumbLD(base, [2]string{brand, "/"}, [2]string{"Panduan", "/panduan"}, [2]string{fill(art.Title), m.canonical}),
+		}
+		nav()
 	case p == "/kontak":
 		ct := s.store.PlatformContact()
-		m = seoMeta{title: "Kontak · " + brand, description: "Hubungi tim " + brand + " lewat WhatsApp, email, atau media sosial.", canonical: "/kontak"}
+		m = seoMeta{title: "Kontak · " + brand, description: "Hubungi tim " + brand + " lewat WhatsApp, email, atau media sosial untuk tanya aplikasi kasir dan langganan.", canonical: "/kontak", og: true}
 		h1("Kontak " + brand)
 		para(m.description)
 		body.WriteString("<ul>")
-		org := map[string]any{"@context": "https://schema.org", "@type": "Organization", "name": brand, "url": base}
-		var same []string
-		point := map[string]any{"@type": "ContactPoint", "contactType": "customer support", "availableLanguage": "Indonesian"}
 		for _, x := range []struct{ k, label, href string }{
 			{"whatsapp", "WhatsApp", "https://wa.me/"}, {"phone", "Telepon", "tel:"}, {"email", "Email", "mailto:"},
 			{"instagram", "Instagram", ""}, {"tiktok", "TikTok", ""}, {"youtube", "YouTube", ""}, {"facebook", "Facebook", ""},
 		} {
-			v := ct[x.k]
-			if v == "" {
-				continue
-			}
-			link(x.href+v, x.label+": "+v)
-			switch x.k {
-			case "whatsapp":
-				point["telephone"] = "+" + v
-			case "phone":
-				if point["telephone"] == nil {
-					point["telephone"] = v
-				}
-			case "email":
-				point["email"] = v
-			default:
-				same = append(same, v)
+			if v := ct[x.k]; v != "" {
+				link(x.href+v, x.label+": "+v)
 			}
 		}
 		body.WriteString("</ul>")
 		if a := ct["address"]; a != "" {
 			para("Alamat: " + a)
-			org["address"] = a
 		}
-		if len(point) > 3 {
-			org["contactPoint"] = point
-		}
-		if len(same) > 0 {
-			org["sameAs"] = same
-		}
-		m.ld = []any{org}
+		m.ld = []any{s.organizationLD(base, brand)}
 		nav()
 	case p == "/privasi":
-		m = seoMeta{title: "Kebijakan Privasi · " + brand, canonical: "/privasi"}
+		m = seoMeta{title: "Kebijakan Privasi · " + brand, description: "Cara " + brand + " mengumpulkan, memakai, dan melindungi data pengguna dan data usaha di aplikasi kasir.", canonical: "/privasi", og: true}
 		h1("Kebijakan Privasi")
+		para(m.description)
 		nav()
 	case p == "/syarat":
-		m = seoMeta{title: "Syarat Layanan · " + brand, canonical: "/syarat"}
+		m = seoMeta{title: "Syarat Layanan · " + brand, description: "Syarat dan ketentuan memakai layanan aplikasi kasir " + brand + ", termasuk langganan dan pembayaran.", canonical: "/syarat", og: true}
 		h1("Syarat Layanan")
+		para(m.description)
 		nav()
 	case p == "/hapus-akun":
-		m = seoMeta{title: "Hapus akun · " + brand, description: "Cara meminta penghapusan akun dan data " + brand + " dari web atau aplikasi HP.", canonical: "/hapus-akun"}
+		m = seoMeta{title: "Hapus akun · " + brand, description: "Cara meminta penghapusan akun dan data " + brand + " dari web atau aplikasi HP.", canonical: "/hapus-akun", og: true}
 		h1("Hapus akun " + brand)
 		para(m.description)
 		nav()
 	case p == "/penguji":
-		m = seoMeta{title: "Jadi penguji aplikasi · " + brand, description: "Bantu uji aplikasi kasir " + brand + " di Google Play: gabung grup penguji, ketuk Jadi penguji, lalu pasang aplikasinya.", canonical: "/penguji"}
+		m = seoMeta{title: "Jadi penguji aplikasi · " + brand, description: "Bantu uji aplikasi kasir " + brand + " di Google Play: gabung grup penguji, ketuk Jadi penguji, lalu pasang aplikasinya.", canonical: "/penguji", og: true}
 		h1("Jadi penguji aplikasi " + brand)
 		para(m.description)
 		nav()
 	case p == "/unduh":
-		m = seoMeta{title: "Unduh aplikasi · " + brand, description: "Aplikasi kasir dan antrean " + brand + " untuk HP dan tablet Android dan iPhone/iPad.", canonical: "/unduh"}
-		h1(m.title)
+		stores := core.StoreLinks()
+		play, _ := stores["play"].(string)
+		appStore, _ := stores["appStore"].(string)
+		where := []string{}
+		if play != "" || core.AndroidDownload() != nil {
+			where = append(where, "HP dan tablet Android")
+		}
+		if appStore != "" {
+			where = append(where, "iPhone dan iPad")
+		}
+		d := "Aplikasi kasir dan antrean " + brand
+		if len(where) > 0 {
+			d += " untuk " + strings.Join(where, " serta ")
+		}
+		m = seoMeta{title: "Unduh aplikasi · " + brand, description: d + ". Kasir tetap jalan walau internet mati, cetak struk ke printer Bluetooth, dan scan barcode dengan kamera.", canonical: "/unduh", og: true}
+		h1(brand + " di HP dan tablet")
 		para(m.description)
+		body.WriteString("<ul>")
+		if play != "" {
+			link(play, "Unduh di Google Play")
+		}
+		if appStore != "" {
+			link(appStore, "Unduh di App Store")
+		}
+		body.WriteString("</ul>")
 		nav()
 	default:
-		return "", "", false
+		return "", "", 0
 	}
 	out := `<div class="mx-auto max-w-3xl px-4 py-10">` + body.String() + `</div>`
-	return m.head(base, brand, b.LogoURL), out, true
+	return m.head(base, brand, b.LogoURL), out, 200
+}
+
+// guideArticleTitle: judul artikel panduan, sama dengan useArticleTitle di web/src/pages/public/panduan-artikel.tsx.
+func guideArticleTitle(title, brand string) string {
+	t := []rune(title)
+	if len(t) > 70 {
+		t = append(t[:69], '…')
+	}
+	return string(t) + " · Panduan " + brand
 }
 
 // guidePublic: artikel yang terlihat tanpa login (sama dengan visibleTo(a, null) di lib/guide).

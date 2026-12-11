@@ -31,7 +31,8 @@ func (s *Server) landingEnabled() bool {
 func (s *Server) robotsTxt(c *gin.Context) {
 	base := publicBaseURL(c)
 	c.Header("Cache-Control", "public, max-age=3600")
-	c.String(200, "User-Agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /antrean/tiket/\nDisallow: /kios-antrean\n\nHost: "+base+"\nSitemap: "+base+"/sitemap.xml\n")
+	// Tanpa baris "Host:" (bukan standar; Google mengabaikannya dan validator menandainya sebagai galat).
+	c.String(200, "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /antrean/tiket/\nDisallow: /kios-antrean\n\nSitemap: "+base+"/sitemap.xml\n")
 }
 
 func (s *Server) sitemapXML(c *gin.Context) {
@@ -40,7 +41,7 @@ func (s *Server) sitemapXML(c *gin.Context) {
 	if s.landingEnabled() {
 		paths = append(paths, "/")
 	}
-	paths = append(paths, "/harga", "/unduh", "/panduan")
+	paths = append(paths, "/harga", "/register", "/unduh", "/panduan")
 	for _, a := range s.store.Guide().Articles {
 		if content.VisibleTo(a, "") {
 			paths = append(paths, "/panduan/"+url.PathEscape(a.Slug))
@@ -61,5 +62,5 @@ func (s *Server) sitemapXML(c *gin.Context) {
 	}
 	b.WriteString("</urlset>\n")
 	c.Header("Cache-Control", "public, max-age=3600")
-	c.Data(200, "application/xml; charset=utf-8", []byte(b.String()))
+	writeCompressed(c, 200, "application/xml; charset=utf-8", []byte(b.String()), "")
 }

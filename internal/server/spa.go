@@ -111,6 +111,11 @@ func (s *Server) spa(c *gin.Context) {
 		return
 	}
 	clean := path.Clean("/" + p)
+	// Manifest build Vite (.vite/manifest.json) hanya untuk server, bukan untuk dibuka dari luar.
+	if strings.HasPrefix(clean, "/.vite/") {
+		c.String(404, "Tidak ditemukan")
+		return
+	}
 	if clean != "/" && clean != "/index.html" {
 		name := strings.TrimPrefix(clean, "/")
 		if b, err := fs.ReadFile(distFS, name); err == nil {
@@ -118,12 +123,14 @@ func (s *Server) spa(c *gin.Context) {
 			if typ == "" {
 				typ = "application/octet-stream"
 			}
+			key := ""
 			if strings.HasPrefix(name, "assets/") {
 				c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				key = name // nama berkas memuat hash isi: hasil kompresi boleh disimpan
 			} else {
 				c.Header("Cache-Control", "public, max-age=3600")
 			}
-			c.Data(200, typ, b)
+			writeCompressed(c, 200, typ, b, key)
 			return
 		}
 		// Berkas aset yang tidak ada: 404 (jangan kirim index.html sebagai JS/CSS).
@@ -141,25 +148,43 @@ func (s *Server) spa(c *gin.Context) {
 		c.Redirect(http.StatusTemporaryRedirect, to)
 		return
 	}
-	head, body := s.seoFor(c, clean)
+	head, body, status := s.seoFor(c, clean)
 	out := bytes.Replace(indexRaw, []byte("<title>Kasir</title>"), []byte(head), 1)
+	out = bytes.Replace(out, []byte("<!--seo-->"), []byte(routePreload(clean)), 1)
 	out = bytes.Replace(out, []byte("<!--ssr-->"), []byte(body), 1)
 	c.Header("Cache-Control", "no-cache")
-	c.Data(200, "text/html; charset=utf-8", out)
+	writeCompressed(c, status, "text/html; charset=utf-8", out, "")
 }
 
 // seoFor: judul dan isi untuk mesin pencari. Halaman aplikasi (di balik login) cukup judul brand dan noindex.
-func (s *Server) seoFor(c *gin.Context, p string) (head, body string) {
+// Alamat yang tidak dikenal aplikasi web (halaman "tidak ditemukan") dijawab 404, bukan 200, supaya Google tidak
+// menganggapnya halaman kosong (soft 404).
+func (s *Server) seoFor(c *gin.Context, p string) (head, body string, status int) {
 	brand := s.store.Brand().Name
-	if h, b, ok := s.publicSEO(c, p, brand); ok {
-		return h, b
+	if h, b, st := s.publicSEO(c, p, brand); st != 0 {
+		return h, b, st
 	}
 	b := s.store.Brand()
+	base := publicBaseURL(c)
 	// Halaman masuk/daftar boleh diindeks (sama dengan Next); halaman lain (di balik login, antrean) noindex.
 	if t, ok := authTitles[p]; ok {
-		return seoMeta{title: t + " | " + brand}.head(publicBaseURL(c), brand, b.LogoURL), ""
+		m := seoMeta{title: t + " | " + brand}
+		switch p {
+		case "/login":
+			m.canonical, m.description = p, "Masuk ke "+brand+" untuk membuka kasir, stok, dan laporan usahamu."
+		case "/register":
+			m.canonical, m.og = p, true
+			m.description = "Daftarkan usahamu di " + brand + ", pilih jenis usaha, dan coba semua fitur aplikasi kasir " + itoa(s.store.TrialDays()) + " hari."
+		default:
+			m.noindex = true
+		}
+		return m.head(base, brand, b.LogoURL), "", 200
 	}
-	return seoMeta{title: brand, noindex: true}.head(publicBaseURL(c), brand, b.LogoURL), ""
+	status = 200
+	if !knownRoute(p) {
+		status = 404
+	}
+	return seoMeta{title: brand, noindex: true}.head(base, brand, b.LogoURL), "", status
 }
 
 var authTitles = map[string]string{
