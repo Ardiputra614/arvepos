@@ -265,6 +265,8 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, int
 		link("/kontak", "Kontak")
 		link("/privasi", "Kebijakan Privasi")
 		link("/syarat", "Syarat Layanan")
+		link("/refund", "Kebijakan Refund")
+		link("/faq", "FAQ")
 		body.WriteString("</ul></nav>")
 	}
 	str := func(m map[string]any, k string) string { v, _ := m[k].(string); return v }
@@ -523,6 +525,16 @@ func (s *Server) publicSEO(c *gin.Context, p, brand string) (string, string, int
 	case p == "/syarat":
 		m = seoMeta{title: "Syarat Layanan · " + brand, description: "Syarat dan ketentuan memakai layanan aplikasi kasir " + brand + ", termasuk langganan dan pembayaran.", canonical: "/syarat", og: true}
 		h1("Syarat Layanan")
+		para(m.description)
+		nav()
+	case p == "/refund":
+		m = seoMeta{title: "Kebijakan Refund · " + brand, description: "Kapan pembayaran langganan " + brand + " bisa dikembalikan, cara mengajukan refund, dan berapa lama prosesnya.", canonical: "/refund", og: true}
+		h1("Kebijakan Refund")
+		para(m.description)
+		nav()
+	case p == "/faq":
+		m = seoMeta{title: "FAQ · " + brand, description: "Jawaban pertanyaan umum tentang aplikasi kasir " + brand + ": trial, paket, pembayaran, refund, data, dan bantuan.", canonical: "/faq", og: true}
+		h1("Pertanyaan umum (FAQ)")
 		para(m.description)
 		nav()
 	case p == "/hapus-akun":
