@@ -33,6 +33,24 @@ Salin `.env` dari versi Next (jangan ketik ulang). Variabel tambahan:
 | `PORT` | Port server (default `3000`) |
 | `HOST` | Alamat listen. Pakai `127.0.0.1` kalau di balik nginx |
 | `DISABLE_SUBSCRIPTION_JOBS=1` | Matikan tugas berkala (hanya satu proses yang boleh menjalankannya) |
+| `ARVE_AGENT_REPORT_URL` | Alamat penerima laporan ARVE Agent, mis. `https://agent.domainmu/api/v1/reports/ingest` (kosong = tidak kirim) |
+| `ARVE_AGENT_REPORT_TOKEN` | Token `arvr_...` dari ARVE Agent (`arve laporan add arvepos "ARVEPoS"`) |
+| `ARVE_AGENT_REPORT_TENANT` | Opsional: slug satu toko yang rinciannya ikut dikirim |
+
+### Laporan harian ke ARVE Agent
+
+Bila `ARVE_AGENT_REPORT_URL` dan `ARVE_AGENT_REPORT_TOKEN` diisi, server mengirim ringkasan hari kemarin
+dan lusa (WIB) sekali sehari ke ARVE Agent, dengan tanda tangan HMAC. Tugasnya berjalan tiap 30 menit
+dan mencoba lagi bila gagal; penerima menimpa laporan bertanggal sama, jadi kiriman ulang aman.
+
+Isi laporan (`kind` = `daily_summary`, skema `arvepos.daily.v1`) hanya angka gabungan seluruh platform:
+toko baru, total, dan aktif (per paket dan jenis usaha), jumlah transaksi, omzet, diskon, metode bayar,
+langganan lunas per paket, serta topup per status dan labanya. Tidak ada nama toko, nama pelanggan,
+nomor HP, alamat, atau email. Bila `ARVE_AGENT_REPORT_TENANT` diisi slug toko, ikut dikirim rincian toko
+itu saja: penjualan kotor, diskon, bersih, laba kotor, metode bayar, 10 produk terlaris, dan stok menipis.
+
+Alamat harus `https` (http hanya untuk `localhost`). Tugas ini ikut mati bila `DISABLE_SUBSCRIPTION_JOBS=1`.
+Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 
 ## Jalankan
 
