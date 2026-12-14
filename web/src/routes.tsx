@@ -88,6 +88,8 @@ const routeTree = [
       },
       { path: "/privasi", element: L(() => import("@/pages/public/privasi")) },
       { path: "/syarat", element: L(() => import("@/pages/public/syarat")) },
+      { path: "/refund", element: L(() => import("@/pages/public/refund")) },
+      { path: "/faq", element: L(() => import("@/pages/public/faq")) },
       { path: "/unduh", element: L(() => import("@/pages/public/unduh")) },
       // Dialihkan di server (ANTREAN_PRODUCT_URL atau beranda); muat ulang penuh agar redirect server berjalan.
       { path: "/solusi/antrean", element: <ServerRedirect /> },

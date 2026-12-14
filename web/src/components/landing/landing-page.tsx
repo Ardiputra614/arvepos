@@ -364,13 +364,14 @@ export function LandingPage({ content: c, theme, brand, plans, trialDays, appHre
           </FooterCol>
           <FooterCol title="Bantuan">
             <Link href="/panduan">Panduan</Link>
-            {visible("faq") ? <a href="#faq">FAQ</a> : null}
+            <Link href="/faq">FAQ</Link>
             <Link href="/kontak">Kontak</Link>
             <Link href="/login">Masuk</Link>
           </FooterCol>
           <FooterCol title="Legal">
             <Link href="/privasi">Kebijakan Privasi</Link>
             <Link href="/syarat">Syarat Layanan</Link>
+            <Link href="/refund">Kebijakan Refund</Link>
           </FooterCol>
         </div>
         <div className="mx-auto mt-12 flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-2 border-t border-[var(--lp-line)] pt-6 text-xs text-[var(--lp-muted)]">

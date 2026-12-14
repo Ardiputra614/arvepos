@@ -79,6 +79,8 @@ var publicRouteSources = []struct {
 	{func(p string) bool { return p == "/unduh" }, []string{"src/pages/public/unduh.tsx"}},
 	{func(p string) bool { return p == "/privasi" }, []string{"src/pages/public/privasi.tsx"}},
 	{func(p string) bool { return p == "/syarat" }, []string{"src/pages/public/syarat.tsx"}},
+	{func(p string) bool { return p == "/refund" }, []string{"src/pages/public/refund.tsx"}},
+	{func(p string) bool { return p == "/faq" }, []string{"src/pages/public/faq.tsx"}},
 	{func(p string) bool { return p == "/panduan" }, []string{"src/pages/public/guide-layout.tsx", "src/pages/public/panduan.tsx"}},
 	{func(p string) bool { return strings.HasPrefix(p, "/panduan/") && strings.Count(p, "/") == 2 }, []string{"src/pages/public/guide-layout.tsx", "src/pages/public/panduan-artikel.tsx"}},
 	{func(p string) bool { return p == "/kontak" }, []string{"src/pages/public/guide-layout.tsx", "src/pages/public/kontak.tsx"}},
@@ -152,7 +154,7 @@ func routePreload(p string) string {
 // spaRoutes: pola alamat aplikasi web (web/src/routes.tsx, dicek oleh TestSpaRoutesMatchRouter). Alamat lain
 // menampilkan halaman "tidak ditemukan" di browser dan dijawab 404 oleh server.
 var spaRoutes = []string{
-	"/", "/harga", "/panduan", "/kontak", "/hapus-akun", "/penguji", "/panduan/:slug", "/privasi", "/syarat", "/unduh",
+	"/", "/harga", "/panduan", "/kontak", "/hapus-akun", "/penguji", "/panduan/:slug", "/privasi", "/syarat", "/refund", "/faq", "/unduh",
 	"/solusi/antrean", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email",
 	"/dashboard", "/categories", "/materials", "/notifications", "/operations", "/customers", "/users", "/audit",
 	"/stock", "/akun", "/notes", "/notes/:id", "/pos", "/sales", "/sales/:id", "/receivables", "/purchases", "/promos",

@@ -47,7 +47,7 @@ func (s *Server) sitemapXML(c *gin.Context) {
 			paths = append(paths, "/panduan/"+url.PathEscape(a.Slug))
 		}
 	}
-	paths = append(paths, "/kontak", "/privasi", "/syarat", "/hapus-akun")
+	paths = append(paths, "/kontak", "/faq", "/privasi", "/syarat", "/refund", "/hapus-akun")
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
 	seen := map[string]bool{}

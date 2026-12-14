@@ -4,21 +4,23 @@ import { BrandLogo } from "@/components/brand-logo";
 import type { LegalInfo } from "@/lib/legal";
 
 // Kerangka halaman hukum: judul, tanggal berlaku, daftar isi, isi, dan kontak.
-export function LegalPage({ title, info, logoUrl, sections, children }: { title: string; info: LegalInfo; logoUrl: string | null; sections: { id: string; title: string }[]; children: ReactNode }) {
+export function LegalPage({ title, info, logoUrl, sections, children, meta }: { title: string; info: LegalInfo; logoUrl: string | null; sections: { id: string; title: string }[]; children: ReactNode; meta?: ReactNode }) {
   return (
     <main className="min-h-screen bg-paper text-ink">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-4 py-5">
         <Link href="/" aria-label={info.brand}>
           <BrandLogo name={info.brand} logoUrl={logoUrl} size="sm" />
         </Link>
-        <nav className="flex gap-4 text-sm font-semibold">
+        <nav className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm font-semibold">
           <Link href="/privasi" className="hover:underline">Privasi</Link>
           <Link href="/syarat" className="hover:underline">Syarat</Link>
+          <Link href="/refund" className="hover:underline">Refund</Link>
+          <Link href="/faq" className="hover:underline">FAQ</Link>
         </nav>
       </header>
       <article className="mx-auto max-w-3xl px-4 pb-20">
         <h1 className="text-3xl font-black tracking-tight sm:text-4xl">{title}</h1>
-        <p className="mt-2 text-sm text-muted">Berlaku sejak {info.effectiveDate} · {info.company}</p>
+        <p className="mt-2 text-sm text-muted">{meta ?? <>Berlaku sejak {info.effectiveDate} · {info.company}</>}</p>
         <nav aria-label="Daftar isi" className="mt-6 rounded-2xl border border-line bg-surface p-4 text-sm">
           <p className="mb-2 font-bold">Daftar isi</p>
           <ol className="list-decimal space-y-1 pl-5">
