@@ -15,7 +15,9 @@ import (
 //   - tiap 30 detik: cek status topup PENDING ke VIP-Reseller;
 //   - tiap 10 menit (mulai 15 detik): salin katalog produk VIP;
 //   - tiap 15 menit (mulai 20 detik): saldo VIP-Reseller;
-//   - tiap 2 menit: cocokkan tagihan langganan dan isi saldo topup dengan iPaymu.
+//   - tiap 2 menit: cocokkan tagihan langganan dan isi saldo topup dengan iPaymu;
+//   - tiap 30 menit (mulai 45 detik): ringkasan harian ke ARVE Agent, sekali sehari, hanya bila
+//     ARVE_AGENT_REPORT_URL dan ARVE_AGENT_REPORT_TOKEN diisi.
 // Matikan dengan DISABLE_SUBSCRIPTION_JOBS=1 (mis. bila menjalankan beberapa proses server).
 
 var jobsOnce sync.Once
@@ -60,6 +62,11 @@ func (s *Server) StartJobs() {
 				return
 			}
 			st.CheckVipBalance(nil, core.Now())
+		})
+		every(45*time.Second, 30*time.Minute, "laporan-agent", func() {
+			if err := st.SendArveReports(core.Now()); err != nil {
+				slog.Error("[laporan-agent] kirim ringkasan gagal", "err", err)
+			}
 		})
 		every(2*time.Minute, 2*time.Minute, "ipaymu", func() {
 			now := core.Now()
