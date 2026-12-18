@@ -71,9 +71,9 @@ func TestAPIErrorPlanLimitMessage(t *testing.T) {
 	}
 }
 
-// Checkout paket dari aplikasi ditolak sebelum tagihan iPaymu dibuat (aplikasi lama tanpa X-App-Build juga).
+// Checkout paket dari aplikasi versi Google Play ditolak sebelum tagihan iPaymu dibuat.
 func TestAppBillingCheckoutRefused(t *testing.T) {
-	for _, h := range []map[string]string{{"X-App-Build": "50", "Authorization": "Bearer tok"}, {"Authorization": "Bearer tok"}} {
+	for _, h := range []map[string]string{{"X-App-Build": "50", "X-App-Store": "play", "Authorization": "Bearer tok"}, {"X-App-Store": "Play"}} {
 		c, w := appCtx(h)
 		(&Server{}).apiBillingCheckout(c)
 		code, msg := errMessage(t, w)
@@ -82,6 +82,16 @@ func TestAppBillingCheckoutRefused(t *testing.T) {
 		}
 		if strings.Contains(strings.ToLower(msg), "http") || strings.Contains(msg, ".com") {
 			t.Errorf("pesan menyebut situs: %q", msg)
+		}
+	}
+}
+
+// APK unduhan web (X-App-Build tanpa X-App-Store: play) tidak ditolak di gerbang Play Store.
+func TestWebAPKCheckoutNotRefusedAsPlay(t *testing.T) {
+	for _, h := range []map[string]string{{"X-App-Build": "43", "Authorization": "Bearer tok"}, {"X-App-Store": "web"}, nil} {
+		c, _ := appCtx(h)
+		if isPlayStoreApp(c) {
+			t.Errorf("%v dianggap versi Play", h)
 		}
 	}
 }

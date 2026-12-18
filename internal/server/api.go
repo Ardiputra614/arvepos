@@ -64,6 +64,12 @@ func isAppRequest(c *gin.Context) bool {
 	return appBuildOf(c) > 0 || bearerRe.MatchString(c.GetHeader("Authorization"))
 }
 
+// isPlayStoreApp: aplikasi versi Google Play, yang mengirim header X-App-Store: play. APK unduhan web memakai nomor
+// build yang sama tapi tidak mengirim header ini.
+func isPlayStoreApp(c *gin.Context) bool {
+	return strings.EqualFold(strings.TrimSpace(c.GetHeader("X-App-Store")), "play")
+}
+
 func updateRequired(c *gin.Context) bool {
 	min := minAppBuild()
 	return min > 0 && appBuildOf(c) < min
