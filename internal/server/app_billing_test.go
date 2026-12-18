@@ -95,3 +95,16 @@ func TestWebAPKCheckoutNotRefusedAsPlay(t *testing.T) {
 		}
 	}
 }
+
+func TestAppSafeNotifications(t *testing.T) {
+	full := "Langganan Toko A berakhir besok, pada 26 Des 2026, 10.00. Perpanjang di Pengaturan › Langganan supaya semua fitur tetap aktif."
+	data := map[string]any{"items": []map[string]any{{"id": "1", "message": full}, {"id": "2", "message": "Halo."}}}
+	appSafeNotifications(data)
+	items := data["items"].([]map[string]any)
+	if got := items[0]["message"]; got != "Langganan Toko A berakhir besok, pada 26 Des 2026, 10.00." {
+		t.Errorf("pengingat: %q", got)
+	}
+	if got := items[1]["message"]; got != "Halo." {
+		t.Errorf("pesan biasa berubah: %q", got)
+	}
+}
