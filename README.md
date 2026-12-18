@@ -63,6 +63,7 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - File `.env`, `.env.neon`, dan binary (`pos`, `pos.pre-*`) **tidak di-commit** ke repo.
 - Database SQLite sama dengan versi Next, migrasi sama sampai `0027`.
 - API `/api/v1` sama dengan versi Next, jadi APK lama tidak perlu di-update.
+- Program bantu cetak Windows (`cmd/cetak-windows`, `arvepos-cetak.exe`) tidak ditawarkan di halaman nota, karena file `.exe` tanpa tanda tangan digital sering diperingatkan Windows/antivirus. Toko memakai cetak lewat browser atau USB. Bila ada toko yang butuh, kirim file-nya langsung (masih bisa diunduh dari `/unduh/cetak-windows` bila file ada di `DOWNLOAD_DIR`); bagian "Windows: ARVEPoS Cetak" di halaman nota muncul sendiri begitu programnya berjalan.
 
 ## Repo
 

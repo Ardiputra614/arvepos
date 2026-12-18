@@ -13,7 +13,8 @@ export function NotaButtons({ saleId }: { saleId: string }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
   const [info, setInfo] = useState<PrinterInfo>();
   const base = `/api/receipt/${encodeURIComponent(saleId)}`;
-  // Windows: lewat program bantu "ARVEPoS Cetak" (browser tidak bisa mengirim langsung ke printer USB di Windows).
+  // Windows: lewat program bantu "ARVEPoS Cetak" bila sudah berjalan di komputer kasir (browser tidak bisa mengirim
+  // langsung ke printer USB di Windows). Tanpa program itu, toko memakai dialog cetak browser.
   const [win, setWin] = useState(false);
   const [helper, setHelper] = useState<HelperStatus | null>();
   const [strukPrinter, setStrukPrinter] = useState("");
@@ -115,45 +116,33 @@ export function NotaButtons({ saleId }: { saleId: string }) {
         <a href={`${base}?doc=nota&as=html`} target="_blank" rel="noreferrer" className="rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-paper">Lihat nota</a>
       </div>
       <p className="mt-2 text-xs text-muted">Kertas sambung 9,5 × 5,5 inci (setengah folio, bisa rangkap NCR), 12 barang per lembar. Di dialog cetak pilih ukuran kertas itu dan margin &quot;Tidak ada&quot;.</p>
-      {win ? (
+      {/* Bagian ARVEPoS Cetak hanya muncul bila programnya sudah berjalan di komputer ini (file dikirim admin langsung ke toko).
+          Tautan unduhan .exe tidak dipajang: file tanpa tanda tangan digital sering diperingatkan Windows/antivirus. */}
+      {win && helper ? (
         <div className="mt-3 border-t border-line pt-3" data-testid="win-print">
           <p className="mb-2 font-medium">Windows: cetak lewat ARVEPoS Cetak (tanpa driver pabrikan)</p>
-          {helper ? (
-            <div className="space-y-2">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label>
-                  <span className="mb-1 block">Printer struk (termal)</span>
-                  <select aria-label="Printer struk" value={strukPrinter} onChange={(e) => { setStrukPrinter(e.target.value); savePrinter("struk", e.target.value); }} className="w-full rounded-md border border-line bg-surface px-2 py-2">
-                    {helper.printers.map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
-                <label>
-                  <span className="mb-1 block">Printer nota besar (dot matrix)</span>
-                  <select aria-label="Printer nota besar" value={notaPrinter} onChange={(e) => { setNotaPrinter(e.target.value); savePrinter("nota", e.target.value); }} className="w-full rounded-md border border-line bg-surface px-2 py-2">
-                    {helper.printers.map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
-              </div>
-              {helper.printers.length === 0 ? <p className="text-danger">Belum ada printer terpasang di Windows. Pasang dulu dengan driver bawaan &quot;Generic / Text Only&quot; (lihat panduan).</p> : null}
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" disabled={!!busy || !strukPrinter} onClick={() => void viaHelper("struk")}>{busy === "w-struk" ? "Mengirim…" : "Cetak struk"}</Button>
-                <Button variant="secondary" disabled={!!busy || !notaPrinter} onClick={() => void viaHelper("nota")}>{busy === "w-nota" ? "Mengirim…" : "Cetak nota besar"}</Button>
-                <Button variant="secondary" disabled={!!busy || !notaPrinter} onClick={() => void viaHelper("surat-jalan")}>{busy === "w-surat-jalan" ? "Mengirim…" : "Cetak surat jalan"}</Button>
-              </div>
+          <div className="space-y-2">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label>
+                <span className="mb-1 block">Printer struk (termal)</span>
+                <select aria-label="Printer struk" value={strukPrinter} onChange={(e) => { setStrukPrinter(e.target.value); savePrinter("struk", e.target.value); }} className="w-full rounded-md border border-line bg-surface px-2 py-2">
+                  {helper.printers.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <label>
+                <span className="mb-1 block">Printer nota besar (dot matrix)</span>
+                <select aria-label="Printer nota besar" value={notaPrinter} onChange={(e) => { setNotaPrinter(e.target.value); savePrinter("nota", e.target.value); }} className="w-full rounded-md border border-line bg-surface px-2 py-2">
+                  {helper.printers.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
             </div>
-          ) : helper === null ? (
-            <div className="space-y-2">
-              <p>Program <b>ARVEPoS Cetak</b> belum berjalan di komputer ini.</p>
-              <ol className="list-decimal space-y-0.5 pl-5">
-                <li><a className="font-semibold underline" href="/unduh/cetak-windows">Unduh arvepos-cetak.exe</a>, lalu jalankan (biarkan jendelanya terbuka).</li>
-                <li>Pasang printer di Windows dengan driver bawaan &quot;Generic / Text Only&quot; (tanpa unduh driver).</li>
-                <li>Kalau browser bertanya izin mengakses perangkat di jaringan lokal, pilih Izinkan.</li>
-              </ol>
-              <Button variant="secondary" onClick={() => void checkHelper()}>Cek lagi</Button>
+            {helper.printers.length === 0 ? <p className="text-danger">Belum ada printer terpasang di Windows. Pasang dulu dengan driver bawaan &quot;Generic / Text Only&quot; (lihat panduan).</p> : null}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" disabled={!!busy || !strukPrinter} onClick={() => void viaHelper("struk")}>{busy === "w-struk" ? "Mengirim…" : "Cetak struk"}</Button>
+              <Button variant="secondary" disabled={!!busy || !notaPrinter} onClick={() => void viaHelper("nota")}>{busy === "w-nota" ? "Mengirim…" : "Cetak nota besar"}</Button>
+              <Button variant="secondary" disabled={!!busy || !notaPrinter} onClick={() => void viaHelper("surat-jalan")}>{busy === "w-surat-jalan" ? "Mengirim…" : "Cetak surat jalan"}</Button>
             </div>
-          ) : (
-            <p className="text-muted">Memeriksa ARVEPoS Cetak…</p>
-          )}
+          </div>
         </div>
       ) : null}
       <div className="mt-3 border-t border-line pt-3">

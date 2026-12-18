@@ -48,7 +48,7 @@ export function osName(): Os {
 export function busyMessage(): string {
   switch (osName()) {
     case "windows":
-      return "Windows memegang printer ini lewat drivernya, jadi browser tidak bisa mengirim langsung. Pakai bagian \"Windows: ARVEPoS Cetak\" di atas, atau tombol Cetak biasa.";
+      return "Windows memegang printer ini lewat drivernya, jadi browser tidak bisa mengirim langsung. Pakai tombol Nota besar, Surat jalan, atau Cetak biasa lewat dialog cetak browser.";
     case "android":
       return "Printer sedang dipakai aplikasi lain di HP ini (misalnya aplikasi ARVEPoS, RawBT, atau aplikasi printer lain). Tutup aplikasi itu sampai benar-benar keluar, cabut lalu pasang lagi kabel OTG, lalu coba lagi. Bila aplikasi ARVEPoS terpasang, lebih mudah cetak dari aplikasinya.";
     case "chromeos":
@@ -76,10 +76,10 @@ export function describePrinter(d: { vendorId: number; productId: number; manufa
   const advice: string[] = [];
   if (kind === "thermal") {
     advice.push("Jenis: printer struk termal (ESC/POS). Cocok untuk struk 58/80 mm.");
-    advice.push(win ? "Di Windows: pasang sebagai printer dengan driver bawaan \"Generic / Text Only\" (tanpa unduh), lalu cetak lewat bagian \"Windows: ARVEPoS Cetak\" di halaman nota." : "Pakai tombol \"USB: struk\". Tidak perlu driver. Bila muncul pesan printer sedang dipakai, ikuti petunjuk di pesan itu.");
+    advice.push(win ? "Di Windows: pasang printernya di Windows (driver yang dipasang Windows saat dicolok, atau driver pabrikan), lalu pakai tombol Cetak biasa lewat dialog cetak browser." : "Pakai tombol \"USB: struk\". Tidak perlu driver. Bila muncul pesan printer sedang dipakai, ikuti petunjuk di pesan itu.");
   } else if (kind === "dotmatrix") {
     advice.push("Jenis: printer dot matrix (ESC/P). Cocok untuk nota besar rangkap dan surat jalan.");
-    advice.push(win ? "Di Windows: pasang dengan driver bawaan \"Generic / Text Only\" (tanpa unduh), lalu cetak lewat bagian \"Windows: ARVEPoS Cetak\" di halaman nota." : "Pakai tombol \"USB: nota besar\" atau \"USB: surat jalan\". Tidak perlu driver.");
+    advice.push(win ? "Di Windows: pasang printernya di Windows, lalu pakai tombol Nota besar atau Surat jalan lewat dialog cetak browser." : "Pakai tombol \"USB: nota besar\" atau \"USB: surat jalan\". Tidak perlu driver.");
   } else if (kind === "page") {
     advice.push("Jenis: printer inkjet/laser. Tidak bisa dikirimi data mentah; perlu driver dari sistem (Windows biasanya memasang sendiri saat dicolok).");
     advice.push("Pakai tombol Nota besar atau Cetak struk lewat dialog cetak browser.");
@@ -87,7 +87,7 @@ export function describePrinter(d: { vendorId: number; productId: number; manufa
     advice.push("Jenis: printer label. Belum didukung untuk struk atau nota.");
   } else {
     advice.push("Jenis belum dikenali dari nama perangkat.");
-    advice.push(win ? "Coba pasang dengan driver bawaan Windows \"Generic / Text Only\", lalu coba cetak lewat \"Windows: ARVEPoS Cetak\"." : "Coba tombol \"USB: struk\" (printer kecil) atau \"USB: nota besar\" (dot matrix). Kalau keluar huruf acak, printer ini butuh driver pabrikan.");
+    advice.push(win ? "Di Windows: pasang printernya di Windows, lalu coba tombol Cetak biasa atau Nota besar lewat dialog cetak browser." : "Coba tombol \"USB: struk\" (printer kecil) atau \"USB: nota besar\" (dot matrix). Kalau keluar huruf acak, printer ini butuh driver pabrikan.");
   }
   return { vendorId: d.vendorId, productId: d.productId, vendor, name, kind, advice };
 }
