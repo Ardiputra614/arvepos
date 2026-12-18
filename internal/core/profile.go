@@ -112,7 +112,7 @@ func (s *Store) SubscriptionInfoFor(u *CurrentUser, t *Tenant, now time.Time) Su
 		_ = s.DB.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND created_at >= ?`, t.ID, StartOfWibDay(DayKey(now)).Unix()).Scan(&info.SalesToday)
 	}
 	if u.Locked {
-		m := SeatLockedMessage
+		m := SeatLockedMessageApp // data ini hanya untuk aplikasi HP: tanpa ajakan naik paket
 		info.LockedReason = &m
 	}
 	info.Plan, info.Fallback = s.planRules(plan), s.planRules(s.FreePlan())

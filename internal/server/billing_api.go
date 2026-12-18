@@ -33,6 +33,13 @@ func (s *Server) apiBilling(c *gin.Context) {
 }
 
 func (s *Server) apiBillingCheckout(c *gin.Context) {
+	// Aplikasi versi Google Play tidak boleh membuat tagihan iPaymu untuk paket: tolak tanpa menyebut situs lain.
+	// APK unduhan web (header X-App-Build yang sama, tanpa X-App-Store: play) tetap bisa membayar. Checkout web
+	// (aksi web billing) dan callback iPaymu tidak terpengaruh.
+	if isPlayStoreApp(c) {
+		apiError(c, 403, "not_available_in_app", core.AppCheckoutMessage)
+		return
+	}
 	a := s.authenticate(c, core.PermSettingsManage)
 	if a == nil {
 		return

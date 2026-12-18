@@ -27,6 +27,10 @@ const (
 )
 
 func apiError(c *gin.Context, status int, code, message string) {
+	if isAppRequest(c) {
+		// Aplikasi HP (Google Play): pesan batas paket tanpa ajakan naik paket. Web tetap memakai pesan lengkap.
+		message = core.AppSafeMessage(message)
+	}
 	c.AbortWithStatusJSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
 }
 
@@ -52,6 +56,18 @@ func appBuildOf(c *gin.Context) int {
 		return 0
 	}
 	return n
+}
+
+// isAppRequest: permintaan dari aplikasi HP, yaitu membawa token perangkat (Authorization: Bearer) atau header
+// X-App-Build. Web memakai cookie sesi tanpa keduanya.
+func isAppRequest(c *gin.Context) bool {
+	return appBuildOf(c) > 0 || bearerRe.MatchString(c.GetHeader("Authorization"))
+}
+
+// isPlayStoreApp: aplikasi versi Google Play, yang mengirim header X-App-Store: play. APK unduhan web memakai nomor
+// build yang sama tapi tidak mengirim header ini.
+func isPlayStoreApp(c *gin.Context) bool {
+	return strings.EqualFold(strings.TrimSpace(c.GetHeader("X-App-Store")), "play")
 }
 
 func updateRequired(c *gin.Context) bool {
