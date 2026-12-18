@@ -63,6 +63,9 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - File `.env`, `.env.neon`, dan binary (`pos`, `pos.pre-*`) **tidak di-commit** ke repo.
 - Database SQLite sama dengan versi Next, migrasi sama sampai `0027`.
 - API `/api/v1` sama dengan versi Next, jadi APK lama tidak perlu di-update.
+- Aplikasi HP (versi Google Play) tidak diarahkan ke pembayaran di luar Google Play. Permintaan dari aplikasi dikenali dari token perangkat (`Authorization: Bearer`) atau header `X-App-Build`:
+  - Pesan batas paket dikirim tanpa ajakan "Naikkan paket di Pengaturan › Langganan" (mis. cukup "Varian produk ... tidak termasuk paket Basic."). Web tetap menampilkan pesan lengkap.
+  - `POST /api/v1/billing/checkout` dari aplikasi ditolak (403 `not_available_in_app`, "Pembelian paket tidak tersedia di aplikasi."), jadi aplikasi tidak bisa membuat tagihan iPaymu untuk paket. Checkout paket lewat web dan callback iPaymu tidak berubah.
 - Program bantu cetak Windows (`cmd/cetak-windows`, `arvepos-cetak.exe`) tidak ditawarkan di halaman nota, karena file `.exe` tanpa tanda tangan digital sering diperingatkan Windows/antivirus. Toko memakai cetak lewat browser atau USB. Bila ada toko yang butuh, kirim file-nya langsung (masih bisa diunduh dari `/unduh/cetak-windows` bila file ada di `DOWNLOAD_DIR`); bagian "Windows: ARVEPoS Cetak" di halaman nota muncul sendiri begitu programnya berjalan.
 
 ## Repo
