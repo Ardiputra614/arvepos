@@ -342,6 +342,8 @@ func (s *Server) downloadAndroid(c *gin.Context) {
 
 // downloadPrintHelper: GET /unduh/cetak-windows. Program bantu cetak untuk Windows (arvepos-cetak.exe), ditaruh admin
 // di folder unduhan (DOWNLOAD_DIR) berdampingan dengan APK.
+// Tautannya sengaja tidak dipajang di web (file .exe tanpa tanda tangan digital sering diperingatkan Windows/antivirus);
+// admin bisa mengirim alamat ini atau file-nya langsung ke toko yang butuh.
 func (s *Server) downloadPrintHelper(c *gin.Context) {
 	f, err := os.Open(filepath.Join(core.DownloadDir(), "arvepos-cetak.exe"))
 	if err != nil {
