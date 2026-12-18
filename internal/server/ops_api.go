@@ -324,5 +324,23 @@ func (s *Server) apiDataScreen(c *gin.Context) {
 		}
 		return
 	}
+	if name == "notifications" && isAppRequest(c) {
+		appSafeNotifications(data)
+	}
 	c.JSON(200, absolutizeMedia(data, publicBaseURL(c)))
+}
+
+// appSafeNotifications: daftar notifikasi untuk aplikasi HP tanpa ajakan memperpanjang/membeli paket (mis. pengingat
+// "Langganan berakhir 3 hari lagi" tanpa "Perpanjang di Pengaturan › Langganan"). Web tetap menampilkan teks lengkap.
+func appSafeNotifications(data any) {
+	m, ok := data.(map[string]any)
+	if !ok {
+		return
+	}
+	items, _ := m["items"].([]map[string]any)
+	for _, it := range items {
+		if msg, ok := it["message"].(string); ok {
+			it["message"] = core.AppSafeMessage(msg)
+		}
+	}
 }
