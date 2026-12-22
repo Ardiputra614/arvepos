@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"posgo/internal/core"
@@ -24,6 +25,7 @@ type fakeGateway struct {
 	status  string // status transaksi Tripay
 	created []map[string]any
 	ipaymu  map[string]any // data /api/v2/transaction
+	extra   map[string]any // tambahan balasan transaction/create (pay_code, qr_url, instructions)
 }
 
 func (f *fakeGateway) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -36,14 +38,19 @@ func (f *fakeGateway) RoundTrip(r *http.Request) (*http.Response, error) {
 	case strings.HasSuffix(r.URL.Path, "/merchant/payment-channel"):
 		return ok([]map[string]any{
 			{"code": "QRIS2", "name": "QRIS", "group": "E-Wallet", "active": true, "minimum_amount": 1000, "maximum_amount": 5000000},
-			{"code": "BCAVA", "name": "BCA Virtual Account", "group": "Virtual Account", "active": true, "minimum_amount": 10000, "maximum_amount": 10000000},
+			{"code": "BCAVA", "name": "BCA Virtual Account", "group": "Virtual Account", "active": true, "minimum_amount": 10000, "maximum_amount": 10000000,
+				"icon_url": "https://tripay.co.id/images/bca.png"},
 			{"code": "OFF", "name": "Mati", "group": "Virtual Account", "active": false},
 		})
 	case strings.HasSuffix(r.URL.Path, "/transaction/create"):
 		var m map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&m)
 		f.created = append(f.created, m)
-		return ok(map[string]any{"reference": "T-REF-1", "checkout_url": "https://tripay.co.id/checkout/T-REF-1"})
+		data := map[string]any{"reference": "T-REF-1", "checkout_url": "https://tripay.co.id/checkout/T-REF-1"}
+		for k, v := range f.extra {
+			data[k] = v
+		}
+		return ok(data)
 	case strings.HasSuffix(r.URL.Path, "/transaction/detail"):
 		m := f.created[len(f.created)-1]
 		return ok(map[string]any{"status": f.status, "amount": m["amount"], "merchant_ref": m["merchant_ref"], "reference": "T-REF-1"})
@@ -257,5 +264,81 @@ func TestActiveGateway(t *testing.T) {
 	t.Setenv("TRIPAY_PRIVATE_KEY", "")
 	if core.ActiveGateway() != core.GatewayIpaymu {
 		t.Fatal("kunci Tripay kosong: harus tetap ipaymu")
+	}
+}
+
+// Nomor VA dan petunjuk bayar tampil di halaman kita; HTML dari Tripay dibuang, "Cek status" melunasi.
+func TestTripayPayPageVirtualAccount(t *testing.T) {
+	s, h, fake, u := tripaySetup(t)
+	fake.extra = map[string]any{"pay_code": "880801234567890", "expired_time": core.Now().Add(time.Hour).Unix(),
+		"instructions": []map[string]any{{"title": "m-BCA", "steps": []string{"Pilih <b>m-Transfer</b>", "<script>alert(1)</script>Masukkan nomor"}}}}
+	id, _, _ := checkout(t, s, u)
+	if page := do(h, "GET", "/bayar/"+id, "", nil).Body.String(); !strings.Contains(page, `src="https://tripay.co.id/images/bca.png"`) {
+		t.Fatalf("logo Tripay tidak tampil: %s", page)
+	}
+	w := do(h, "POST", "/bayar/"+id, url.Values{"method": {"BCAVA"}}.Encode(), form)
+	if w.Code != 303 || w.Header().Get("Location") != "/bayar/"+id {
+		t.Fatalf("pilih VA: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	w = do(h, "GET", "/bayar/"+id, "", nil)
+	page := w.Body.String()
+	for _, want := range []string{"8808 0123 4567 890", `data-copy="880801234567890"`, "BCA Virtual Account", "Pilih m-Transfer", "Sudah bayar? Cek status"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("tidak ada %q: %s", want, page)
+		}
+	}
+	if strings.Contains(page, "<script>alert") || strings.Contains(page, "&lt;b&gt;") {
+		t.Fatalf("HTML petunjuk tidak dibersihkan: %s", page)
+	}
+	nonce := strings.Split(strings.Split(w.Header().Get("Content-Security-Policy"), "'nonce-")[1], "'")[0]
+	if !strings.Contains(page, `<script nonce="`+nonce+`">`) {
+		t.Fatalf("nonce skrip tidak cocok: %s", nonce)
+	}
+	var payURL string
+	s.db.QueryRow(`SELECT payment_url FROM payments WHERE id = ?`, id).Scan(&payURL)
+	if payURL != "https://kasir.test/bayar/"+id {
+		t.Fatalf("tautan lanjutkan bayar = %q", payURL)
+	}
+	check := url.Values{"check": {"1"}}.Encode()
+	if w = do(h, "POST", "/bayar/"+id, check, form); w.Code != 200 || !strings.Contains(w.Body.String(), "Pembayaran belum masuk") {
+		t.Fatalf("cek status belum bayar: %d %s", w.Code, w.Body.String())
+	}
+	fake.status = "PAID"
+	if w = do(h, "POST", "/bayar/"+id, check, form); w.Code != 200 || !strings.Contains(w.Body.String(), "sudah lunas") {
+		t.Fatalf("cek status lunas: %d %s", w.Code, w.Body.String())
+	}
+	if st, _ := status(s, "payments", id); st != "PAID" || len(fake.created) != 1 {
+		t.Fatalf("status %s, %d transaksi", st, len(fake.created))
+	}
+}
+
+// QRIS tampil di halaman kita; biaya yang dibebankan ke pembeli ikut di jumlah bayar.
+func TestTripayPayPageQRIS(t *testing.T) {
+	s, h, fake, u := tripaySetup(t)
+	id, _, amount := checkout(t, s, u)
+	fake.extra = map[string]any{"qr_url": "https://tripay.co.id/qr/T-REF-1", "amount": amount + 750, "fee_customer": 750,
+		"expired_time": core.Now().Add(time.Hour).Unix()}
+	do(h, "POST", "/bayar/"+id, url.Values{"method": {"QRIS2"}}.Encode(), form)
+	page := do(h, "GET", "/bayar/"+id, "", nil).Body.String()
+	for _, want := range []string{`src="https://tripay.co.id/qr/T-REF-1"`, core.FormatRupiah(float64(amount + 750)), "Sudah termasuk biaya pembayaran"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("tidak ada %q: %s", want, page)
+		}
+	}
+	// Batas bayar metode lewat: QR disembunyikan, cek status tetap ada.
+	s.db.Exec(`UPDATE payments SET pay_meta = replace(pay_meta, '"expiresAt":', '"expiresAt":1,"x":') WHERE id = ?`, id)
+	page = do(h, "GET", "/bayar/"+id, "", nil).Body.String()
+	if strings.Contains(page, "/qr/T-REF-1") || !strings.Contains(page, "Batas bayar sudah lewat") || !strings.Contains(page, "Cek status") {
+		t.Fatalf("lewat batas: %s", page)
+	}
+}
+
+func TestOwnPayLogo(t *testing.T) {
+	files := fstest.MapFS{"metode-bayar/BCAVA.png": {Data: []byte("x")}}
+	if got := ownLogo(files, "BCAVA"); got != "/metode-bayar/BCAVA.png" {
+		t.Fatalf("logo sendiri = %q", got)
+	}
+	if ownLogo(files, "BNIVA") != "" || ownLogo(files, "../BCAVA") != "" {
+		t.Fatal("logo yang tidak ada tidak boleh dipakai")
 	}
 }
