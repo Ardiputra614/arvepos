@@ -7,19 +7,23 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
 
 // Pembayaran langganan dan isi saldo lewat Tripay (closed payment). Tripay tidak punya satu halaman yang memuat
-// semua metode, jadi pembeli memilih metode di /bayar/{id} milik kita, lalu diteruskan ke checkout_url Tripay.
+// semua metode, jadi pembeli memilih metode di /bayar/{id} milik kita. Nomor VA/kode bayar dan QRIS ditampilkan di
+// halaman itu juga; metode tanpa keduanya (mis. e-wallet) diteruskan ke checkout_url Tripay.
 
 const (
 	GatewayIpaymu = "ipaymu"
@@ -177,7 +181,7 @@ func CheckTripayTransaction(cfg *TripayConfig, reference string) (TxStatus, erro
 }
 
 // TripayChannel: satu metode pembayaran yang aktif di akun merchant.
-type TripayChannel struct{ Code, Name, Group string }
+type TripayChannel struct{ Code, Name, Group, Icon string }
 
 // TripayChannels: metode aktif yang menerima nominal ini.
 func TripayChannels(cfg *TripayConfig, amount int64) ([]TripayChannel, error) {
@@ -203,7 +207,11 @@ func TripayChannels(cfg *TripayConfig, amount int64) ([]TripayChannel, error) {
 		if name == "" {
 			name = code
 		}
-		out = append(out, TripayChannel{code, name, anyString(c["group"])})
+		icon := anyString(c["icon_url"])
+		if !strings.HasPrefix(icon, "https://") {
+			icon = ""
+		}
+		out = append(out, TripayChannel{code, name, anyString(c["group"]), icon})
 	}
 	return out, nil
 }
@@ -239,6 +247,69 @@ type payMeta struct {
 	Email   string `json:"email"`
 	Phone   string `json:"phone,omitempty"`
 	Return  string `json:"return"`
+	// Pay: isi transaksi Tripay yang ditampilkan di halaman bayar kita (nil = belum ada, atau diteruskan ke Tripay).
+	Pay *PayInfo `json:"pay,omitempty"`
+}
+
+// PayInfo: cara membayar transaksi Tripay yang sudah dibuat.
+type PayInfo struct {
+	Method    string    `json:"method"`
+	Name      string    `json:"name"`
+	Icon      string    `json:"icon,omitempty"`  // logo metode dari Tripay
+	Code      string    `json:"code,omitempty"`  // nomor VA atau kode bayar gerai
+	QRURL     string    `json:"qrUrl,omitempty"` // gambar QRIS
+	Amount    int64     `json:"amount"`          // yang harus dibayar, termasuk biaya yang dibebankan ke pembeli
+	Fee       int64     `json:"fee,omitempty"`
+	ExpiresAt int64     `json:"expiresAt"` // detik Unix
+	Steps     []PayStep `json:"steps,omitempty"`
+}
+
+// PayStep: satu kelompok petunjuk bayar (mis. ATM atau m-banking).
+type PayStep struct {
+	Title string   `json:"title"`
+	Lines []string `json:"lines"`
+}
+
+var htmlTag = regexp.MustCompile(`<[^>]*>`)
+
+// plainText: petunjuk dari Tripay berisi HTML; tagnya dibuang dan sisanya ditampilkan sebagai teks biasa.
+func plainText(v any) string {
+	return strings.TrimSpace(html.UnescapeString(htmlTag.ReplaceAllString(anyString(v), "")))
+}
+
+// tripayPayInfo: nil bila transaksinya tidak punya nomor bayar atau QR (dibayar di halaman Tripay).
+func tripayPayInfo(d map[string]any, method, name string, amount, expired int64) *PayInfo {
+	p := &PayInfo{Method: method, Name: name, Code: strings.TrimSpace(anyString(d["pay_code"])), Amount: amount, ExpiresAt: expired}
+	if q := anyString(d["qr_url"]); strings.HasPrefix(q, "https://") {
+		p.QRURL = q
+	}
+	if p.Code == "" && p.QRURL == "" {
+		return nil
+	}
+	if n := anyNumber(d["amount"]); n > 0 {
+		p.Amount = int64(n)
+	}
+	if n := anyNumber(d["fee_customer"]); n > 0 {
+		p.Fee = int64(n)
+	}
+	if n := anyNumber(d["expired_time"]); n > 0 {
+		p.ExpiresAt = int64(n)
+	}
+	list, _ := d["instructions"].([]any)
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		step := PayStep{Title: plainText(m["title"])}
+		lines, _ := m["steps"].([]any)
+		for _, l := range lines {
+			if t := plainText(l); t != "" {
+				step.Lines = append(step.Lines, t)
+			}
+		}
+		if len(step.Lines) > 0 {
+			p.Steps = append(p.Steps, step)
+		}
+	}
+	return p
 }
 
 // startPayment: siapkan halaman bayar untuk tagihan baru. iPaymu: transaksi langsung dibuat. Tripay: halaman pilih
@@ -269,6 +340,7 @@ type PayBill struct {
 	Amount                                   int64
 	Reference, PaymentURL                    string
 	CreatedAt                                time.Time
+	Pay                                      *PayInfo
 	meta                                     payMeta
 }
 
@@ -291,13 +363,14 @@ func (s *Store) Bill(id string) *PayBill {
 	}
 	b.Reference, b.PaymentURL, b.CreatedAt = ref.String, pay.String, time.Unix(created, 0)
 	_ = json.Unmarshal([]byte(meta.String), &b.meta)
-	b.Product, b.ReturnPath = b.meta.Product, b.meta.Return
+	b.Product, b.ReturnPath, b.Pay = b.meta.Product, b.meta.Return, b.meta.Pay
 	b.Status = EffectivePaymentStatus(b.Status, b.CreatedAt, Now())
 	return &b
 }
 
-// StartTripayPayment: buat transaksi Tripay untuk metode yang dipilih dan kembalikan checkout_url-nya. Satu tagihan
-// hanya punya satu transaksi: bila sudah ada, tautan yang sama dikembalikan.
+// StartTripayPayment: buat transaksi Tripay untuk metode yang dipilih dan kembalikan alamat lanjutannya: halaman
+// bayar kita bila ada nomor bayar/QR, selain itu checkout_url Tripay. Satu tagihan hanya punya satu transaksi: bila
+// sudah ada, tautan yang sama dikembalikan.
 func (s *Store) StartTripayPayment(billID, method string) (string, error) {
 	if _, busy := s.payLocks.LoadOrStore(billID, true); busy {
 		return "", BusinessError("Tagihan sedang diproses. Coba lagi sebentar.")
@@ -322,11 +395,13 @@ func (s *Store) StartTripayPayment(billID, method string) (string, error) {
 	if err != nil {
 		return "", BusinessError(err.Error())
 	}
-	found := false
-	for _, c := range channels {
-		found = found || c.Code == method
+	var channel *TripayChannel
+	for i := range channels {
+		if channels[i].Code == method {
+			channel = &channels[i]
+		}
 	}
-	if !found {
+	if channel == nil {
 		return "", BusinessError("Metode pembayaran tidak tersedia. Pilih yang lain.")
 	}
 	name, email := b.meta.Name, b.meta.Email
@@ -336,12 +411,13 @@ func (s *Store) StartTripayPayment(billID, method string) (string, error) {
 	if email == "" {
 		email = "pelanggan@arvepos.com"
 	}
+	expired := tripayExpiredTime(method, PaymentExpiresAt(b.CreatedAt), Now()).Unix()
 	payload := map[string]any{
 		"method": method, "merchant_ref": b.ID, "amount": b.Amount, "customer_name": name, "customer_email": email,
 		"order_items":  []map[string]any{{"sku": b.ID, "name": b.Product, "price": b.Amount, "quantity": 1}},
 		"callback_url": cfg.AppURL + "/api/tripay/notify",
 		"return_url":   cfg.AppURL + b.ReturnPath + "?bayar=selesai",
-		"expired_time": tripayExpiredTime(method, PaymentExpiresAt(b.CreatedAt), Now()).Unix(),
+		"expired_time": expired,
 		"signature":    SignTripay(cfg, b.ID, b.Amount),
 	}
 	if b.meta.Phone != "" {
@@ -356,11 +432,17 @@ func (s *Store) StartTripayPayment(billID, method string) (string, error) {
 	if ref == "" || !strings.HasPrefix(checkout, "https://") {
 		return "", BusinessError("Tripay tidak mengembalikan alamat pembayaran.")
 	}
-	if _, err := s.DB.Exec(`UPDATE `+billTable(b.ID)+` SET trx_id = ?, payment_url = ? WHERE id = ?`, ref, checkout, b.ID); err != nil {
+	// payment_url dipakai tautan "Lanjutkan bayar": arahkan ke halaman kita bila cara bayarnya ditampilkan di sana.
+	next, meta := checkout, b.meta
+	if meta.Pay = tripayPayInfo(d, method, channel.Name, b.Amount, expired); meta.Pay != nil {
+		meta.Pay.Icon = channel.Icon
+		next = cfg.AppURL + "/bayar/" + b.ID
+	}
+	if _, err := s.DB.Exec(`UPDATE `+billTable(b.ID)+` SET trx_id = ?, payment_url = ?, pay_meta = ? WHERE id = ?`, ref, next, JSONStringify(meta), b.ID); err != nil {
 		slog.Error("[tripay] simpan referensi gagal", "tagihan", b.ID, "reference", ref, "err", err)
 		return "", BusinessError("Pembayaran gagal dibuat. Coba lagi.")
 	}
-	return checkout, nil
+	return next, nil
 }
 
 // checkTransaction: status asli dari gateway pembuat tagihan.
@@ -377,4 +459,10 @@ func checkTransaction(gateway, trxID string) (TxStatus, error) {
 		return TxStatus{}, IpaymuError("iPaymu belum dikonfigurasi di .env.")
 	}
 	return CheckIpaymuTransaction(cfg, trxID)
+}
+
+// PayDeadline: batas bayar di halaman bayar, mis. "23 Des, 17.02 WIB".
+func PayDeadline(t time.Time) string {
+	t = t.In(WIB)
+	return fmt.Sprintf("%d %s, %02d.%02d WIB", t.Day(), monthShort[t.Month()-1], t.Hour(), t.Minute())
 }

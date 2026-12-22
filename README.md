@@ -47,8 +47,13 @@ Tagihan baru dibuat di Tripay bila kunci Tripay lengkap; kalau belum, tetap iPay
 selalu diselesaikan lewat gateway yang membuatnya (kolom `gateway`), jadi tagihan iPaymu yang masih menunggu
 tetap bisa lunas setelah pindah. Jangan hapus `IPAYMU_*` sampai tidak ada lagi tagihan iPaymu yang menunggu.
 
-- Tripay: pembeli memilih metode di `APP_URL/bayar/{id}`, lalu diteruskan ke halaman Tripay. Metode yang muncul
-  mengikuti channel yang aktif di akun merchant dan batas nominalnya.
+- Tripay: pembeli memilih metode di `APP_URL/bayar/{id}`. Nomor VA/kode bayar gerai dan QRIS tampil di halaman
+  itu juga (dengan petunjuk bayar, tombol Salin, dan Cek status); metode tanpa nomor atau QR, mis. e-wallet,
+  diteruskan ke halaman Tripay. Metode yang muncul mengikuti channel yang aktif di akun merchant dan batas
+  nominalnya. Tampilan halaman ada di `internal/server/bayar_page.go`.
+- Logo metode diambil otomatis dari Tripay. Untuk memakai logo sendiri, taruh
+  `web/public/metode-bayar/{KODE}.png` (juga `.svg`, `.webp`, `.jpg`), mis. `BCAVA.png` atau `QRIS2.png`, lalu build
+  dan deploy ulang. Kode metode sama dengan yang ada di dashboard Tripay. Tanpa logo, tampil tanda singkat (BCA, BNI, dst.).
 - Callback Tripay: `APP_URL/api/tripay/notify` (dikirim per transaksi; isi juga di pengaturan merchant).
   Tanda tangan diperiksa, lalu status ditanyakan ulang ke Tripay sebelum dianggap lunas. Selain callback,
   tagihan yang menunggu dicek tiap 2 menit.

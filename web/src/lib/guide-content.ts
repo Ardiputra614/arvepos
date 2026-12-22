@@ -977,7 +977,7 @@ Usaha yang trial-nya habis lama tanpa berlangganan dihapus otomatis. Daftar ini 
       roles: SA,
       title: "Super Admin: pembayaran langganan (Tripay/iPaymu)",
       summary: "Status tagihan, kedaluwarsa 24 jam, Cek status bayar, tandai lunas manual, dan pengaturan gateway.",
-      body: `Toko membayar langganan lewat Tripay atau iPaymu (QRIS, VA, dan lainnya). Di Tripay, pembeli memilih metode dulu di halaman pembayaran ARVEPoS. Setelah lunas, paket aktif otomatis, pita trial hilang, dan masa aktif bertambah. Kalau dibayar saat trial masih berjalan, sisa hari trial tidak hangus.
+      body: `Toko membayar langganan lewat Tripay atau iPaymu (QRIS, VA, dan lainnya). Di Tripay, pembeli memilih metode di halaman pembayaran ARVEPoS; nomor VA dan QRIS tampil di halaman itu juga, sedangkan e-wallet diteruskan ke halaman Tripay. Setelah lunas, paket aktif otomatis, pita trial hilang, dan masa aktif bertambah. Kalau dibayar saat trial masih berjalan, sisa hari trial tidak hangus.
 
 ## Status di "Pembayaran terbaru"
 - **Menunggu**: tagihan dibuat, belum lunas. Toko melihat tombol **Lanjutkan pembayaran** di semua halaman.
