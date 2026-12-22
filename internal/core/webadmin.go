@@ -143,15 +143,15 @@ func (s *Store) SaveBrand(name, logo string) (string, error) {
 	return "Brand disimpan", nil
 }
 
-// DiagnosePayment: Super Admin menanyakan status tagihan ke iPaymu (sekaligus dilunasi bila memang lunas).
+// DiagnosePayment: Super Admin menanyakan status tagihan ke gateway-nya (sekaligus dilunasi bila memang lunas).
 func (s *Store) DiagnosePayment(paymentID string) (result, message string) {
-	cfg := Ipaymu()
-	if cfg == nil {
-		return "ERROR", "iPaymu belum dikonfigurasi di .env."
-	}
-	var status string
-	if s.DB.QueryRow(`SELECT status FROM payments WHERE id = ?`, paymentID).Scan(&status) != nil {
+	var status, gateway string
+	if s.DB.QueryRow(`SELECT status, gateway FROM payments WHERE id = ?`, paymentID).Scan(&status, &gateway) != nil {
 		return "IGNORED", "Tagihan tidak ditemukan."
+	}
+	name := GatewayLabel(gateway)
+	if (gateway == GatewayTripay && Tripay() == nil) || (gateway != GatewayTripay && Ipaymu() == nil) {
+		return "ERROR", name + " belum dikonfigurasi di .env."
 	}
 	if status == "PAID" {
 		return "PAID", "Sudah lunas."
@@ -161,14 +161,17 @@ func (s *Store) DiagnosePayment(paymentID string) (result, message string) {
 	var amount int64
 	s.DB.QueryRow(`SELECT status, trx_id, amount FROM payments WHERE id = ?`, paymentID).Scan(&status, &trx, &amount)
 	if status == "PAID" {
-		return "PAID", "Lunas: ditemukan di iPaymu dan paket sudah aktif."
+		return "PAID", "Lunas: ditemukan di " + name + " dan paket sudah aktif."
 	}
 	if !trx.Valid || trx.String == "" {
+		if gateway == GatewayTripay {
+			return "NO_TRX", "Pembeli belum memilih metode bayar di halaman Tripay, jadi belum ada transaksi."
+		}
 		return "NO_TRX", "iPaymu belum mengirim transaksi untuk tagihan ini (belum dibayar, atau dibayar di akun/lingkungan iPaymu lain: cek IPAYMU_ENV sandbox/production)."
 	}
-	tx, err := CheckIpaymuTransaction(cfg, trx.String)
+	tx, err := checkTransaction(gateway, trx.String)
 	if err != nil {
-		return "ERROR", "iPaymu tidak bisa dihubungi: " + err.Error()
+		return "ERROR", name + " tidak bisa dihubungi: " + err.Error()
 	}
 	amt, ref := "-", "(kosong)"
 	if tx.Amount != nil {
@@ -180,9 +183,9 @@ func (s *Store) DiagnosePayment(paymentID string) (result, message string) {
 	why := ""
 	switch {
 	case tx.Status != "PAID":
-		why = "iPaymu belum menyatakan lunas."
+		why = name + " belum menyatakan lunas."
 	case tx.ReferenceID == nil:
-		why = "iPaymu tidak mengirim ReferenceId, jadi tidak bisa dipastikan milik tagihan ini."
+		why = name + " tidak mengirim ReferenceId, jadi tidak bisa dipastikan milik tagihan ini."
 	case *tx.ReferenceID != paymentID:
 		why = "ReferenceId milik tagihan lain."
 	case tx.Amount == nil || *tx.Amount < float64(amount):
@@ -192,13 +195,13 @@ func (s *Store) DiagnosePayment(paymentID string) (result, message string) {
 	if tx.Status == "PAID" {
 		res = "IGNORED"
 	}
-	return res, "iPaymu trx " + trx.String + ": status " + tx.Status + ", nominal " + amt + ", ReferenceId " + ref + ". " + why + " Bila uang sudah masuk ke rekening iPaymu, tandai lunas manual."
+	return res, name + " trx " + trx.String + ": status " + tx.Status + ", nominal " + amt + ", ReferenceId " + ref + ". " + why + " Bila uang sudah masuk ke rekening " + name + ", tandai lunas manual."
 }
 
 func (s *Store) MarkPaymentPaid(admin *CurrentUser, paymentID, noteRaw string) (string, error) {
 	note := cutN(strings.TrimSpace(noteRaw), 200)
 	if note == "" {
-		return "", BusinessError("Tulis catatan bukti pembayaran (mis. no. transaksi iPaymu / mutasi rekening).")
+		return "", BusinessError("Tulis catatan bukti pembayaran (mis. no. transaksi gateway / mutasi rekening).")
 	}
 	var tenantID, status string
 	if s.DB.QueryRow(`SELECT tenant_id, status FROM payments WHERE id = ?`, paymentID).Scan(&tenantID, &status) != nil {

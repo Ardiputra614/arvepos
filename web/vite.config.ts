@@ -22,5 +22,5 @@ export default defineConfig({
   },
   // manifest: dipakai server Go untuk modulepreload kode halaman publik (internal/server/spa_perf.go).
   build: { outDir: "dist", sourcemap: false, manifest: true, chunkSizeWarningLimit: 900 },
-  server: { proxy: { "/api": "http://localhost:3121", "/media": "http://localhost:3121", "/unduh/android": "http://localhost:3121" } },
+  server: { proxy: { "/api": "http://localhost:3121", "/bayar": "http://localhost:3121", "/media": "http://localhost:3121", "/unduh/android": "http://localhost:3121" } },
 });

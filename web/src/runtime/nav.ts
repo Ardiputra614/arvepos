@@ -7,8 +7,8 @@ export function setNavigate(fn: Navigate) {
 }
 
 export function navigate(to: string, opts?: { replace?: boolean }) {
-  // Alamat luar (mis. halaman pembayaran iPaymu) dibuka langsung oleh browser.
-  if (/^https?:\/\//i.test(to) && !to.startsWith(window.location.origin)) {
+  // Alamat luar (mis. halaman pembayaran) dibuka langsung oleh browser. /bayar/ dibuat server, bukan router React.
+  if (to.startsWith(window.location.origin + "/bayar/") || (/^https?:\/\//i.test(to) && !to.startsWith(window.location.origin))) {
     window.location.assign(to);
     return;
   }

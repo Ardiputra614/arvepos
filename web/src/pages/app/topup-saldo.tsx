@@ -60,7 +60,7 @@ export default function TopupSaldoPage() {
       <PageHeader title="Saldo topup" subtitle="Satu saldo untuk semua cabang. Dipotong harga modal setiap transaksi topup; untung toko diterima tunai di kasir.">
         <Link href="/topup" className="rounded-md border border-line px-4 py-2 text-sm font-semibold hover:bg-paper">Ke kasir topup</Link>
       </PageHeader>
-      {sp.get("bayar") === "selesai" ? <p role="status" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-brand">Terima kasih. Saldo bertambah otomatis begitu pembayaran diterima iPaymu (biasanya kurang dari 2 menit).</p> : null}
+      {sp.get("bayar") === "selesai" ? <p role="status" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-brand">Terima kasih. Saldo bertambah otomatis begitu pembayaran diterima (biasanya kurang dari 2 menit).</p> : null}
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-5">
@@ -74,7 +74,7 @@ export default function TopupSaldoPage() {
             <Field label={`Nominal (min. ${formatRupiah(p.minDeposit)}, maks. ${formatRupiah(p.maxDeposit)})`}>
               <Input name="amount" type="number" min={p.minDeposit} max={p.maxDeposit} step={1000} required placeholder="100000" className="w-56" />
             </Field>
-            <Button type="submit">Bayar lewat iPaymu</Button>
+            <Button type="submit">Bayar online</Button>
           </ActionForm>
           <p className="text-xs text-muted">QRIS, virtual account, dan lainnya. Saldo maksimal {formatRupiah(p.maxBalance)} per usaha.</p>
           {pendingTopup ? (

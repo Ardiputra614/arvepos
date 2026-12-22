@@ -1,7 +1,7 @@
 import type React from "react";
 import { useEffect, useState } from "react";
 
-// Tagihan iPaymu berlaku 24 jam. Peringatan "menunggu pembayaran" hilang sendiri tepat saat batasnya lewat,
+// Tagihan berlaku 24 jam. Peringatan "menunggu pembayaran" hilang sendiri tepat saat batasnya lewat,
 // tanpa perlu memuat ulang halaman (server juga sudah tidak mengirim tagihan yang lewat batas).
 export function useStillValid(expiresAt: string | null | undefined): boolean {
   const end = expiresAt ? new Date(expiresAt).getTime() : NaN;

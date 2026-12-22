@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// Padanan lib/ipaymu.ts, lib/billing.ts, lib/services/billing.ts: langganan lewat iPaymu.
+// Padanan lib/ipaymu.ts, lib/billing.ts, lib/services/billing.ts: langganan lewat iPaymu atau Tripay (tripay.go).
 
 var MonthOptions = []int{1, 3, 12}
 
@@ -311,15 +311,16 @@ type paymentRow struct {
 	TrxID, PaymentURL          *string
 	CreatedAt                  time.Time
 	PaidAt                     *time.Time
+	Gateway                    string
 }
 
-const paymentCols = `id, tenant_id, plan, status, months, branches, amount, trx_id, payment_url, created_at, paid_at`
+const paymentCols = `id, tenant_id, plan, status, months, branches, amount, trx_id, payment_url, created_at, paid_at, gateway`
 
 func scanPayment(sc scanner) (*paymentRow, error) {
 	var p paymentRow
 	var c int64
 	var paid sql.NullInt64
-	if err := sc.Scan(&p.ID, &p.TenantID, &p.Plan, &p.Status, &p.Months, &p.Branches, &p.Amount, &p.TrxID, &p.PaymentURL, &c, &paid); err != nil {
+	if err := sc.Scan(&p.ID, &p.TenantID, &p.Plan, &p.Status, &p.Months, &p.Branches, &p.Amount, &p.TrxID, &p.PaymentURL, &c, &paid, &p.Gateway); err != nil {
 		return nil, err
 	}
 	p.CreatedAt, p.PaidAt = time.Unix(c, 0), toTime(paid)
@@ -408,12 +409,8 @@ func (s *Store) ApplyPaidPayment(paymentID string, trxID *string) bool {
 	return ok
 }
 
-// SettlePayment: selesaikan tagihan menurut status asli iPaymu. Hasil: PAID, PENDING, EXPIRED, FAILED, IGNORED, ERROR.
+// SettlePayment: selesaikan tagihan menurut status asli gateway-nya. Hasil: PAID, PENDING, EXPIRED, FAILED, IGNORED, ERROR.
 func (s *Store) SettlePayment(paymentID, trxID string) string {
-	cfg := Ipaymu()
-	if cfg == nil {
-		return "ERROR"
-	}
 	p := s.payment(paymentID)
 	if p == nil {
 		return "IGNORED"
@@ -421,21 +418,21 @@ func (s *Store) SettlePayment(paymentID, trxID string) string {
 	if p.Status == "PAID" {
 		return "PAID"
 	}
-	tx, err := CheckIpaymuTransaction(cfg, trxID)
+	tx, err := checkTransaction(p.Gateway, trxID)
 	if err != nil {
 		return "ERROR"
 	}
 	refMatch := tx.ReferenceID != nil && *tx.ReferenceID == p.ID
 	if !refMatch {
 		if tx.Status == "PAID" && tx.ReferenceID == nil {
-			slog.Warn("[ipaymu] transaksi lunas tanpa ReferenceId, tagihan tidak dilunasi otomatis", "trx", trxID, "payment", p.ID)
+			slog.Warn("["+p.Gateway+"] transaksi lunas tanpa ReferenceId, tagihan tidak dilunasi otomatis", "trx", trxID, "payment", p.ID)
 		}
 		if tx.ReferenceID != nil || tx.Status == "PAID" {
 			return "IGNORED"
 		}
 	}
 	if tx.Status == "PAID" && (tx.Amount == nil || *tx.Amount < float64(p.Amount)) {
-		slog.Warn("[ipaymu] nominal kurang dari tagihan, tidak dilunasi otomatis", "trx", trxID, "amount", tx.Amount, "tagihan", p.Amount)
+		slog.Warn("["+p.Gateway+"] nominal kurang dari tagihan, tidak dilunasi otomatis", "trx", trxID, "amount", tx.Amount, "tagihan", p.Amount)
 		return "IGNORED"
 	}
 	if tx.Status == "PAID" {
@@ -454,7 +451,7 @@ func (s *Store) SettlePayment(paymentID, trxID string) string {
 	return tx.Status
 }
 
-// PaymentExpire: masa berlaku halaman bayar iPaymu (Expired: 24 jam saat tagihan dibuat). Tagihan yang lewat
+// PaymentExpire: masa berlaku halaman bayar (24 jam sejak tagihan dibuat; sebagian metode Tripay lebih singkat). Tagihan yang lewat
 // batas ini ditampilkan sebagai kedaluwarsa walau job belum menandainya, supaya tautan mati tidak ditawarkan.
 const PaymentExpire = 24 * time.Hour
 
@@ -469,7 +466,7 @@ func EffectivePaymentStatus(status string, created, now time.Time) string {
 	return status
 }
 
-// ReconcileWindow: tagihan sampai 48 jam ke belakang tetap dicek ke iPaymu (termasuk yang sudah ditandai
+// ReconcileWindow: tagihan sampai 48 jam ke belakang tetap dicek ke gateway (termasuk yang sudah ditandai
 // kedaluwarsa), supaya pembayaran yang dilakukan sebelum batas tapi terkonfirmasi terlambat tetap tercatat lunas.
 const ReconcileWindow = 48 * time.Hour
 
@@ -482,12 +479,10 @@ func (s *Store) ExpireStalePayments(now time.Time) int64 {
 	return n
 }
 
-// ReconcilePayments: cocokkan tagihan PENDING dengan riwayat iPaymu tanpa menunggu callback.
+// ReconcilePayments: cocokkan tagihan PENDING dengan gateway-nya tanpa menunggu callback (Tripay lewat referensi
+// transaksi, iPaymu juga lewat riwayat).
 func (s *Store) ReconcilePayments(paymentID string, now time.Time) (checked, paid int) {
 	cfg := Ipaymu()
-	if cfg == nil {
-		return 0, 0
-	}
 	since := now.Add(-ReconcileWindow)
 	q, args := `SELECT `+paymentCols+` FROM payments WHERE status IN ('PENDING', 'EXPIRED') AND created_at >= ?`, []any{since.Unix()}
 	if paymentID != "" {
@@ -513,7 +508,9 @@ func (s *Store) ReconcilePayments(paymentID string, now time.Time) (checked, pai
 	}
 	left := map[string]*paymentRow{}
 	for _, p := range pending {
-		left[p.ID] = p
+		if p.Gateway != GatewayTripay && cfg != nil {
+			left[p.ID] = p // boleh dicari di riwayat iPaymu
+		}
 	}
 	for _, p := range pending {
 		if p.TrxID == nil || *p.TrxID == "" {
@@ -632,7 +629,7 @@ func (s *Store) BillingOverview(u *CurrentUser) map[string]any {
 	if company != nil {
 		name, minB = company.Name, s.UsedQuota(company.ID)
 	}
-	return map[string]any{"configured": Ipaymu() != nil, "sandbox": canPay && IpaymuSandbox(), "canPay": canPay, "companyName": name, "currentPlan": current, "plans": views,
+	return map[string]any{"configured": PaymentConfigured(), "sandbox": canPay && PaymentTestEnv() != "", "canPay": canPay, "companyName": name, "currentPlan": current, "plans": views,
 		"months": MonthOptions, "minBranches": minB, "maxBranches": MaxStoresPerOwner, "payments": payments}
 }
 
@@ -663,13 +660,13 @@ type CheckoutReq struct {
 	Branches *int
 }
 
-// CreateCheckout: buat tagihan iPaymu (beli, perpanjang, atau ganti paket).
+// CreateCheckout: buat tagihan (beli, perpanjang, atau ganti paket) di gateway aktif.
 func (s *Store) CreateCheckout(u *CurrentUser, in CheckoutReq, limit func(string, int, time.Duration) (bool, int)) (id, url string, amount int64, err error) {
 	if !Can(u.Role, PermSettingsManage) {
 		return "", "", 0, BusinessError("Kamu tidak punya izin untuk aksi ini.")
 	}
-	cfg := Ipaymu()
-	if cfg == nil {
+	gateway := ActiveGateway()
+	if gateway == "" {
 		return "", "", 0, BusinessError("Pembayaran online belum dikonfigurasi. Hubungi penyedia layanan.")
 	}
 	okMonth := false
@@ -723,11 +720,12 @@ func (s *Store) CreateCheckout(u *CurrentUser, in CheckoutReq, limit func(string
 	}
 	amount = AmountFor(*plan, in.Months, branches)
 	id = NewUUID()
-	if _, e := s.DB.Exec(`INSERT INTO payments (id, tenant_id, plan, months, branches, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
-		id, u.TenantID, plan.Code, in.Months, branches, amount, Now().Unix()); e != nil {
+	if _, e := s.DB.Exec(`INSERT INTO payments (id, tenant_id, plan, months, branches, amount, status, created_at, gateway) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+		id, u.TenantID, plan.Code, in.Months, branches, amount, Now().Unix(), gateway); e != nil {
 		return "", "", 0, asBusiness(e, "Pembayaran gagal dibuat. Coba lagi.", "buat tagihan gagal")
 	}
-	url, session, e := CreateIpaymuPayment(cfg, id, amount, fmt.Sprintf("Langganan %s %d bulan, %d usaha", plan.Name, in.Months, branches), u.Name, u.Email, company.Phone, "")
+	url, session, meta, e := startPayment(gateway, id, amount, payMeta{Product: fmt.Sprintf("Langganan %s %d bulan, %d usaha", plan.Name, in.Months, branches),
+		Name: u.Name, Email: u.Email, Return: "/settings"}, company.Phone)
 	if e != nil {
 		_, _ = s.DB.Exec(`UPDATE payments SET status = 'FAILED' WHERE id = ?`, id)
 		if ie, ok := e.(IpaymuError); ok {
@@ -735,7 +733,7 @@ func (s *Store) CreateCheckout(u *CurrentUser, in CheckoutReq, limit func(string
 		}
 		return "", "", 0, BusinessError("Pembayaran gagal dibuat. Coba lagi.")
 	}
-	_, _ = s.DB.Exec(`UPDATE payments SET session_id = ?, payment_url = ? WHERE id = ?`, session, url, id)
+	_, _ = s.DB.Exec(`UPDATE payments SET session_id = ?, payment_url = ?, pay_meta = ? WHERE id = ?`, session, url, meta, id)
 	return id, url, amount, nil
 }
 

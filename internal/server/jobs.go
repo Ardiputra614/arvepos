@@ -15,7 +15,7 @@ import (
 //   - tiap 30 detik: cek status topup PENDING ke VIP-Reseller;
 //   - tiap 10 menit (mulai 15 detik): salin katalog produk VIP;
 //   - tiap 15 menit (mulai 20 detik): saldo VIP-Reseller;
-//   - tiap 2 menit: cocokkan tagihan langganan dan isi saldo topup dengan iPaymu;
+//   - tiap 2 menit: cocokkan tagihan langganan dan isi saldo topup dengan iPaymu/Tripay;
 //   - tiap 30 menit (mulai 45 detik): ringkasan harian ke ARVE Agent, sekali sehari, hanya bila
 //     ARVE_AGENT_REPORT_URL dan ARVE_AGENT_REPORT_TOKEN diisi.
 // Matikan dengan DISABLE_SUBSCRIPTION_JOBS=1 (mis. bila menjalankan beberapa proses server).
@@ -68,16 +68,16 @@ func (s *Server) StartJobs() {
 				slog.Error("[laporan-agent] kirim ringkasan gagal", "err", err)
 			}
 		})
-		every(2*time.Minute, 2*time.Minute, "ipaymu", func() {
+		every(2*time.Minute, 2*time.Minute, "pembayaran", func() {
 			now := core.Now()
-			// Tandai tagihan yang lewat batas bayar, juga saat iPaymu belum diatur.
+			// Tandai tagihan yang lewat batas bayar, juga saat gateway belum diatur.
 			st.ExpireStalePayments(now)
 			st.ExpireStaleDeposits(now)
 			if _, paid := st.ReconcileDepositTopups("", now); paid > 0 {
-				slog.Info("[ipaymu] isi saldo topup lunas lewat pengecekan berkala", "jumlah", paid)
+				slog.Info("[pembayaran] isi saldo topup lunas lewat pengecekan berkala", "jumlah", paid)
 			}
 			if _, paid := st.ReconcilePayments("", now); paid > 0 {
-				slog.Info("[ipaymu] tagihan lunas lewat pengecekan berkala", "jumlah", paid)
+				slog.Info("[pembayaran] tagihan lunas lewat pengecekan berkala", "jumlah", paid)
 			}
 		})
 	})

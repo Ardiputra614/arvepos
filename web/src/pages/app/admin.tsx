@@ -273,13 +273,13 @@ export default function AdminPage() {
                     <div className="flex w-full flex-wrap items-start gap-2">
                       <ActionForm action={checkPaymentAction}>
                         <input type="hidden" name="paymentId" value={p.id} />
-                        <Button type="submit" variant="secondary">Cek ke iPaymu</Button>
+                        <Button type="submit" variant="secondary">Cek status bayar</Button>
                       </ActionForm>
                       <details className="text-xs">
                         <summary className="cursor-pointer py-2 text-muted">Tandai lunas manual…</summary>
                         <ActionForm action={markPaymentPaidAction} className="mt-2 flex flex-wrap items-center gap-2">
                           <input type="hidden" name="paymentId" value={p.id} />
-                          <Input name="note" placeholder="Bukti: no. transaksi iPaymu / mutasi" className="w-64" maxLength={200} required />
+                          <Input name="note" placeholder="Bukti: no. transaksi / mutasi" className="w-64" maxLength={200} required />
                           <Button type="submit">Tandai lunas</Button>
                         </ActionForm>
                       </details>

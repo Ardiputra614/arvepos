@@ -36,7 +36,8 @@ export type ShellData = {
   access: Access | null;
   pendingPay: { id: string; planName: string; months: number; amount: number; paymentUrl: string; expiresAt?: string | null } | null;
   pendingWithdrawals: { count: number; late: number } | null;
-  ipaymuSandbox?: boolean;
+  /** Isian .env yang masih kurang bila pembayaran masih mode uji; kosong bila produksi. */
+  paymentTestEnv?: string;
   locationIncomplete?: boolean;
   salesToday: number;
   free: { name: string; maxSalesPerDay: number };
@@ -189,10 +190,10 @@ function Shell({ data }: { data: ShellData }) {
                 <Link href="/settings" className="font-semibold text-brand underline">Buka Pengaturan</Link>
               </p>
             ) : null}
-            {data.ipaymuSandbox ? (
+            {data.paymentTestEnv ? (
               <p role="status" className="mb-5 rounded-2xl border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
-                <strong>iPaymu masih mode uji (sandbox).</strong> Tautan bayar mengarah ke sandbox dan pembayaran tidak sungguhan. Isi{" "}
-                <code className="rounded bg-surface px-1">IPAYMU_ENV=production</code> dan kunci iPaymu produksi di .env server sebelum menerima pembayaran.
+                <strong>Pembayaran masih mode uji (sandbox).</strong> Tautan bayar mengarah ke sandbox dan pembayaran tidak sungguhan. Isi{" "}
+                <code className="rounded bg-surface px-1">{data.paymentTestEnv}</code> dan kunci produksi di .env server sebelum menerima pembayaran.
               </p>
             ) : null}
             {pendingPay && payStillValid ? (

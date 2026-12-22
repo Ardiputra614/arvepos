@@ -116,8 +116,8 @@ export default function FaqPage() {
             <Q q="Bagaimana cara membayar langganan?">
               Owner atau Admin memilih paket dan lama langganan (1, 3, atau 12
               bulan) di menu Pengaturan › Langganan, lalu membayar di halaman
-              pembayaran iPaymu. Paket langsung aktif setelah pembayaran
-              diterima.
+              pembayaran online (transfer/VA, QRIS, dan lainnya). Paket
+              langsung aktif setelah pembayaran diterima.
             </Q>
             <Q q="Apakah langganan diperpanjang dan ditagih otomatis?">
               Tidak. Tidak ada penagihan otomatis. Kamu sendiri yang memutuskan

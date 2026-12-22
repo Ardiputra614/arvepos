@@ -53,7 +53,7 @@ func (s *Server) subscriptionData(tenantID string, canPay bool, now time.Time) g
 	}
 	return gin.H{"access": accessJSON(a), "ent": planMini(ent), "free": planMini(s.store.FreePlan()), "planExpiresAt": jsTime(company.PlanExpiresAt),
 		"used": s.store.UsedQuota(company.ID), "quota": s.store.EffectiveQuota(company, now), "isBranch": t.ParentTenantID != nil, "companyName": company.Name,
-		"canPay": canPay, "configured": core.Ipaymu() != nil, "plans": plans, "currentCode": current, "months": core.MonthOptions, "maxBranches": core.MaxStoresPerOwner,
+		"canPay": canPay, "configured": core.PaymentConfigured(), "plans": plans, "currentCode": current, "months": core.MonthOptions, "maxBranches": core.MaxStoresPerOwner,
 		"trialDays": s.store.TrialDays()}
 }
 
@@ -64,7 +64,10 @@ func init() {
 		out := gin.H{"user": userJSON(u), "brand": s.store.Brand(), "queueEnabled": !super && s.queueEnabled(u.TenantID), "topupEnabled": !super && s.store.TopupOn(),
 			"ai": nil, "stores": []core.StoreRef{}, "branch": nil, "access": nil, "pendingPay": nil, "pendingWithdrawals": nil, "salesToday": 0,
 			"free": planMini(s.store.FreePlan()), "canPay": core.Can(u.Role, core.PermSettingsManage), "now": core.JSTime(now),
-			"ipaymuSandbox": core.IpaymuSandbox() && (super || core.Can(u.Role, core.PermSettingsManage))}
+			"paymentTestEnv": ""}
+		if super || core.Can(u.Role, core.PermSettingsManage) {
+			out["paymentTestEnv"] = core.PaymentTestEnv()
+		}
 		if s.store.AIEnabled() && !u.Locked && core.AIAllowedFor(u) {
 			out["ai"] = gin.H{"name": s.store.AISettings().AssistantName}
 		}
@@ -112,7 +115,7 @@ func init() {
 				var months int
 				var amount, created int64
 				var url sql.NullString
-				// Hanya tagihan yang belum lewat batas bayar iPaymu (tautan masih bisa dibuka).
+				// Hanya tagihan yang belum lewat batas bayar (tautan masih bisa dibuka).
 				err := s.db.QueryRow(`SELECT id, plan, months, amount, payment_url, created_at FROM payments WHERE tenant_id = ? AND status = 'PENDING' AND created_at > ? ORDER BY created_at DESC LIMIT 1`,
 					company.ID, now.Add(-core.PaymentExpire).Unix()).Scan(&id, &plan, &months, &amount, &url, &created)
 				if err == nil && url.Valid && url.String != "" {

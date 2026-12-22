@@ -16,7 +16,7 @@ func init() {
 		}
 		u, s, st := p.U, p.s, p.s.store
 		if p.Q("bayar") == "selesai" {
-			// Kembali dari halaman bayar: tanyakan status ke iPaymu sekarang, tidak menunggu callback.
+			// Kembali dari halaman bayar: tanyakan status ke gateway sekarang, tidak menunggu callback.
 			if company, _ := st.CompanyOf(u.TenantID); company != nil {
 				var id string
 				if s.db.QueryRow(`SELECT id FROM payments WHERE tenant_id = ? AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1`, company.ID).Scan(&id) == nil {
@@ -36,7 +36,7 @@ func init() {
 		payments := st.Rows([]string{"id:s", "plan:s", "months:n", "amount:n", "status:s", "createdAt:t", "paymentUrl:s"},
 			`SELECT id, plan, months, amount, status, created_at, payment_url FROM payments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 10`, u.TenantID)
 		for _, pay := range payments {
-			// Tagihan lewat batas bayar iPaymu ditampilkan kedaluwarsa (tanpa tautan bayar), walau job belum menandainya.
+			// Tagihan lewat batas bayar ditampilkan kedaluwarsa (tanpa tautan bayar), walau job belum menandainya.
 			if created, ok := pay["createdAt"].(core.JSTime); ok {
 				if st := core.EffectivePaymentStatus(pay["status"].(string), time.Time(created), p.Now); st != pay["status"] {
 					pay["status"], pay["paymentUrl"] = st, nil

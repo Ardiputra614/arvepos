@@ -32,7 +32,7 @@ func (s *Server) robotsTxt(c *gin.Context) {
 	base := publicBaseURL(c)
 	c.Header("Cache-Control", "public, max-age=3600")
 	// Tanpa baris "Host:" (bukan standar; Google mengabaikannya dan validator menandainya sebagai galat).
-	c.String(200, "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /antrean/tiket/\nDisallow: /kios-antrean\n\nSitemap: "+base+"/sitemap.xml\n")
+	c.String(200, "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /antrean/tiket/\nDisallow: /bayar/\nDisallow: /kios-antrean\n\nSitemap: "+base+"/sitemap.xml\n")
 }
 
 func (s *Server) sitemapXML(c *gin.Context) {

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Saldo deposit topup: isi lewat iPaymu, penarikan (transfer manual Super Admin), koreksi, dan untung toko.
+// Saldo deposit topup: isi lewat gateway pembayaran (iPaymu atau Tripay), penarikan (transfer manual Super Admin), koreksi, dan untung toko.
 
 func (s *Store) requireCompanyManager(u *CurrentUser) (*Tenant, error) {
 	if !Can(u.Role, PermSettingsManage) {
@@ -26,7 +26,7 @@ func (s *Store) requireCompanyManager(u *CurrentUser) (*Tenant, error) {
 	return c, nil
 }
 
-// CreateDepositTopup: tagihan isi saldo lewat iPaymu.
+// CreateDepositTopup: tagihan isi saldo di gateway aktif.
 func (s *Store) CreateDepositTopup(u *CurrentUser, amountRaw float64) (id, payURL string, err error) {
 	company, err := s.requireCompanyManager(u)
 	if err != nil {
@@ -36,8 +36,8 @@ func (s *Store) CreateDepositTopup(u *CurrentUser, amountRaw float64) (id, payUR
 	if !s.TopupOn() {
 		return "", "", BusinessError("Menu Topup sedang tidak aktif.")
 	}
-	cfg := Ipaymu()
-	if cfg == nil {
+	gateway := ActiveGateway()
+	if gateway == "" {
 		return "", "", BusinessError("Pembayaran online belum dikonfigurasi. Hubungi penyedia layanan.")
 	}
 	a := JSRound(amountRaw)
@@ -55,10 +55,10 @@ func (s *Store) CreateDepositTopup(u *CurrentUser, amountRaw float64) (id, payUR
 		return "", "", BusinessError("Terlalu banyak tagihan isi saldo. Coba lagi nanti.")
 	}
 	id = DepositPrefix + NewUUID()
-	if _, e := s.DB.Exec(`INSERT INTO deposit_topups (id, tenant_id, amount, status, created_by, created_at) VALUES (?, ?, ?, 'PENDING', ?, ?)`, id, company.ID, amount, u.ID, Now().Unix()); e != nil {
+	if _, e := s.DB.Exec(`INSERT INTO deposit_topups (id, tenant_id, amount, status, created_by, created_at, gateway) VALUES (?, ?, ?, 'PENDING', ?, ?, ?)`, id, company.ID, amount, u.ID, Now().Unix(), gateway); e != nil {
 		return "", "", asBusiness(e, "Tagihan gagal dibuat. Coba lagi.", "buat tagihan isi saldo gagal")
 	}
-	url, session, e := CreateIpaymuPayment(cfg, id, amount, "Isi saldo topup "+company.Name, u.Name, u.Email, company.Phone, "/topup/saldo")
+	url, session, meta, e := startPayment(gateway, id, amount, payMeta{Product: "Isi saldo topup " + company.Name, Name: u.Name, Email: u.Email, Return: "/topup/saldo"}, company.Phone)
 	if e != nil {
 		_, _ = s.DB.Exec(`UPDATE deposit_topups SET status = 'FAILED' WHERE id = ?`, id)
 		var ie IpaymuError
@@ -67,26 +67,22 @@ func (s *Store) CreateDepositTopup(u *CurrentUser, amountRaw float64) (id, payUR
 		}
 		return "", "", BusinessError("Tagihan gagal dibuat. Coba lagi.")
 	}
-	_, _ = s.DB.Exec(`UPDATE deposit_topups SET session_id = ?, payment_url = ? WHERE id = ?`, session, url, id)
+	_, _ = s.DB.Exec(`UPDATE deposit_topups SET session_id = ?, payment_url = ?, pay_meta = ? WHERE id = ?`, session, url, meta, id)
 	return id, url, nil
 }
 
-// SettleDepositTopup: lunasi isi saldo dari status asli iPaymu. Aman dipanggil berulang.
+// SettleDepositTopup: lunasi isi saldo dari status asli gateway-nya. Aman dipanggil berulang.
 func (s *Store) SettleDepositTopup(id, trxID string) string {
-	cfg := Ipaymu()
-	if cfg == nil {
-		return "ERROR"
-	}
-	var tenantID, status string
+	var tenantID, status, gateway string
 	var amount int64
 	var createdBy *string
-	if s.DB.QueryRow(`SELECT tenant_id, status, amount, created_by FROM deposit_topups WHERE id = ?`, id).Scan(&tenantID, &status, &amount, &createdBy) != nil {
+	if s.DB.QueryRow(`SELECT tenant_id, status, amount, created_by, gateway FROM deposit_topups WHERE id = ?`, id).Scan(&tenantID, &status, &amount, &createdBy, &gateway) != nil {
 		return "IGNORED"
 	}
 	if status == "PAID" {
 		return "PAID"
 	}
-	st, err := CheckIpaymuTransaction(cfg, trxID)
+	st, err := checkTransaction(gateway, trxID)
 	if err != nil {
 		return "ERROR"
 	}
@@ -120,7 +116,7 @@ func (s *Store) SettleDepositTopup(id, trxID string) string {
 		if n, _ := r.RowsAffected(); n != 1 {
 			return nil
 		}
-		note := "Isi saldo lewat iPaymu"
+		note := "Isi saldo lewat " + GatewayLabel(gateway)
 		_, e = moveDeposit(tx, tenantID, amount, ledgerEntry{Kind: "TOPUP", RefID: &id, Note: &note, UserID: createdBy})
 		return e
 	})
@@ -136,14 +132,11 @@ func (s *Store) SettleDepositTopup(id, trxID string) string {
 	return "PAID"
 }
 
-// ReconcileDepositTopups: cocokkan isi saldo PENDING dengan riwayat iPaymu.
+// ReconcileDepositTopups: cocokkan isi saldo PENDING dengan gateway-nya.
 func (s *Store) ReconcileDepositTopups(id string, now time.Time) (checked, paid int) {
 	cfg := Ipaymu()
-	if cfg == nil {
-		return 0, 0
-	}
 	since := now.Add(-ReconcileWindow)
-	q, args := `SELECT id, trx_id FROM deposit_topups WHERE status IN ('PENDING', 'EXPIRED') AND created_at >= ?`, []any{since.Unix()}
+	q, args := `SELECT id, trx_id, gateway FROM deposit_topups WHERE status IN ('PENDING', 'EXPIRED') AND created_at >= ?`, []any{since.Unix()}
 	if id != "" {
 		q += ` AND id = ?`
 		args = append(args, id)
@@ -153,13 +146,14 @@ func (s *Store) ReconcileDepositTopups(id string, now time.Time) (checked, paid 
 		return 0, 0
 	}
 	type dep struct {
-		id  string
-		trx *string
+		id      string
+		trx     *string
+		gateway string
 	}
 	var pending []dep
 	for rows.Next() {
 		var d dep
-		if rows.Scan(&d.id, &d.trx) == nil {
+		if rows.Scan(&d.id, &d.trx, &d.gateway) == nil {
 			pending = append(pending, d)
 		}
 	}
@@ -169,7 +163,9 @@ func (s *Store) ReconcileDepositTopups(id string, now time.Time) (checked, paid 
 	}
 	left := map[string]bool{}
 	for _, d := range pending {
-		left[d.id] = true
+		if d.gateway != GatewayTripay && cfg != nil {
+			left[d.id] = true // boleh dicari di riwayat iPaymu
+		}
 	}
 	for _, d := range pending {
 		if d.trx == nil || *d.trx == "" {
