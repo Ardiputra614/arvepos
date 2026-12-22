@@ -359,7 +359,7 @@ func (s *Store) settingsScreen(u *CurrentUser) (any, error) {
 	a := AccessOf(company, now)
 	ent := s.EntitlementOf(company, now)
 	var price any
-	if IpaymuConfigured() {
+	if PaymentConfigured() {
 		p, _ := s.PlanByCode(company.PlanCode)
 		if p != nil {
 			price = p.PriceMonthly
@@ -393,12 +393,6 @@ func businessTypeLabel(t string) string {
 		return p.Label
 	}
 	return t
-}
-
-// IpaymuConfigured: iPaymu dianggap siap bila VA, API key, dan APP_URL terisi.
-func IpaymuConfigured() bool {
-	return strings.TrimSpace(os.Getenv("IPAYMU_VA")) != "" && strings.TrimSpace(os.Getenv("IPAYMU_API_KEY")) != "" &&
-		strings.TrimRight(strings.TrimSpace(os.Getenv("APP_URL")), "/") != ""
 }
 
 const MaxStoresPerOwner = 10

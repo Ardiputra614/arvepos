@@ -952,7 +952,7 @@ Setiap pengguna punya batas pertanyaan per hari (lebih besar untuk paket berbaya
 
 ## Daftar toko
 Setiap toko menampilkan pemilik, jenis usaha, paket, masa aktif, dan cabangnya. Yang bisa diubah per toko:
-- **Paket** dan **Aktif sampai** (kosong = tanpa batas). Dipakai untuk memberi paket manual, mis. toko uji coba atau pembayaran di luar iPaymu.
+- **Paket** dan **Aktif sampai** (kosong = tanpa batas). Dipakai untuk memberi paket manual, mis. toko uji coba atau pembayaran di luar gateway.
 - **Kuota cabang**: jumlah usaha/cabang yang boleh dibuat.
 - **Trial (hari dari sekarang)**: memperpanjang masa trial.
 - **Jenis usaha**: mengganti jenis usaha (Umum, Retail, Grosir, Kafe, Bengkel, Laundry, Salon). Menu yang tampil di toko ikut berubah.
@@ -975,25 +975,27 @@ Usaha yang trial-nya habis lama tanpa berlangganan dihapus otomatis. Daftar ini 
       slug: "sa-pembayaran",
       category: "Super Admin",
       roles: SA,
-      title: "Super Admin: pembayaran langganan (iPaymu)",
-      summary: "Status tagihan, kedaluwarsa 24 jam, Cek ke iPaymu, tandai lunas manual, dan pengaturan iPaymu.",
-      body: `Toko membayar langganan lewat iPaymu (QRIS, VA, dan lainnya). Setelah lunas, paket aktif otomatis, pita trial hilang, dan masa aktif bertambah. Kalau dibayar saat trial masih berjalan, sisa hari trial tidak hangus.
+      title: "Super Admin: pembayaran langganan (Tripay/iPaymu)",
+      summary: "Status tagihan, kedaluwarsa 24 jam, Cek status bayar, tandai lunas manual, dan pengaturan gateway.",
+      body: `Toko membayar langganan lewat Tripay atau iPaymu (QRIS, VA, dan lainnya). Di Tripay, pembeli memilih metode dulu di halaman pembayaran ARVEPoS. Setelah lunas, paket aktif otomatis, pita trial hilang, dan masa aktif bertambah. Kalau dibayar saat trial masih berjalan, sisa hari trial tidak hangus.
 
 ## Status di "Pembayaran terbaru"
 - **Menunggu**: tagihan dibuat, belum lunas. Toko melihat tombol **Lanjutkan pembayaran** di semua halaman.
-- **Lunas**: callback iPaymu diterima (status berhasil atau escrow/dana ditahan).
-- **Kedaluwarsa**: tidak dibayar 24 jam. Kalau ternyata dibayar, callback tetap melunasinya.
-- **Gagal**: ditolak atau dibatalkan iPaymu.
+- **Lunas**: gateway menyatakan pembayaran berhasil (callback atau pengecekan berkala).
+- **Kedaluwarsa**: tidak dibayar 24 jam (sebagian metode Tripay lebih singkat). Kalau ternyata dibayar, callback tetap melunasinya.
+- **Gagal**: ditolak atau dibatalkan gateway.
 
 ## Kalau toko sudah bayar tapi masih "Menunggu"
-1. Tekan **Cek ke iPaymu**. Sistem menanyakan status langsung dan menjelaskan alasannya: belum dibayar, ReferenceId kosong, nominal kurang, atau beda lingkungan sandbox/production.
-2. Kalau uang terbukti masuk (mutasi/dashboard iPaymu), tekan **Tandai lunas manual…**, isi bukti (no. transaksi), lalu **Tandai lunas**. Tercatat di Riwayat perubahan.
+1. Tekan **Cek status bayar**. Sistem menanyakan status langsung dan menjelaskan alasannya: belum dibayar, ReferenceId kosong, nominal kurang, atau beda lingkungan sandbox/production.
+2. Kalau uang terbukti masuk (mutasi/dashboard gateway), tekan **Tandai lunas manual…**, isi bukti (no. transaksi), lalu **Tandai lunas**. Tercatat di Riwayat perubahan.
 
 ## Pengaturan di server (.env)
+- Tripay: \`TRIPAY_API_KEY\`, \`TRIPAY_PRIVATE_KEY\`, \`TRIPAY_MERCHANT_CODE\`, \`TRIPAY_MODE\` (\`production\` untuk uang sungguhan). Selama belum lengkap, tagihan baru tetap lewat iPaymu.
 - \`IPAYMU_VA\`, \`IPAYMU_API_KEY\`, \`IPAYMU_ENV\` (\`sandbox\` untuk uji, \`production\` untuk uang sungguhan; kunci sandbox dan production berbeda).
-- \`APP_URL\` harus alamat publik HTTPS (mis. https://arvepos.com). Dipakai untuk alamat callback \`/api/ipaymu/notify\` dan halaman kembali.
+- \`PAYMENT_GATEWAY=ipaymu\` memaksa kembali ke iPaymu. Tagihan lama tetap diselesaikan gateway pembuatnya.
+- \`APP_URL\` harus alamat publik HTTPS (mis. https://arvepos.com). Dipakai untuk alamat callback \`/api/tripay/notify\` dan \`/api/ipaymu/notify\`, halaman pilih metode, dan halaman kembali.
 
-> Alasan callback yang tidak melunasi tercatat di log server dengan awalan \`[ipaymu]\`.`,
+> Alasan callback yang tidak melunasi tercatat di log server dengan awalan \`[tripay]\` atau \`[ipaymu]\`.`,
     }),
     a({
       slug: "sa-paket-harga",
@@ -1152,7 +1154,7 @@ Jumlah pertanyaan hari ini dan 7 hari, serta **pertanyaan terbaru pengunjung**. 
       title: "Super Admin: server, pembaruan, dan backup",
       summary: "Isi .env, memperbarui aplikasi, migrasi database otomatis, backup harian, dan memulihkan data.",
       body: `## Pengaturan server (.env)
-Rahasia dan kunci hanya disimpan di \`.env\` di server, jangan dikirim lewat chat. Yang wajib: \`DATABASE_URL\`, \`SESSION_SECRET\`, dan \`APP_URL\` (alamat HTTPS publik). Yang opsional: iPaymu, email SMTP (verifikasi daftar dan lupa password), Cloudinary (gambar; tanpa Cloudinary gambar disimpan di server sendiri di folder \`data/uploads\`), WhatsApp, VIP-Reseller, chat AI, dan unduhan APK. Daftar lengkap ada di \`.env.example\`.
+Rahasia dan kunci hanya disimpan di \`.env\` di server, jangan dikirim lewat chat. Yang wajib: \`DATABASE_URL\`, \`SESSION_SECRET\`, dan \`APP_URL\` (alamat HTTPS publik). Yang opsional: Tripay, iPaymu, email SMTP (verifikasi daftar dan lupa password), Cloudinary (gambar; tanpa Cloudinary gambar disimpan di server sendiri di folder \`data/uploads\`), WhatsApp, VIP-Reseller, chat AI, dan unduhan APK. Daftar lengkap ada di \`.env.example\`.
 
 ## Memperbarui aplikasi
 1. Salin kode baru ke server, \`npm ci\`, lalu \`npm run build\`.

@@ -13,7 +13,10 @@ func TestMigrateConvertsSellUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		// Kembali ke keadaan sebelum 0030: migrasi sesudahnya (0036, 0035, 0034, 0033, 0032, 0031) ikut dilepas.
+		// Kembali ke keadaan sebelum 0030: migrasi sesudahnya (0037, 0036, 0035, 0034, 0033, 0032, 0031) ikut dilepas.
+		`ALTER TABLE payments DROP COLUMN gateway`, `ALTER TABLE payments DROP COLUMN pay_meta`,
+		`ALTER TABLE deposit_topups DROP COLUMN gateway`, `ALTER TABLE deposit_topups DROP COLUMN pay_meta`,
+		`DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`,
 		`DROP TABLE sale_promos`, `DROP TABLE promos`, `ALTER TABLE tenants DROP COLUMN pos_settings`,
 		`ALTER TABLE users DROP COLUMN pin_hash`, `ALTER TABLE users DROP COLUMN pin_failed`, `ALTER TABLE users DROP COLUMN pin_locked_until`,
 		`ALTER TABLE sales DROP COLUMN promo_discount`, `ALTER TABLE sales DROP COLUMN rounding`, `ALTER TABLE sales DROP COLUMN approved_by`,

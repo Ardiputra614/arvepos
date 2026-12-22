@@ -142,8 +142,8 @@ export default function PrivacyPage() {
                 Penyedia server/hosting tempat aplikasi dan database berjalan.
               </li>
               <li>
-                Penyedia pembayaran (iPaymu) untuk memproses pembayaran
-                langganan.
+                Penyedia pembayaran (Tripay atau iPaymu) untuk memproses
+                pembayaran langganan dan isi saldo.
               </li>
               <li>Penyedia email untuk mengirim email akun.</li>
               <li>

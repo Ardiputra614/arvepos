@@ -127,6 +127,10 @@ func (s *Server) Handler() http.Handler {
 	v1.POST("/topup/orders", s.apiTopupCreate)
 	v1.GET("/topup/orders/:id", s.apiTopupOrder)
 	r.POST("/api/ipaymu/notify", s.ipaymuNotify)
+	r.POST("/api/tripay/notify", s.tripayNotify)
+	// Halaman pilih metode Tripay; ID tagihan (UUID) sebagai tautan rahasia, jadi bisa dibuka dari aplikasi tanpa login.
+	r.GET("/bayar/:id", s.payPage)
+	r.POST("/bayar/:id", s.payPagePost)
 	r.GET("/robots.txt", s.robotsTxt)
 	// Tautan pendek di email/WhatsApp pengingat: halaman paket langganan (login dulu bila perlu).
 	r.GET("/langganan", func(c *gin.Context) { c.Redirect(302, "/settings?langganan=1#langganan") })

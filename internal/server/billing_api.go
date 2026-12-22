@@ -13,7 +13,7 @@ import (
 )
 
 // Padanan app/api/v1/billing, billing/checkout, billing/payments/[id], auth/devices, sales/[id]/send-receipt,
-// dan app/api/ipaymu/notify.
+// dan app/api/ipaymu/notify (callback Tripay: tripay_api.go).
 
 func (s *Server) limitFn() func(string, int, time.Duration) (bool, int) {
 	return func(k string, n int, w time.Duration) (bool, int) { return s.limit.Hit(k, n, w) }
@@ -33,9 +33,9 @@ func (s *Server) apiBilling(c *gin.Context) {
 }
 
 func (s *Server) apiBillingCheckout(c *gin.Context) {
-	// Aplikasi versi Google Play tidak boleh membuat tagihan iPaymu untuk paket: tolak tanpa menyebut situs lain.
+	// Aplikasi versi Google Play tidak boleh membuat tagihan pembayaran untuk paket: tolak tanpa menyebut situs lain.
 	// APK unduhan web (header X-App-Build yang sama, tanpa X-App-Store: play) tetap bisa membayar. Checkout web
-	// (aksi web billing) dan callback iPaymu tidak terpengaruh.
+	// (aksi web billing) dan callback gateway tidak terpengaruh.
 	if isPlayStoreApp(c) {
 		apiError(c, 403, "not_available_in_app", core.AppCheckoutMessage)
 		return
@@ -137,6 +137,11 @@ func (s *Server) ipaymuNotify(c *gin.Context) {
 	}
 	if ok, _ := s.limit.Hit("ipaymu:notify:"+ref, 30, time.Minute); !ok {
 		c.JSON(429, gin.H{"ok": false})
+		return
+	}
+	// Tagihan Tripay hanya diselesaikan lewat callback bertanda tangan atau pengecekan berkala.
+	if b := s.store.Bill(ref); b != nil && b.Gateway == core.GatewayTripay {
+		c.JSON(200, gin.H{"ok": true})
 		return
 	}
 	var result string

@@ -62,7 +62,7 @@ export function SubscriptionPanel({ data, initialBranches }: { data: Subscriptio
       ) : data.configured ? (
         <div className="space-y-2 border-t border-line pt-3">
           <p className="text-sm font-medium">{a.state === "paid" ? "Perpanjang, ganti paket, atau tambah cabang" : "Pilih paket"}</p>
-          <p className="text-sm text-muted">Dibayar lewat iPaymu (transfer/VA, QRIS, dan lainnya). Trial {data.trialDays} hari hanya sekali di awal.</p>
+          <p className="text-sm text-muted">Dibayar online (transfer/VA, QRIS, dan lainnya). Trial {data.trialDays} hari hanya sekali di awal.</p>
           <p className="text-sm text-muted">Perpanjang menambah masa aktif saja, bukan batas pengguna. Batas pengguna berlaku per usaha sesuai paket; untuk menambah pengguna, naikkan paket atau tambah jumlah cabang (tiap cabang punya kuota pengguna sendiri).</p>
           <UpgradeForm plans={data.plans} currentCode={data.currentCode} months={data.months} minBranches={used} maxBranches={data.maxBranches} initialBranches={initialBranches} />
         </div>

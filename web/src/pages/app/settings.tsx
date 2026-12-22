@@ -115,7 +115,7 @@ export default function SettingsPage() {
 
           {bayar === "selesai" ? (
             <p role="status" className="rounded-md bg-brand-soft px-3 py-2 text-sm text-brand">
-              Terima kasih. Paket akan aktif otomatis begitu pembayaran dikonfirmasi iPaymu (biasanya hitungan detik sampai menit). Muat ulang halaman ini untuk melihat statusnya.
+              Terima kasih. Paket akan aktif otomatis begitu pembayaran dikonfirmasi (biasanya hitungan detik sampai menit). Muat ulang halaman ini untuk melihat statusnya.
             </p>
           ) : null}
           {bayar === "batal" ? <p className="rounded-md bg-paper px-3 py-2 text-sm text-muted">Pembayaran dibatalkan.</p> : null}

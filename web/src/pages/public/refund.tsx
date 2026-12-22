@@ -138,7 +138,8 @@ export default function RefundPage() {
                 data tidak dihapus.
               </li>
               <li>
-                Tautan pembayaran berlaku 24 jam. Tagihan yang tidak dibayar
+                Tautan pembayaran berlaku paling lama 24 jam (sebagian metode,
+                misalnya QRIS, lebih singkat). Tagihan yang tidak dibayar
                 sampai batas itu kedaluwarsa dengan sendirinya dan tidak
                 menimbulkan biaya.
               </li>

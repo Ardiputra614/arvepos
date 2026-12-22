@@ -33,9 +33,28 @@ Salin `.env` dari versi Next (jangan ketik ulang). Variabel tambahan:
 | `PORT` | Port server (default `3000`) |
 | `HOST` | Alamat listen. Pakai `127.0.0.1` kalau di balik nginx |
 | `DISABLE_SUBSCRIPTION_JOBS=1` | Matikan tugas berkala (hanya satu proses yang boleh menjalankannya) |
+| `TRIPAY_API_KEY`, `TRIPAY_PRIVATE_KEY`, `TRIPAY_MERCHANT_CODE` | Kunci merchant Tripay. Ketiganya plus `APP_URL` terisi = tagihan baru lewat Tripay |
+| `TRIPAY_MODE` | `production` untuk uang sungguhan; selain itu sandbox |
+| `PAYMENT_GATEWAY` | Opsional: `ipaymu` untuk memaksa tagihan baru tetap lewat iPaymu |
+| `IPAYMU_VA`, `IPAYMU_API_KEY`, `IPAYMU_ENV` | iPaymu (dipakai selama Tripay belum diisi, dan untuk tagihan iPaymu lama) |
 | `ARVE_AGENT_REPORT_URL` | Alamat penerima laporan ARVE Agent, mis. `https://agent.domainmu/api/v1/reports/ingest` (kosong = tidak kirim) |
 | `ARVE_AGENT_REPORT_TOKEN` | Token `arvr_...` dari ARVE Agent (`arve laporan add arvepos "ARVEPoS"`) |
 | `ARVE_AGENT_REPORT_TENANT` | Opsional: slug satu toko yang rinciannya ikut dikirim |
+
+### Pembayaran langganan dan isi saldo
+
+Tagihan baru dibuat di Tripay bila kunci Tripay lengkap; kalau belum, tetap iPaymu. Tagihan yang sudah ada
+selalu diselesaikan lewat gateway yang membuatnya (kolom `gateway`), jadi tagihan iPaymu yang masih menunggu
+tetap bisa lunas setelah pindah. Jangan hapus `IPAYMU_*` sampai tidak ada lagi tagihan iPaymu yang menunggu.
+
+- Tripay: pembeli memilih metode di `APP_URL/bayar/{id}`, lalu diteruskan ke halaman Tripay. Metode yang muncul
+  mengikuti channel yang aktif di akun merchant dan batas nominalnya.
+- Callback Tripay: `APP_URL/api/tripay/notify` (dikirim per transaksi; isi juga di pengaturan merchant).
+  Tanda tangan diperiksa, lalu status ditanyakan ulang ke Tripay sebelum dianggap lunas. Selain callback,
+  tagihan yang menunggu dicek tiap 2 menit.
+- Biaya transaksi (ditanggung toko atau pembeli) diatur di dashboard Tripay.
+- Callback iPaymu tetap `APP_URL/api/ipaymu/notify`.
+- Kembali ke iPaymu: isi `PAYMENT_GATEWAY=ipaymu` lalu nyalakan ulang server.
 
 ### Laporan harian ke ARVE Agent
 
@@ -66,7 +85,7 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - Aplikasi HP (versi Google Play) tidak diarahkan ke pembayaran di luar Google Play. Permintaan dari aplikasi dikenali dari token perangkat (`Authorization: Bearer`) atau header `X-App-Build`:
   - Pesan batas paket dikirim tanpa ajakan "Naikkan paket di Pengaturan › Langganan" (mis. cukup "Varian produk ... tidak termasuk paket Basic."). Web tetap menampilkan pesan lengkap.
   - Daftar notifikasi untuk aplikasi (`GET /api/v1/data/notifications`) tanpa kalimat ajakan memperpanjang atau memilih paket. Pengingat "Langganan berakhir 3 hari lagi" tetap menyebut tanggal berakhir dan akibatnya, tapi kalimat "Perpanjang di Pengaturan › Langganan …" dibuang; begitu juga "Pilih paket …" dan "Berlangganan kapan saja …" di pengingat trial. Notifikasi push memang hanya berisi kalimat pertama (status dan tanggal). Web dan email tetap memakai teks lengkap.
-  - `POST /api/v1/billing/checkout` dari aplikasi versi Google Play ditolak (403 `not_available_in_app`, "Pembelian paket tidak tersedia di aplikasi."), jadi aplikasi Play tidak bisa membuat tagihan iPaymu untuk paket. Versi Play dikenali dari header **`X-App-Store: play`**, yang wajib dikirim build Play Store (`PLAY_STORE=true`) mulai rilis berikutnya. APK unduhan web memakai nomor `X-App-Build` yang sama tapi tidak mengirim header ini, jadi tombol Bayar di APK web tetap jalan. Checkout paket lewat web dan callback iPaymu tidak berubah.
+  - `POST /api/v1/billing/checkout` dari aplikasi versi Google Play ditolak (403 `not_available_in_app`, "Pembelian paket tidak tersedia di aplikasi."), jadi aplikasi Play tidak bisa membuat tagihan pembayaran untuk paket. Versi Play dikenali dari header **`X-App-Store: play`**, yang wajib dikirim build Play Store (`PLAY_STORE=true`) mulai rilis berikutnya. APK unduhan web memakai nomor `X-App-Build` yang sama tapi tidak mengirim header ini, jadi tombol Bayar di APK web tetap jalan. Checkout paket lewat web dan callback gateway tidak terpengaruh.
 - Program bantu cetak Windows (`cmd/cetak-windows`, `arvepos-cetak.exe`) tidak ditawarkan di halaman nota, karena file `.exe` tanpa tanda tangan digital sering diperingatkan Windows/antivirus. Toko memakai cetak lewat browser atau USB. Bila ada toko yang butuh, kirim file-nya langsung (masih bisa diunduh dari `/unduh/cetak-windows` bila file ada di `DOWNLOAD_DIR`); bagian "Windows: ARVEPoS Cetak" di halaman nota muncul sendiri begitu programnya berjalan.
 
 ## Repo

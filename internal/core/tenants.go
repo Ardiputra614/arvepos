@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"posgo/internal/content"
@@ -101,6 +102,8 @@ type Store struct {
 	Limit func(key string, max int, window time.Duration) (ok bool, retryAfter int)
 	// Publish: kabar realtime ke layar yang sedang terbuka (diisi server). Nil = tidak ada.
 	Publish func(tenantID, topic string)
+	// payLocks: satu pembuatan transaksi Tripay per tagihan pada satu waktu.
+	payLocks sync.Map
 }
 
 func (s *Store) allow(key string, max int, window time.Duration) bool {
