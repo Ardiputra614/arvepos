@@ -17,8 +17,6 @@ import (
 
 // Padanan lib/credentials.ts, lib/device-auth.ts, app/api/v1/auth/*, app/api/v1/me.
 
-const loginWindow = 15 * time.Minute
-
 type credUser struct {
 	ID, TenantID, Role, PasswordHash string
 	Active                           bool
@@ -35,12 +33,11 @@ func emailFlowsEnabled() bool { return mailConfigured() && os.Getenv("APP_URL") 
 // verifyCredentials: aturan login yang sama untuk web dan aplikasi. Hanya percobaan GAGAL yang dihitung.
 func (s *Server) verifyCredentials(emailRaw, password, ip string) (*credUser, int, string) {
 	email := strings.ToLower(strings.TrimSpace(emailRaw))
-	pairKey, emailKey := "login:fail:"+email+":"+ip, "login:fail:"+email
-	if ok, retry := s.limit.Hit("login:ip:"+ip, 30, loginWindow); !ok {
+	if ok, retry := s.limit.Hit("login:ip:"+ip, 30, core.LoginWindow); !ok {
 		return nil, 429, waitMessage(retry)
 	}
-	if s.limit.Limited(pairKey, 8, loginWindow) || s.limit.Limited(emailKey, 40, loginWindow) {
-		return nil, 429, waitMessage(int(loginWindow.Seconds()))
+	if s.store.LoginBlocked(email, ip) {
+		return nil, 429, waitMessage(int(core.LoginWindow.Seconds()))
 	}
 	var u credUser
 	var verified sql.NullInt64
@@ -51,8 +48,7 @@ func (s *Server) verifyCredentials(emailRaw, password, ip string) (*credUser, in
 		hash = ""
 	}
 	if !core.CheckPassword(hash, password) {
-		s.limit.Hit(pairKey, 8, loginWindow)
-		s.limit.Hit(emailKey, 40, loginWindow)
+		s.store.LoginFailed(email, ip)
 		return nil, 401, "Email atau password salah"
 	}
 	if !u.Active {
@@ -67,7 +63,7 @@ func (s *Server) verifyCredentials(emailRaw, password, ip string) (*credUser, in
 	if emailFlowsEnabled() && !u.EmailVerified {
 		return nil, 403, "Email belum diverifikasi. Cek kotak masuk, atau kirim ulang dari halaman verifikasi."
 	}
-	s.limit.Reset(pairKey)
+	s.store.LoginSucceeded(email, ip)
 	return &u, 0, ""
 }
 
@@ -164,7 +160,7 @@ func (s *Server) apiLogin(c *gin.Context) {
 		return
 	}
 	out := gin.H{"token": tok, "tokenId": id, "expiresAt": core.JSTime(exp)}
-	for k, v := range s.store.APIProfile(loaded) {
+	for k, v := range s.store.DeviceProfile(loaded) {
 		out[k] = v
 	}
 	out["app"] = appVersionInfo(c)
@@ -179,7 +175,11 @@ func (s *Server) apiMe(c *gin.Context) {
 	}
 	u := a.User
 	out := gin.H{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role}
-	for k, v := range s.store.APIProfile(u) {
+	profile := s.store.APIProfile
+	if a.TokenKind == "DEVICE" {
+		profile = s.store.DeviceProfile
+	}
+	for k, v := range profile(u) {
 		out[k] = v
 	}
 	if t, ok := out["tenant"].(map[string]any); ok {
@@ -228,7 +228,7 @@ func (s *Server) apiSwitch(c *gin.Context) {
 		return
 	}
 	_, _ = s.db.Exec(`UPDATE api_tokens SET tenant_id = ? WHERE id = ? AND kind = 'DEVICE'`, body.TenantID, a.TokenID)
-	c.JSON(200, s.store.APIProfile(loaded))
+	c.JSON(200, s.store.DeviceProfile(loaded))
 }
 
 // apiRegisterInfo: pilihan untuk layar Daftar toko di aplikasi (tanpa login).
@@ -313,7 +313,7 @@ func (s *Server) apiRegister(c *gin.Context) {
 		return
 	}
 	out := gin.H{"token": tok, "tokenId": id, "expiresAt": core.JSTime(exp), "registered": true}
-	for k, v := range s.store.APIProfile(loaded) {
+	for k, v := range s.store.DeviceProfile(loaded) {
 		out[k] = v
 	}
 	out["app"] = appVersionInfo(c)
@@ -321,7 +321,7 @@ func (s *Server) apiRegister(c *gin.Context) {
 	c.JSON(201, out)
 }
 
-// apiPinUsers: pengguna toko ini yang sudah mengatur PIN (layar "Ganti kasir" di aplikasi). Tanpa hash.
+// apiPinUsers: kasir dan staf gudang toko ini yang sudah mengatur PIN (layar "Ganti kasir" di aplikasi). Tanpa hash.
 func (s *Server) apiPinUsers(c *gin.Context) {
 	a := s.authenticate(c, "")
 	if a == nil {
@@ -331,7 +331,8 @@ func (s *Server) apiPinUsers(c *gin.Context) {
 }
 
 // apiPinSwitch: ganti kasir di perangkat ini dengan PIN (tanpa email/password). Token lama di perangkat ini dicabut
-// dan token baru diterbitkan untuk pengguna tujuan di toko yang sama. Hanya online.
+// dan token baru diterbitkan untuk pengguna tujuan di toko yang sama. Hanya online, dan hanya ke kasir atau staf gudang:
+// Owner, Admin, dan Manager wajib masuk dengan password.
 func (s *Server) apiPinSwitch(c *gin.Context) {
 	a := s.authenticate(c, "")
 	if a == nil {
@@ -353,6 +354,10 @@ func (s *Server) apiPinSwitch(c *gin.Context) {
 	if ok, retry := s.limit.Hit("pin:switch:"+a.User.TenantID, 30, time.Minute); !ok {
 		c.Header("Retry-After", itoa(retry))
 		apiError(c, 429, "rate_limited", "Terlalu banyak percobaan. Tunggu sebentar.")
+		return
+	}
+	if s.store.IsSupervisorAnywhere(body.UserID) {
+		apiError(c, 403, "password_required", "Owner, Admin, dan Manager masuk dengan email dan password. Keluar dulu dari akun ini, lalu masuk.")
 		return
 	}
 	member := false
@@ -390,7 +395,7 @@ func (s *Server) apiPinSwitch(c *gin.Context) {
 	_, _ = s.db.Exec(`UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND kind = 'DEVICE'`, now.Unix(), a.TokenID)
 	s.store.LogSupervisorApproval(loaded, "", "Masuk dengan PIN di perangkat "+device+" (sebelumnya "+a.User.Name+")")
 	out := gin.H{"token": tok, "tokenId": id, "expiresAt": core.JSTime(exp)}
-	for k, v := range s.store.APIProfile(loaded) {
+	for k, v := range s.store.DeviceProfile(loaded) {
 		out[k] = v
 	}
 	out["app"] = appVersionInfo(c)

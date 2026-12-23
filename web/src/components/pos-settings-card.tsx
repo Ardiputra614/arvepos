@@ -123,20 +123,20 @@ export function PosSettingsCard({ pos, canEdit, supervisorCount }: { pos: PosSet
   );
 }
 
-// PIN pribadi (4–6 angka): untuk ganti kasir cepat di aplikasi HP dan persetujuan supervisor.
+// PIN pribadi (6 angka): ganti kasir cepat (kasir, staf gudang) atau menyetujui tindakan kasir (Owner/Admin/Manager).
 export function MyPinCard({ hasPin }: { hasPin?: boolean }) {
   return (
     <Card className="max-w-3xl space-y-3 p-4">
       <div>
         <h2 className="font-semibold">PIN saya</h2>
         <p className="text-sm text-muted">
-          {hasPin === undefined ? "" : hasPin ? "PIN sudah diatur. " : "Belum ada PIN. "}PIN 4–6 angka dipakai untuk ganti kasir cepat di aplikasi HP, dan (untuk Owner/Admin/Manager) menyetujui batal, retur, atau diskon besar di perangkat kasir. Salah 5 kali, PIN dikunci 15 menit.
+          {hasPin === undefined ? "" : hasPin ? "PIN sudah diatur. " : "Belum ada PIN. "}PIN 6 angka. Kasir dan staf gudang memakainya untuk ganti kasir cepat di aplikasi HP. Owner, Admin, dan Manager memakainya hanya untuk menyetujui batal, retur, atau diskon besar di perangkat kasir, dan tetap masuk dengan password. Salah 5 kali, PIN dikunci 15 menit.
         </p>
       </div>
       <ActionForm action={setPin} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <label className="block text-sm">
           <span className="mb-1 block font-medium">PIN baru (kosongkan untuk menghapus)</span>
-          <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} autoComplete="new-password" className={sel} data-testid="my-pin" />
+          <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="new-password" className={sel} data-testid="my-pin" />
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Password akun (konfirmasi)</span>

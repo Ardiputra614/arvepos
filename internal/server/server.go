@@ -4,6 +4,7 @@ package server
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -201,27 +202,18 @@ func sizeOf(f string) int64 {
 	return st.Size()
 }
 
-// health: untuk pemantauan; tanpa login, tanpa path atau data toko.
+// health: untuk pemantauan; tanpa login, jadi hanya menjawab status. Rincian ditulis ke log server.
 func (s *Server) health(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	var one int
 	if err := s.db.QueryRowContext(c.Request.Context(), `select 1`).Scan(&one); err != nil {
-		c.JSON(503, gin.H{"status": "error", "database": "error"})
+		c.JSON(503, gin.H{"status": "error"})
 		return
 	}
-	if db.IsPostgres(s.db) {
-		c.JSON(200, gin.H{"status": "ok", "database": "ok", "backend": "postgresql", "warnings": []string{}})
-		return
+	if !db.IsPostgres(s.db) {
+		if wal := sizeOf(filepath.Clean(s.dbPath) + "-wal"); wal > 256*1024*1024 {
+			slog.Warn("[health] file WAL SQLite besar", "bytes", wal)
+		}
 	}
-	file := filepath.Clean(s.dbPath)
-	wal := sizeOf(file + "-wal")
-	warnings := []string{}
-	if wal > 256*1024*1024 {
-		warnings = append(warnings, "wal_besar")
-	}
-	status := "ok"
-	if len(warnings) > 0 {
-		status = "warn"
-	}
-	c.JSON(200, gin.H{"status": status, "database": "ok", "dbBytes": sizeOf(file), "walBytes": wal, "warnings": warnings})
+	c.JSON(200, gin.H{"status": "ok"})
 }

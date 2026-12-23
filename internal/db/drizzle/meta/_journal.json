@@ -267,6 +267,13 @@
       "when": 1795680000000,
       "tag": "0037_payment_gateway",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798000000000,
+      "tag": "0038_login_attempts",
+      "breakpoints": true
     }
   ]
 }

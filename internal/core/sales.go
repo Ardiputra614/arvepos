@@ -655,6 +655,7 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		promoDiscount := math.Min(float64(promo.PromoDiscount), subtotal)
 		afterPromo := subtotal - promoDiscount
 		var approvedBy any
+		var offlineApprover string // PIN hanya diperiksa di HP: server tidak bisa memastikan, jadi ditandai untuk ditinjau
 		maxDisc := pos.CashierMax()
 		if actor.Role == "CASHIER" && in.Discount*100 > afterPromo*float64(maxDisc) {
 			if !pos.PinDiscount {
@@ -668,6 +669,9 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 				return err
 			}
 			approvedBy = in.Approval.By
+			if in.Approval.Offline {
+				offlineApprover = name
+			}
 			promoNotes = append(promoNotes, "diskon di atas batas kasir disetujui "+name)
 		}
 		discount := math.Min(in.Discount, afterPromo)
@@ -832,7 +836,13 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 			}
 		}
 		if approvedBy != nil {
-			if err := s.audit(tx, actor.TenantID, &actor.ID, "SUPERVISOR_APPROVAL", &saleID, number+": diskon di atas batas kasir disetujui supervisor", now); err != nil {
+			action, detail := "SUPERVISOR_APPROVAL", number+": diskon di atas batas kasir disetujui supervisor"
+			if offlineApprover != "" {
+				action = AuditOfflineApproval
+				detail = number + ": diskon " + FormatRupiah(discount) + " di atas batas kasir. Menurut HP kasir disetujui " + offlineApprover +
+					", tapi PIN-nya tidak diperiksa server. Pastikan ke " + offlineApprover + "."
+			}
+			if err := s.audit(tx, actor.TenantID, &actor.ID, action, &saleID, detail, now); err != nil {
 				return err
 			}
 		}

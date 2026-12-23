@@ -75,13 +75,6 @@ func (l *limiter) Limited(key string, max int, window time.Duration) bool {
 	return len(l.recent(key, window, time.Now())) >= max
 }
 
-func (l *limiter) Reset(key string) {
-	l.mu.Lock()
-	delete(l.hits, key)
-	delete(l.windows, key)
-	l.mu.Unlock()
-}
-
 func waitMessage(retryAfterSec int) string {
 	return "Terlalu banyak percobaan. Coba lagi dalam " + itoa(int(math.Ceil(float64(retryAfterSec)/60))) + " menit."
 }

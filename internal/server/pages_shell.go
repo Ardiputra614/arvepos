@@ -203,6 +203,11 @@ func (s *Server) dashboardAttention(u *core.CurrentUser) []gin.H {
 			add("pay", "Hutang pemasok", core.FormatRupiah(float64(sum.Total)), plural(sum.Count, "pembelian belum lunas"), "white", "/purchases?status=due")
 		}
 	}
+	if core.UserCan(u, core.PermUsersManage) {
+		if n := s.store.OfflineApprovals(u.TenantID, core.Now().AddDate(0, 0, -7)); n > 0 {
+			add("offline-approval", "Persetujuan offline", plural(n, "transaksi"), "7 hari terakhir, PIN tidak diperiksa server, tinjau di Riwayat perubahan", "yellow", "/audit")
+		}
+	}
 	if core.UserCan(u, core.PermStockManage) {
 		// Stok minus (penjualan offline atau toko yang mengizinkan stok minus): ingatkan input barang masuk/opname.
 		var neg int

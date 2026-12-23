@@ -87,6 +87,15 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - File `.env`, `.env.neon`, dan binary (`pos`, `pos.pre-*`) **tidak di-commit** ke repo.
 - Database SQLite sama dengan versi Next, migrasi sama sampai `0027`.
 - API `/api/v1` sama dengan versi Next, jadi APK lama tidak perlu di-update.
+- PIN pengguna (6 angka untuk PIN baru):
+  - Kasir dan staf gudang memakainya untuk "Ganti kasir" di aplikasi. Owner, Admin, dan Manager wajib masuk dengan password; PIN mereka hanya untuk menyetujui tindakan kasir.
+  - PIN persetujuan diperiksa di HP supaya tetap bisa saat offline, jadi hash-nya dikirim ke aplikasi, tapi hanya ke akun kasir di toko yang mengaktifkan PIN supervisor. Web, token integrasi, dan peran lain tidak menerimanya.
+  - Diskon yang disetujui di HP tidak bisa dipastikan server. Setiap kejadian dicatat sebagai `OFFLINE_APPROVAL` di Riwayat perubahan dan jumlah 7 hari terakhir tampil di dashboard Owner/Admin.
+- Batas percobaan login disimpan di tabel `login_attempts`, jadi tetap berlaku setelah server dinyalakan ulang. Alamat IP yang pernah berhasil masuk ke suatu akun (30 hari) tidak ikut terkunci bila email itu diserang dari alamat lain.
+- Pengguna yang ditambahkan Owner/Admin harus membuka tautan verifikasi di emailnya sebelum bisa masuk, bila `SMTP_*` dan `APP_URL` terisi. Jadi emailnya harus email asli yang bisa dibuka.
+- `/api/health` dan `/healthz` hanya menjawab `{"status":"ok"}` (200) atau `{"status":"error"}` (503).
+- Build butuh Go 1.26 atau lebih baru (ARVEDEPLOY memasang 1.27.5).
+- Pustaka Go diperiksa `govulncheck` di GitHub Actions setiap PR, setiap push ke `main`, dan setiap Senin (`.github/workflows/keamanan.yml`).
 - Logo di halaman masuk, daftar, lupa/reset password, dan verifikasi email menuju halaman utama (`/`).
 - Aplikasi HP (versi Google Play) tidak diarahkan ke pembayaran di luar Google Play. Permintaan dari aplikasi dikenali dari token perangkat (`Authorization: Bearer`) atau header `X-App-Build`:
   - Pesan batas paket dikirim tanpa ajakan "Naikkan paket di Pengaturan › Langganan" (mis. cukup "Varian produk ... tidak termasuk paket Basic."). Web tetap menampilkan pesan lengkap.
