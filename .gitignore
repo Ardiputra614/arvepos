@@ -3,6 +3,7 @@
 .env.neon
 .env.neon.bak
 .env.*
+!.env.example
 
 # Rahasia push notifikasi (lihat PANDUAN-NOTIFIKASI.md)
 firebase-akun-layanan.json
