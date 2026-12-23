@@ -163,11 +163,18 @@ func CashRoundingOf(total float64, step int) float64 {
 
 // ---------- PIN ----------
 //
-// PIN 4–6 angka per pengguna (untuk ganti kasir cepat dan persetujuan supervisor). Disimpan sebagai
-// PBKDF2-HMAC-SHA256 "pbkdf2$<iterasi>$<salt b64>$<hash b64>". Format yang sama diperiksa aplikasi HP saat offline.
+// PIN per pengguna. Disimpan sebagai PBKDF2-HMAC-SHA256 "pbkdf2$<iterasi>$<salt b64>$<hash b64>".
+//
+//   - Kasir dan staf gudang: PIN untuk masuk cepat lewat "Ganti kasir". Hash-nya tidak pernah keluar dari server.
+//   - Owner, Admin, Manager: PIN hanya untuk menyetujui tindakan kasir, TIDAK bisa dipakai masuk (masuk memakai
+//     password). Hash-nya dikirim ke aplikasi kasir untuk pemeriksaan offline (lihat DeviceProfile), jadi jangan
+//     pernah menjadikannya cara masuk.
+//
+// PIN baru wajib 6 angka; PIN lama 4–5 angka tetap diterima sampai diganti.
 
 const (
 	pinIterations   = 12000
+	NewPinLength    = 6
 	PinMaxFailed    = 5
 	PinLockDuration = 15 * time.Minute
 )
@@ -253,11 +260,11 @@ func (s *Store) SetMyPin(u *CurrentUser, password, pin string) error {
 		_, err := s.DB.Exec(`UPDATE users SET pin_hash = NULL, pin_failed = 0, pin_locked_until = NULL WHERE id = ?`, u.ID)
 		return err
 	}
-	if !ValidPin(pin) {
-		return BusinessError("PIN harus 4–6 angka")
+	if !ValidPin(pin) || len(pin) != NewPinLength {
+		return BusinessError("PIN harus 6 angka")
 	}
 	if weakPin(pin) {
-		return BusinessError("PIN terlalu mudah ditebak (mis. 1234 atau 0000). Pilih angka lain.")
+		return BusinessError("PIN terlalu mudah ditebak (mis. 123456 atau 000000). Pilih angka lain.")
 	}
 	_, err := s.DB.Exec(`UPDATE users SET pin_hash = ?, pin_failed = 0, pin_locked_until = NULL WHERE id = ?`, HashPin(pin), u.ID)
 	return err
@@ -320,7 +327,7 @@ type Supervisor struct {
 
 var SupervisorRoles = []string{"OWNER", "ADMIN", "MANAGER"}
 
-// Supervisors: withHash untuk aplikasi HP (pemeriksaan offline); web memeriksa ke server.
+// Supervisors: withHash hanya untuk DeviceProfile (pemeriksaan offline di aplikasi kasir); web memeriksa ke server.
 func (s *Store) Supervisors(tenantID string, withHash bool) []Supervisor {
 	out := []Supervisor{}
 	rows, err := s.DB.Query(`SELECT u.id, u.name, r.role, u.pin_hash FROM (`+tenantMembersSQL+`) r JOIN users u ON u.id = r.uid
@@ -342,11 +349,22 @@ func (s *Store) Supervisors(tenantID string, withHash bool) []Supervisor {
 }
 
 // Approval: persetujuan supervisor yang dikirim bersama aksi kasir. Online: PIN diperiksa server.
-// Offline (aplikasi HP): PIN sudah diperiksa di HP; server hanya memastikan pemberi persetujuan sah.
+// Offline (aplikasi HP): PIN hanya diperiksa di HP; server memastikan pemberi persetujuan sah, tapi tidak bisa
+// memastikan PIN-nya. Karena itu setiap persetujuan offline dicatat sebagai AuditOfflineApproval untuk ditinjau Owner.
 type Approval struct {
 	By      string `json:"by"`
 	Pin     string `json:"pin,omitempty"`
 	Offline bool   `json:"offline,omitempty"`
+}
+
+// AuditOfflineApproval: persetujuan supervisor yang belum bisa dipastikan server (lihat OfflineApprovals).
+const AuditOfflineApproval = "OFFLINE_APPROVAL"
+
+// OfflineApprovals: jumlah persetujuan offline sejak waktu tertentu, untuk "Perlu perhatian" di dashboard.
+func (s *Store) OfflineApprovals(tenantID string, since time.Time) int {
+	var n int
+	_ = s.DB.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = ? AND action = ? AND created_at >= ?`, tenantID, AuditOfflineApproval, since.Unix()).Scan(&n)
+	return n
 }
 
 // CheckApproval: kembalikan nama supervisor bila sah.
@@ -371,7 +389,16 @@ func (s *Store) CheckApproval(tenantID string, a *Approval, offlineSale bool) (s
 	return name, nil
 }
 
-// PinUser: pengguna toko yang bisa masuk dengan PIN (ganti kasir).
+// IsSupervisorAnywhere: Owner/Admin/Manager di toko mana pun. PIN-nya tidak boleh dipakai masuk, termasuk di toko
+// tempat ia hanya kasir, karena sesudah masuk ia bisa pindah ke toko lain dengan peran yang lebih tinggi.
+func (s *Store) IsSupervisorAnywhere(userID string) bool {
+	var n int
+	err := s.DB.QueryRow(`SELECT count(*) FROM (SELECT id AS uid, role FROM users UNION ALL SELECT user_id AS uid, role FROM memberships WHERE active = 1) r
+		WHERE r.uid = ? AND r.role IN ('OWNER','ADMIN','MANAGER','SUPERADMIN')`, userID).Scan(&n)
+	return err != nil || n > 0
+}
+
+// PinUser: pengguna toko yang bisa masuk dengan PIN (ganti kasir): kasir dan staf gudang saja.
 type PinUser struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -381,7 +408,9 @@ type PinUser struct {
 func (s *Store) PinUsers(tenantID string) []PinUser {
 	out := []PinUser{}
 	rows, err := s.DB.Query(`SELECT u.id, u.name, r.role FROM (`+tenantMembersSQL+`) r JOIN users u ON u.id = r.uid
-		WHERE u.active = 1 AND r.role != 'SUPERADMIN' AND u.pin_hash IS NOT NULL AND u.pin_hash != '' ORDER BY u.name`, tenantID, tenantID)
+		WHERE u.active = 1 AND r.role IN ('CASHIER','WAREHOUSE') AND u.role IN ('CASHIER','WAREHOUSE') AND u.pin_hash IS NOT NULL AND u.pin_hash != ''
+			AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.active = 1 AND m.role NOT IN ('CASHIER','WAREHOUSE'))
+		ORDER BY u.name`, tenantID, tenantID)
 	if err != nil {
 		return out
 	}

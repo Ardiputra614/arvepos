@@ -17,11 +17,12 @@ export function UserForm({ roles }: { roles: Role[] }) {
     <form ref={ref} action={action} className="grid gap-4 p-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <ErrorText>{state?.error}</ErrorText>
+        {state?.ok ? <p className="text-sm" role="status">{state.ok}</p> : null}
       </div>
       <Field label="Nama">
         <Input name="name" required />
       </Field>
-      <Field label="Email">
+      <Field label="Email" hint="Pakai email aktif milik karyawan. Tautan verifikasi bisa dikirim ke sini.">
         <Input name="email" type="email" required />
       </Field>
       <Field label="Password awal" hint="Minimal 8 karakter. Bagikan ke karyawan secara langsung.">

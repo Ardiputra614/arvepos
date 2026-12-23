@@ -274,6 +274,7 @@ export function UsersPage() {
 const AUDIT_LABEL: Record<string, string> = {
   SALE_VOID: "Batal transaksi", PRICE_CHANGE: "Ubah harga/modal", STOCK_ADJUST: "Penyesuaian stok", PASSWORD_RESET: "Reset password",
   STORE_CREATE: "Usaha dibuat", BUSINESS_TYPE_CHANGE: "Jenis usaha diubah", OFFLINE_SALE: "Penjualan offline perlu dicek",
+  SUPERVISOR_APPROVAL: "Persetujuan supervisor", OFFLINE_APPROVAL: "Persetujuan offline perlu ditinjau",
 };
 
 export function AuditPage() {

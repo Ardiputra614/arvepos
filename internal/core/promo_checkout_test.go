@@ -185,6 +185,9 @@ func testPromoCheckout(t *testing.T, database string) {
 	if err := s.SetMyPin(owner, "rahasia123", "1234"); err == nil {
 		t.Fatal("PIN 1234 terlalu mudah")
 	}
+	if err := s.SetMyPin(owner, "rahasia123", "4829"); err == nil {
+		t.Fatal("PIN baru harus 6 angka")
+	}
 	if err := s.SetMyPin(owner, "rahasia123", "482915"); err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +217,9 @@ func testPromoCheckout(t *testing.T, database string) {
 	apk.Offline = &OfflineInfo{CreatedAt: Now().Add(-time.Minute).UTC().Format(time.RFC3339), Total: 40000}
 	if res, err := co(cashier, apk); err != nil || res.Total != 40000 {
 		t.Fatalf("persetujuan offline dari HP: %+v %v", res, err)
+	}
+	if n := s.OfflineApprovals("qt", Now().Add(-time.Hour)); n != 1 {
+		t.Fatalf("persetujuan offline untuk ditinjau = %d, mau 1 (persetujuan online tidak dihitung)", n)
 	}
 	// 6. Batal oleh kasir dengan PIN supervisor.
 	if _, _, err := s.WithSupervisor(cashier, nil, "membatalkan"); err == nil {

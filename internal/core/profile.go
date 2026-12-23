@@ -203,10 +203,10 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 	return map[string]any{
 		"ownedStores": ownedStores,
 		"user":        map[string]any{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role, "roleLabel": roleLabel(u.Role), "hasPin": s.HasPin(u.ID)},
-		// Supervisor dengan hash PIN: aplikasi kasir memeriksa PIN persetujuan saat offline.
-		"supervisors": s.Supervisors(u.TenantID, true),
+		// Tanpa hash PIN. Hanya DeviceProfile yang menambahkannya, dan hanya untuk kasir.
+		"supervisors": s.Supervisors(u.TenantID, false),
 		// Jumlah pengguna ber-PIN: menu "Ganti kasir" di aplikasi hanya tampil bila ada pengguna lain untuk dipilih.
-		"pinUserCount": len(s.PinUsers(u.TenantID)),
+		"pinUserCount": s.pinUserCount(u),
 		"permissions":  perms,
 		"tenant":       tenant,
 		"plan":         u.Plan,
@@ -224,6 +224,32 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 		"brand":  s.Brand(),
 		"stores": stores,
 	}
+}
+
+// DeviceProfile: APIProfile untuk aplikasi yang login (token DEVICE). Kasir di toko yang memakai PIN supervisor
+// menerima hash PIN persetujuan supaya bisa diperiksa saat offline. PIN itu tidak bisa dipakai masuk (lihat PinUsers).
+// Peran lain, web, dan token integrasi tidak menerima hash apa pun.
+func (s *Store) DeviceProfile(u *CurrentUser) map[string]any {
+	p := s.APIProfile(u)
+	if u.Role == "CASHIER" && (u.Pos.PinVoid || u.Pos.PinDiscount || u.Pos.PinRemoveItem) {
+		p["supervisors"] = s.Supervisors(u.TenantID, true)
+	}
+	return p
+}
+
+// pinUserCount: pengguna yang bisa dipilih di "Ganti kasir". Aplikasi mengurangi satu bila pemakai sekarang punya PIN,
+// jadi supervisor ber-PIN (tidak ada di daftar) dihitung untuk dirinya sendiri.
+func (s *Store) pinUserCount(u *CurrentUser) int {
+	users := s.PinUsers(u.TenantID)
+	for _, p := range users {
+		if p.ID == u.ID {
+			return len(users)
+		}
+	}
+	if s.HasPin(u.ID) {
+		return len(users) + 1
+	}
+	return len(users)
 }
 
 func roleLabel(role string) string {

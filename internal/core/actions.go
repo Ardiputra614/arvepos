@@ -906,6 +906,8 @@ func actAddUser(c ActionCtx, f Form) (ActionResult, error) {
 		return nil, asBusiness(err, "Pengguna gagal ditambahkan. Coba lagi.", "hash password gagal")
 	}
 	plan := c.Store.EntitlementForTenant(actor.TenantID, Now())
+	// Email harus dibuktikan oleh pemiliknya, sama seperti saat daftar (bila pengiriman email aktif di server).
+	userID, verifyNeeded := NewUUID(), EmailFlowsEnabled()
 	err = c.Store.tx(func(tx *sql.Tx) error {
 		var n int
 		tx.QueryRow(`SELECT count(*) FROM users WHERE tenant_id = ? AND active = 1`, actor.TenantID).Scan(&n)
@@ -913,8 +915,12 @@ func actAddUser(c ActionCtx, f Form) (ActionResult, error) {
 			return BusinessError(UpgradeMessage(plan, "pengguna aktif", plan.MaxUsers))
 		}
 		now := Now().Unix()
+		var verifiedAt any = now
+		if verifyNeeded {
+			verifiedAt = nil
+		}
 		_, e := tx.Exec(`INSERT INTO users (id, tenant_id, name, email, password_hash, role, created_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			NewUUID(), actor.TenantID, name, email, hash, role, now, now)
+			userID, actor.TenantID, name, email, hash, role, now, verifiedAt)
 		return e
 	})
 	if isUnique(err) {
@@ -922,6 +928,10 @@ func actAddUser(c ActionCtx, f Form) (ActionResult, error) {
 	}
 	if err != nil {
 		return nil, asBusiness(err, "Pengguna gagal ditambahkan. Coba lagi.", "addUser gagal")
+	}
+	if verifyNeeded {
+		go c.Store.SendVerifyEmail(userID, name, email)
+		return okMsg(name + " ditambahkan. Minta buka email " + email + " dan tekan tautan verifikasi (berlaku 24 jam), baru bisa masuk."), nil
 	}
 	return ActionResult{}, nil
 }
@@ -974,6 +984,10 @@ func actUpdateUser(c ActionCtx, f Form) (ActionResult, error) {
 		if hash != "" {
 			q += `, password_hash = ?`
 			args = append(args, hash)
+		}
+		if contains(SupervisorRoles, tRole) && !contains(SupervisorRoles, role) {
+			// PIN supervisor pernah dikirim ke HP kasir. Sebagai kasir PIN itu jadi bisa dipakai masuk, jadi harus dibuat baru.
+			q += `, pin_hash = NULL, pin_failed = 0, pin_locked_until = NULL`
 		}
 		if _, e := tx.Exec(q+` WHERE id = ? AND tenant_id = ?`, append(args, userID, actor.TenantID)...); e != nil {
 			return e
