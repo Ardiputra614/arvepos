@@ -87,6 +87,7 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - File `.env`, `.env.neon`, dan binary (`pos`, `pos.pre-*`) **tidak di-commit** ke repo.
 - Database SQLite sama dengan versi Next, migrasi sama sampai `0027`.
 - API `/api/v1` sama dengan versi Next, jadi APK lama tidak perlu di-update.
+- Logo di halaman masuk, daftar, lupa/reset password, dan verifikasi email menuju halaman utama (`/`).
 - Aplikasi HP (versi Google Play) tidak diarahkan ke pembayaran di luar Google Play. Permintaan dari aplikasi dikenali dari token perangkat (`Authorization: Bearer`) atau header `X-App-Build`:
   - Pesan batas paket dikirim tanpa ajakan "Naikkan paket di Pengaturan › Langganan" (mis. cukup "Varian produk ... tidak termasuk paket Basic."). Web tetap menampilkan pesan lengkap.
   - Daftar notifikasi untuk aplikasi (`GET /api/v1/data/notifications`) tanpa kalimat ajakan memperpanjang atau memilih paket. Pengingat "Langganan berakhir 3 hari lagi" tetap menyebut tanggal berakhir dan akibatnya, tapi kalimat "Perpanjang di Pengaturan › Langganan …" dibuang; begitu juga "Pilih paket …" dan "Berlangganan kapan saja …" di pengingat trial. Notifikasi push memang hanya berisi kalimat pertama (status dan tanggal). Web dan email tetap memakai teks lengkap.
