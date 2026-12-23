@@ -94,6 +94,7 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - Batas percobaan login disimpan di tabel `login_attempts`, jadi tetap berlaku setelah server dinyalakan ulang. Alamat IP yang pernah berhasil masuk ke suatu akun (30 hari) tidak ikut terkunci bila email itu diserang dari alamat lain.
 - Pengguna yang ditambahkan Owner/Admin harus membuka tautan verifikasi di emailnya sebelum bisa masuk, bila `SMTP_*` dan `APP_URL` terisi. Jadi emailnya harus email asli yang bisa dibuka.
 - `/api/health` dan `/healthz` hanya menjawab `{"status":"ok"}` (200) atau `{"status":"error"}` (503).
+- Build butuh Go 1.26 atau lebih baru (ARVEDEPLOY memasang 1.27.5).
 - Pustaka Go diperiksa `govulncheck` di GitHub Actions setiap PR, setiap push ke `main`, dan setiap Senin (`.github/workflows/keamanan.yml`).
 - Logo di halaman masuk, daftar, lupa/reset password, dan verifikasi email menuju halaman utama (`/`).
 - Aplikasi HP (versi Google Play) tidak diarahkan ke pembayaran di luar Google Play. Permintaan dari aplikasi dikenali dari token perangkat (`Authorization: Bearer`) atau header `X-App-Build`:

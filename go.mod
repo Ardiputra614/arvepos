@@ -1,18 +1,18 @@
 module posgo
 
-go 1.24.0
+go 1.26.0
 
 // Modul golang.org/x/* dan beberapa lainnya diambil dari mirror resminya di GitHub supaya
 // bisa di-build di jaringan yang hanya mengizinkan github.com. Baris replace ini aman dihapus
 // bila proxy.golang.org bisa diakses (lalu jalankan `go mod tidy`).
 replace (
 	golang.org/x/arch => github.com/golang/arch v0.8.0
-	golang.org/x/crypto => github.com/golang/crypto v0.48.0
+	golang.org/x/crypto => github.com/golang/crypto v0.62.0
 	golang.org/x/mod => github.com/golang/mod v0.22.0
-	golang.org/x/net => github.com/golang/net v0.50.0
-	golang.org/x/sync => github.com/golang/sync v0.19.0
-	golang.org/x/sys => github.com/golang/sys v0.41.0
-	golang.org/x/text => github.com/golang/text v0.34.0
+	golang.org/x/net => github.com/golang/net v0.65.0
+	golang.org/x/sync => github.com/golang/sync v0.25.0
+	golang.org/x/sys => github.com/golang/sys v0.51.0
+	golang.org/x/text => github.com/golang/text v0.45.0
 	golang.org/x/tools => github.com/golang/tools v0.28.0
 	google.golang.org/protobuf => github.com/protocolbuffers/protobuf-go v1.34.1
 	gopkg.in/check.v1 => github.com/go-check/check v0.0.0-20161208181325-20d25e280405
@@ -23,10 +23,10 @@ replace (
 
 require (
 	github.com/gin-gonic/gin v1.10.1
-	github.com/jackc/pgx/v5 v5.7.4
+	github.com/jackc/pgx/v5 v5.9.2
 	github.com/ncruces/go-sqlite3 v0.21.3
-	golang.org/x/crypto v0.48.0
-	golang.org/x/text v0.34.0
+	golang.org/x/crypto v0.62.0
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -55,9 +55,9 @@ require (
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.2.12 // indirect
 	golang.org/x/arch v0.8.0 // indirect
-	golang.org/x/net v0.50.0 // indirect
-	golang.org/x/sync v0.19.0 // indirect
-	golang.org/x/sys v0.41.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	google.golang.org/protobuf v1.34.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
