@@ -21,7 +21,9 @@ export function AuthLayout() {
     <Ctx.Provider value={data}>
       <main className="grid flex-1 lg:grid-cols-[1fr_1.1fr]">
         <aside className="hidden flex-col justify-between bg-brand p-12 text-brand-ink lg:flex">
-          <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
+          <Link href="/" className="self-start">
+            <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
+          </Link>
           <div>
             <p className="max-w-md text-4xl font-bold leading-tight tracking-tight">Satu aplikasi kasir untuk seluruh tim toko.</p>
             <p className="mt-4 max-w-md text-brand-ink/80">
@@ -36,7 +38,9 @@ export function AuthLayout() {
         <div className="flex items-center justify-center p-6">
           <div className="w-full max-w-sm">
             <div className="mb-6 lg:hidden">
-              <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
+              <Link href="/" className="inline-block">
+                <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
+              </Link>
             </div>
             <Outlet />
           </div>
