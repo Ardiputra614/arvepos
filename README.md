@@ -26,20 +26,87 @@ GOOS=linux GOARCH=amd64 go build -o pos ./cmd/pos
 
 ## Konfigurasi
 
-Salin `.env` dari versi Next (jangan ketik ulang). Variabel tambahan:
+Semua variabel yang dibaca program ada di [`.env.example`](.env.example), dikelompokkan per fitur dengan
+keterangannya. Program membaca file `.env` di folder tempat ia dijalankan; nilai yang sudah ada di environment
+tidak ditimpa. Pindahan dari versi Next: salin `.env` lama (jangan ketik ulang).
+
+Yang wajib diisi hanya tiga:
 
 | Variabel | Keterangan |
 |----------|------------|
-| `PORT` | Port server (default `3000`) |
-| `HOST` | Alamat listen. Pakai `127.0.0.1` kalau di balik nginx |
-| `DISABLE_SUBSCRIPTION_JOBS=1` | Matikan tugas berkala (hanya satu proses yang boleh menjalankannya) |
-| `TRIPAY_API_KEY`, `TRIPAY_PRIVATE_KEY`, `TRIPAY_MERCHANT_CODE` | Kunci merchant Tripay. Ketiganya plus `APP_URL` terisi = tagihan baru lewat Tripay |
-| `TRIPAY_MODE` | `production` untuk uang sungguhan; selain itu sandbox |
-| `PAYMENT_GATEWAY` | Opsional: `ipaymu` untuk memaksa tagihan baru tetap lewat iPaymu |
-| `IPAYMU_VA`, `IPAYMU_API_KEY`, `IPAYMU_ENV` | iPaymu (dipakai selama Tripay belum diisi, dan untuk tagihan iPaymu lama) |
-| `ARVE_AGENT_REPORT_URL` | Alamat penerima laporan ARVE Agent, mis. `https://agent.domainmu/api/v1/reports/ingest` (kosong = tidak kirim) |
-| `ARVE_AGENT_REPORT_TOKEN` | Token `arvr_...` dari ARVE Agent (`arve laporan add arvepos "ARVEPoS"`) |
-| `ARVE_AGENT_REPORT_TENANT` | Opsional: slug satu toko yang rinciannya ikut dikirim |
+| `DATABASE_URL` | URL PostgreSQL atau jalur file SQLite |
+| `SESSION_SECRET` | Minimal 32 karakter acak; server menolak jalan tanpa ini. Jangan diganti setelah dipakai |
+| `APP_URL` | Alamat publik (`https://…`). Dibutuhkan email, pembayaran, dan tautan |
+
+Fitur lain mati sendiri selama variabelnya kosong:
+
+| Fitur | Variabel | Keterangan lengkap |
+|-------|----------|--------------------|
+| Email reset password & verifikasi | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | semuanya wajib kecuali port |
+| Bayar langganan & isi saldo | `TRIPAY_*` atau `IPAYMU_*` | [di bawah](#pembayaran-langganan-dan-isi-saldo) |
+| Topup / PPOB | `VIP_RESELLER_API_ID`, `VIP_RESELLER_API_KEY` | callback `APP_URL/api/topup/vip-callback` |
+| Upload gambar ke Cloudinary | `CLOUDINARY_*` | tanpa ini gambar disimpan di `UPLOAD_DIR` |
+| Notifikasi HP & browser | `FCM_*`, `FIREBASE_*`, `VAPID_*` | [PANDUAN-NOTIFIKASI.md](PANDUAN-NOTIFIKASI.md) |
+| WhatsApp | `WA_GATEWAY_URL`, `WA_GATEWAY_TOKEN` | alamat dan token gateway WhatsApp |
+| Asisten AI | `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | endpoint gaya OpenAI |
+| Laporan ke ARVE Agent | `ARVE_AGENT_REPORT_*` | [di bawah](#laporan-harian-ke-arve-agent) |
+| Salinan backup ke luar server | `BACKUP_COPY_CMD`, `BACKUP_ENCRYPT_KEY` | |
+
+## Tata cara setup
+
+### A. Di ARVEDEPLOY
+
+1. **Project baru** → repo `arvepos`, branch `main`. Jenisnya terdeteksi "Go + frontend (web/)": web dibangun
+   dulu, lalu program Go `cmd/pos`. Health check bawaan (`/healthz`) sudah dijawab server.
+2. Tab **Environment** → **Ambil dari .env.example**. Isi dan centang yang dipakai saja. Minimal
+   `DATABASE_URL`, `SESSION_SECRET`, `APP_URL`. Server yang sudah jalan: **jangan ganti `SESSION_SECRET`**.
+   Jangan isi `PORT`.
+   - Nilai tidak boleh berisi tanda kutip, `\`, atau baris baru. Jadi `SMTP_FROM=ARVEPoS <no-reply@domain>`
+     tanpa kutip, dan file JSON Firebase diisi sebagai base64.
+   - Database PostgreSQL luar (mis. Aiven): tempel URL-nya di `DATABASE_URL`.
+3. Tab **Domain** → tambahkan domain (HTTPS otomatis). Samakan `APP_URL` dengan domain itu.
+4. **Deploy ulang**.
+5. **Folder data permanen.** Folder release hanya bisa dibaca dan diganti tiap deploy. Buka tab **Terminal**,
+   jalankan `echo $HOME` (hasilnya `/var/lib/arvedeploy/apps/…`), lalu isi di Environment dengan jalur penuh itu
+   (tulis hasilnya, bukan `$HOME`):
+
+   ```
+   UPLOAD_DIR=/var/lib/arvedeploy/apps/NAMA/uploads
+   DOWNLOAD_DIR=/var/lib/arvedeploy/apps/NAMA/downloads
+   BACKUP_DIR=/var/lib/arvedeploy/apps/NAMA/backups
+   ```
+
+   Tanpa Cloudinary dan tanpa `UPLOAD_DIR`, upload gambar gagal. Setelah disimpan, klik **Restart**.
+6. **Akun Super Admin** (server baru saja), di tab Terminal; password ditanyakan:
+
+   ```sh
+   ./app superadmin email@domain-kamu.com "Nama Kamu"
+   ```
+
+7. **Fitur opsional.** Isi variabelnya, **Restart**, lalu cek:
+   - Pembayaran: [Tripay/iPaymu](#pembayaran-langganan-dan-isi-saldo). Coba dulu dengan kunci sandbox.
+   - Notifikasi HP: [PANDUAN-NOTIFIKASI.md, bagian ARVEDEPLOY](PANDUAN-NOTIFIKASI.md#di-arvedeploy), lalu
+     `./app push-check`.
+   - Topup: di dashboard VIP-Reseller, whitelist IP server dan isi URL callback. Lalu Super Admin ›
+     **Topup & saldo** › **Atur produk & harga** › **Sinkron sekarang**, baru nyalakan menu Topup.
+8. **Backup** tidak jalan otomatis: jalankan `./app backup` di Terminal. `arvedeploy backup` mencadangkan folder data
+   aplikasi (termasuk `BACKUP_DIR` di atas) dan database lokal server, **bukan** database luar seperti Aiven.
+   Bila `pg_dump` menolak karena versi server database lebih baru, isi `BACKUP_FORMAT=sqlite`.
+
+### B. Di VPS sendiri (tanpa ARVEDEPLOY)
+
+1. Build (lihat [Build](#build)), salin binary `pos` ke server.
+2. `cp .env.example .env`, isi, lalu `chmod 600 .env`. Di balik nginx, isi `HOST=127.0.0.1`.
+3. `./pos superadmin email@domain-kamu.com "Nama Kamu"`, lalu `./pos` (pakai systemd atau pm2; contoh unit
+   systemd dan konfigurasi nginx ada di [CUTOVER.md](CUTOVER.md)).
+4. Jadwalkan `./pos backup` di cron.
+
+### Setelah memasang pembaruan keamanan PIN dan login (PR #12)
+
+- Migrasi database berjalan otomatis saat server mulai.
+- Minta Owner, Admin, dan Manager mengganti PIN persetujuan: **Akun saya** › **PIN saya**.
+- Bila `SMTP_*` dan `APP_URL` terisi, pengguna baru yang ditambahkan Owner/Admin harus membuka tautan verifikasi di
+  emailnya sebelum bisa masuk.
 
 ### Pembayaran langganan dan isi saldo
 

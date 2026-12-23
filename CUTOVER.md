@@ -31,7 +31,8 @@ Untuk server Linux dari mesin lain: `GOOS=linux GOARCH=amd64 go build -o pos ./c
 ## 3. Konfigurasi
 
 Pakai **`.env` yang sama** dengan versi Next (disalin, jangan diketik ulang). Semua variabel yang dibaca Next juga
-dibaca Go. Tambahan opsional:
+dibaca Go. Daftar lengkap ada di `.env.example`, tata cara setup (termasuk ARVEDEPLOY) di `README.md`.
+Tambahan opsional:
 
 - `PORT` — port server (bawaan `3000`).
 - `HOST` — alamat yang didengarkan. **Isi `127.0.0.1`** bila server ada di belakang nginx di mesin yang sama, supaya
