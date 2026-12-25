@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -256,14 +258,14 @@ func (s *Server) mediaFile(c *gin.Context) {
 		s.legacyMediaFile(c, segs[0], segs[1])
 		return
 	}
-	file, typ := core.MediaFile(segs)
-	if file == "" {
+	data, typ, err := core.ReadMedia(segs)
+	if errors.Is(err, core.ErrMediaNotFound) {
 		c.String(404, "Tidak ditemukan")
 		return
 	}
-	data, err := os.ReadFile(file)
 	if err != nil {
-		c.String(404, "Tidak ditemukan")
+		slog.Error("baca gambar dari R2 gagal", "err", err)
+		c.String(502, "Gambar belum bisa dimuat")
 		return
 	}
 	h := c.Writer.Header()

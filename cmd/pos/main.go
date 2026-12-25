@@ -32,6 +32,7 @@ import (
 
 	"posgo/internal/core"
 	"posgo/internal/db"
+	"posgo/internal/r2"
 	"posgo/internal/server"
 )
 
@@ -53,6 +54,14 @@ func main() {
 		runImportSQLite(os.Args[2:])
 	case "backup-decrypt":
 		runBackupDecrypt(os.Args[2:])
+	case "pindah-r2":
+		// Salin gambar lama (folder server dan Cloudinary) ke Cloudflare R2. Tanpa --yes hanya menghitung.
+		d, _ := openDB()
+		err := core.MoveImagesToR2(d, len(os.Args) > 2 && os.Args[2] == "--yes", os.Stdout)
+		d.Close()
+		if err != nil {
+			fail(err.Error())
+		}
 	case "superadmin":
 		runSuperadmin(os.Args[2:])
 	case "reset-password":
@@ -92,7 +101,7 @@ func main() {
 		fmt.Println("VAPID_PRIVATE_KEY=" + priv)
 	default:
 		fmt.Fprintln(os.Stderr, "Perintah tidak dikenal:", cmd)
-		fmt.Fprintln(os.Stderr, "Pakai: pos [serve|jobs|backup|import-sqlite|backup-decrypt|superadmin|reset-password|vapid-keys|push-check|weekly-recap [--kirim]]")
+		fmt.Fprintln(os.Stderr, "Pakai: pos [serve|jobs|backup|import-sqlite|backup-decrypt|superadmin|reset-password|vapid-keys|push-check|weekly-recap [--kirim]|pindah-r2 [--yes]]")
 		os.Exit(1)
 	}
 }
@@ -126,6 +135,9 @@ func serve() {
 	if len(os.Getenv("SESSION_SECRET")) < 32 {
 		slog.Error("SESSION_SECRET harus diisi minimal 32 karakter di .env")
 		os.Exit(1)
+	}
+	if missing := r2.Incomplete(); missing != nil {
+		slog.Warn("R2 belum dipakai karena variabelnya belum lengkap", "kurang", strings.Join(missing, ", "))
 	}
 	d, dbPath := openDB()
 	defer d.Close()

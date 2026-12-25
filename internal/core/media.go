@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,9 +17,11 @@ import (
 	"time"
 
 	"posgo/internal/db"
+	"posgo/internal/r2"
 )
 
-// Padanan lib/media.ts dan lib/cloudinary.ts: gambar disimpan di Cloudinary (bila diatur) atau di server sendiri.
+// Padanan lib/media.ts dan lib/cloudinary.ts: gambar disimpan di Cloudflare R2 (bila diatur), Cloudinary, atau di server
+// sendiri. Gambar di R2 dan di server memakai alamat yang sama, /media/pos/….
 
 const (
 	MediaPrefix    = "/media/"
@@ -67,7 +70,9 @@ func Cloudinary() *CloudinaryConfig {
 	return &c
 }
 
-func ImageUploadEnabled() bool { return Cloudinary() != nil || LocalUploadsEnabled() }
+func ImageUploadEnabled() bool {
+	return r2.FromEnv() != nil || Cloudinary() != nil || LocalUploadsEnabled()
+}
 
 func uploadMac(secret, body string) string {
 	m := hmac.New(sha256.New, []byte(secret))
@@ -136,6 +141,13 @@ func SaveImage(folder string, b []byte) (string, error) {
 		return "", BusinessError("File harus berupa gambar JPG, PNG, WebP, atau GIF.")
 	}
 	name := NewUUID() + "." + ext
+	if b2 := r2.FromEnv(); b2 != nil {
+		if err := b2.Put(folder+"/"+name, MediaTypes[ext], b); err != nil {
+			slog.Error("upload ke R2 gagal", "err", err)
+			return "", BusinessError("Gambar gagal disimpan. Coba lagi sebentar lagi.")
+		}
+		return MediaPrefix + folder + "/" + name, nil
+	}
 	dir := filepath.Join(UploadDir(), filepath.FromSlash(folder))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -166,6 +178,35 @@ func MediaFile(segments []string) (file, contentType string) {
 		return "", ""
 	}
 	return p, MediaTypes[name[strings.LastIndex(name, ".")+1:]]
+}
+
+// maxStoredBytes: batas baca dari R2; file pindahan dari Cloudinary bisa lebih besar dari batas upload.
+const maxStoredBytes = 25 * 1024 * 1024
+
+// ErrMediaNotFound: gambar tidak ada di R2 maupun di server.
+var ErrMediaNotFound = errors.New("gambar tidak ditemukan")
+
+// ReadMedia: isi gambar /media/pos/<folder>/<file>. Dengan R2 diatur, R2 dibaca dulu; file lama yang belum
+// dipindahkan tetap dibaca dari folder server.
+func ReadMedia(segments []string) (data []byte, contentType string, err error) {
+	file, typ := MediaFile(segments)
+	if file == "" {
+		return nil, "", ErrMediaNotFound
+	}
+	var remote error
+	if b := r2.FromEnv(); b != nil {
+		data, remote = b.Get(strings.Join(segments, "/"), maxStoredBytes)
+		if remote == nil {
+			return data, typ, nil
+		}
+	}
+	if data, err = os.ReadFile(file); err == nil {
+		return data, typ, nil
+	}
+	if remote != nil && !errors.Is(remote, r2.ErrNotFound) {
+		return nil, "", remote
+	}
+	return nil, "", ErrMediaNotFound
 }
 
 func IsLocalMediaURL(u, folder string) bool {
@@ -215,15 +256,16 @@ func NormalizeImageURL(raw string) string {
 	return raw
 }
 
-// UploadSignature: tanda tangan Cloudinary, atau tiket upload lokal.
+// UploadSignature: tiket upload lewat server (R2 atau folder server), atau tanda tangan Cloudinary.
 func UploadSignature(secret, folder string, now time.Time) (map[string]any, error) {
-	if c := Cloudinary(); c != nil {
+	useR2 := r2.FromEnv() != nil
+	if c := Cloudinary(); c != nil && !useR2 {
 		ts := now.Unix()
 		h := sha1.Sum([]byte("allowed_formats=" + uploadFormats + "&folder=" + folder + "&timestamp=" + strconv.FormatInt(ts, 10) + c.APISecret))
 		return map[string]any{"ok": true, "mode": "cloudinary", "cloudName": c.CloudName, "apiKey": c.APIKey, "folder": folder, "timestamp": ts,
 			"signature": hex.EncodeToString(h[:]), "allowedFormats": uploadFormats}, nil
 	}
-	if LocalUploadsEnabled() {
+	if useR2 || LocalUploadsEnabled() {
 		t, err := UploadTicket(secret, folder, now)
 		if err != nil {
 			return nil, err
