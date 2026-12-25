@@ -327,7 +327,25 @@ func (s *Server) apiDataScreen(c *gin.Context) {
 	if name == "notifications" && isAppRequest(c) {
 		appSafeNotifications(data)
 	}
+	if name == "guide" && isPlayStoreApp(c) {
+		s.playSafeGuide(data)
+	}
 	c.JSON(200, absolutizeMedia(data, publicBaseURL(c)))
+}
+
+// playSafeGuide: panduan untuk aplikasi versi Play Store tanpa petunjuk membeli paket di luar Google Play.
+func (s *Server) playSafeGuide(data any) {
+	m, ok := data.(map[string]any)
+	if !ok {
+		return
+	}
+	items, _ := m["articles"].([]map[string]any)
+	for _, a := range items {
+		slug, _ := a["slug"].(string)
+		summary, _ := a["summary"].(string)
+		body, _ := a["body"].(string)
+		a["summary"], a["body"] = s.store.PlaySafeArticle(slug, summary, body)
+	}
 }
 
 // appSafeNotifications: daftar notifikasi untuk aplikasi HP tanpa ajakan memperpanjang/membeli paket (mis. pengingat
