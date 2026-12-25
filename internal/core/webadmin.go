@@ -481,7 +481,7 @@ func (s *Store) SaveReceiptLogo(u *CurrentUser, f Form) (string, error) {
 		return "Logo struk dihapus.", err
 	}
 	if s.EntitlementForTenant(u.TenantID, Now()).IsFree {
-		return "", BusinessError("Logo struk tersedia untuk paket berbayar. Naikkan paket di Pengaturan › Langganan.")
+		return "", BusinessError("Logo struk tersedia untuk paket berbayar. Naikkan paket di menu Langganan.")
 	}
 	logo := ParseReceiptLogo(f.Str("logo"))
 	if logo == nil {
@@ -579,7 +579,7 @@ func (s *Store) SaveQueueSettings(u *CurrentUser, input map[string]any) (string,
 	if d["enabled"] == true {
 		t, _ := s.Tenant(u.TenantID)
 		if t != nil && t.BusinessType != "ANTREAN" && !s.EntitlementForTenant(u.TenantID, Now()).FQueue {
-			return "", BusinessError("Antrean tidak termasuk paket " + u.PlanName + ". Naikkan paket di Pengaturan › Langganan.")
+			return "", BusinessError("Antrean tidak termasuk paket " + u.PlanName + ". Naikkan paket di menu Langganan.")
 		}
 	}
 	word := QueueWordsFor(u.BusinessType).Counter

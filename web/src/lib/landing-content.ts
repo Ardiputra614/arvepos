@@ -246,7 +246,7 @@ export const DEFAULT_LANDING: LandingContent = {
       { q: "Bisa untuk banyak cabang?", a: "Bisa. Owner menambah cabang dari menu Usaha saya, dan setiap cabang punya staf sendiri. Harga paket dihitung per usaha/cabang." },
       { q: "Apakah jenis usaha bisa diganti?", a: "Jenis usaha dipilih saat daftar supaya fitur langsung sesuai. Jika perlu diganti, hubungi kami." },
       { q: "Bagaimana dengan keamanan data?", a: "Data setiap usaha terpisah, setiap peran hanya melihat yang ia perlukan, dan semua perubahan penting tercatat di riwayat." },
-      { q: "Bagaimana cara bayar langganan?", a: "Dari menu Pengaturan, pilih paket dan jumlah bulan dan bayar lewat QRIS atau virtual account. Paket aktif otomatis setelah pembayaran diterima." },
+      { q: "Bagaimana cara bayar langganan?", a: "Dari menu Langganan, pilih paket dan jumlah bulan dan bayar lewat QRIS atau virtual account. Paket aktif otomatis setelah pembayaran diterima." },
       { q: "Apa yang terjadi setelah trial 14 hari?", a: "Jika berlangganan, semua data tetap dan kamu lanjut berjualan. Jika tidak, usaha otomatis memakai paket Gratis (batas transaksi per hari dan fitur dasar). Semua data tetap aman dan fitur lengkap aktif lagi begitu berlangganan." },
     ],
   },

@@ -34,6 +34,8 @@ export const MENU: { key: string; href: string; label: string; permission: Permi
   { key: "users", href: "/users", label: "Pengguna", permission: "users.manage" },
   { key: "audit", href: "/audit", label: "Riwayat perubahan", permission: "users.manage" },
   { key: "settings", href: "/settings", label: "Pengaturan", permission: "settings.manage" },
+  // Hanya web: aplikasi HP punya menu Langganan sendiri, jadi tidak ada di MenuFor (server).
+  { key: "subscription", href: "/langganan", label: "Langganan", permission: "settings.manage" },
 ];
 
 export function menuFor(role: string, businessType: string, opts: { queue?: boolean; features?: Features; topup?: boolean; ai?: boolean } = {}) {

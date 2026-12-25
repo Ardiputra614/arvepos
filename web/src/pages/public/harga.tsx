@@ -36,7 +36,7 @@ function faqs(plans: PlanView[], trialDays: number): { q: string; a: string }[] 
       q: "Apa yang terjadi setelah trial selesai?",
       a: free
         ? `Kalau belum berlangganan, usaha otomatis pindah ke paket ${free.name} dan tetap bisa berjualan dengan batas paket itu. Data tidak dihapus.`
-        : "Pilih paket di Pengaturan › Langganan untuk tetap memakai semua fitur.",
+        : "Pilih paket di menu Langganan untuk tetap memakai semua fitur.",
     },
     {
       q: "Harga dihitung per apa?",
@@ -48,7 +48,7 @@ function faqs(plans: PlanView[], trialDays: number): { q: string; a: string }[] 
     },
     {
       q: "Bagaimana cara membayar?",
-      a: "Owner atau Admin membayar dari menu Pengaturan › Langganan. Paket langsung aktif setelah pembayaran diterima.",
+      a: "Owner atau Admin membayar dari menu Langganan. Paket langsung aktif setelah pembayaran diterima.",
     },
   ];
   if (yearly.length) {

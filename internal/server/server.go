@@ -134,8 +134,6 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/bayar/:id", s.payPage)
 	r.POST("/bayar/:id", s.payPagePost)
 	r.GET("/robots.txt", s.robotsTxt)
-	// Tautan pendek di email/WhatsApp pengingat: halaman paket langganan (login dulu bila perlu).
-	r.GET("/langganan", func(c *gin.Context) { c.Redirect(302, "/settings?langganan=1#langganan") })
 	r.GET("/sitemap.xml", s.sitemapXML)
 	web := r.Group("/api/web")
 	web.POST("/login", s.webLogin)

@@ -231,7 +231,7 @@ func (s *Store) RunSubscriptionJobs(now time.Time) JobReport {
 					when, title = "besok", "Langganan berakhir besok"
 				}
 				msg := "Langganan " + c.Name + " berakhir " + when + ", pada " + FormatDateTime(*c.PlanExpiresAt) +
-					". Perpanjang di Pengaturan › Langganan supaya semua fitur tetap aktif. Jika tidak diperpanjang, usaha turun ke " + freeRule + "; data tetap aman."
+					". Perpanjang di menu Langganan supaya semua fitur tetap aktif. Jika tidak diperpanjang, usaha turun ke " + freeRule + "; data tetap aman."
 				if days <= 1 {
 					msg += " Pastikan HP kasir tersambung internet hari ini supaya perpanjangan terbaca."
 				}
@@ -249,7 +249,7 @@ func (s *Store) RunSubscriptionJobs(now time.Time) JobReport {
 			// H-2 (tidak dikirim bila trial sudah berakhir hari ini juga: cukup pesan hari H).
 			if c.TrialNoticeLevel < 1 && a.TrialEndsAt != nil && a.TrialEndsAt.Sub(now) <= 2*day && DayKey(now) != DayKey(*a.TrialEndsAt) {
 				s.notify(c, "Trial akan berakhir", "Masa trial "+c.Name+" berakhir "+FormatDateTime(*a.TrialEndsAt)+
-					". Pilih paket di Pengaturan › Langganan supaya semua fitur tetap aktif. Jika tidak berlangganan, usaha turun ke "+freeRule+"; data tetap aman.",
+					". Pilih paket di menu Langganan supaya semua fitur tetap aktif. Jika tidak berlangganan, usaha turun ke "+freeRule+"; data tetap aman.",
 					"trial:"+c.ID+":1", now)
 				setTrial(1)
 				r.Notices++

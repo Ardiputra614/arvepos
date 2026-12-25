@@ -550,7 +550,7 @@ func actSaveProduct(c ActionCtx, f Form) (ActionResult, error) {
 	optionIDs := readOptionGroupIDs(f)
 	plan := c.Store.EntitlementForTenant(u.TenantID, Now())
 	if variants != nil && len(variants.Rows) > 0 && !plan.FVariants {
-		return nil, BusinessError("Paket " + plan.Name + " tidak termasuk varian produk. Naikkan paket di Pengaturan › Langganan.")
+		return nil, BusinessError("Paket " + plan.Name + " tidak termasuk varian produk. Naikkan paket di menu Langganan.")
 	}
 	if !plan.FPriceTiers {
 		member, wholesale = 0, 0

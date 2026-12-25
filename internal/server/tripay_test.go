@@ -161,7 +161,7 @@ func TestTripayCheckoutAndCallback(t *testing.T) {
 	req := fake.created[0]
 	cfg := core.Tripay()
 	if req["signature"] != core.SignTripay(cfg, id, amount) || req["callback_url"] != "https://kasir.test/api/tripay/notify" ||
-		req["return_url"] != "https://kasir.test/settings?bayar=selesai" || req["customer_email"] != "budi@example.com" {
+		req["return_url"] != "https://kasir.test/langganan?bayar=selesai" || req["customer_email"] != "budi@example.com" {
 		t.Fatalf("isi transaksi: %v", req)
 	}
 	// Dibuka lagi: diteruskan ke transaksi yang sama, tidak membuat yang baru.

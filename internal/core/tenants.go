@@ -378,9 +378,9 @@ func (s *Store) BranchStatusOf(tenantID string, now time.Time) BranchStatus {
 	c, _ := s.CompanyOf(tenantID)
 	a := AccessOf(c, now)
 	if a.State != "paid" {
-		reason := "Paket Gratis hanya untuk 1 usaha. Data cabang ini tetap aman; berlangganan lagi di Pengaturan " + c.Name + " untuk membukanya."
+		reason := "Paket Gratis hanya untuk 1 usaha. Data cabang ini tetap aman; berlangganan lagi lewat menu Langganan di " + c.Name + " untuk membukanya."
 		if a.State == "trial" {
-			reason = "Cabang tambahan butuh langganan. Selama trial hanya 1 usaha. Berlangganan di Pengaturan " + c.Name + "."
+			reason = "Cabang tambahan butuh langganan. Selama trial hanya 1 usaha. Berlangganan lewat menu Langganan di " + c.Name + "."
 		}
 		return BranchStatus{IsBranch: true, CompanyName: c.Name, Reason: reason}
 	}
@@ -393,7 +393,7 @@ func (s *Store) BranchStatusOf(tenantID string, now time.Time) BranchStatus {
 		}
 	}
 	if rank == 0 || rank+1 > quota {
-		return BranchStatus{IsBranch: true, CompanyName: c.Name, Reason: "Kuota cabang " + c.Name + " penuh (" + itoa(quota) + " cabang). Tambah kuota di Pengaturan " + c.Name + "."}
+		return BranchStatus{IsBranch: true, CompanyName: c.Name, Reason: "Kuota cabang " + c.Name + " penuh (" + itoa(quota) + " cabang). Tambah kuota lewat menu Langganan di " + c.Name + "."}
 	}
 	return BranchStatus{IsBranch: true, Allowed: true, CompanyName: c.Name}
 }

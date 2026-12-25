@@ -244,7 +244,7 @@ func TestGoogleServicesFile(t *testing.T) {
 }
 
 func TestFirstSentence(t *testing.T) {
-	got := firstSentence("Langganan Toko berakhir besok, pada 7 Nov 2026 10.00. Perpanjang di Pengaturan › Langganan.")
+	got := firstSentence("Langganan Toko berakhir besok, pada 7 Nov 2026 10.00. Perpanjang di menu Langganan.")
 	if got != "Langganan Toko berakhir besok, pada 7 Nov 2026 10.00." {
 		t.Fatalf("got %q", got)
 	}

@@ -194,6 +194,7 @@ const routeTree = [
             path: "/settings",
             element: L(() => import("@/pages/app/settings")),
           },
+          { path: "/langganan", element: L(() => import("@/pages/app/subscription")) },
           { path: "/stores", element: L(() => import("@/pages/app/stores")) },
           {
             path: "/products",

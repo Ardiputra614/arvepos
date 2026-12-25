@@ -370,7 +370,7 @@ func (s *Store) settingsScreen(u *CurrentUser) (any, error) {
 	}
 	var payURL any
 	if app := strings.TrimRight(os.Getenv("APP_URL"), "/"); app != "" {
-		payURL = app + "/settings"
+		payURL = app + "/langganan"
 	}
 	payments := rowsAs(s.DB, []string{"id:s", "months:n", "amount:n", "status:s", "createdAt:t"},
 		`SELECT id, months, amount, status, created_at FROM payments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 10`, u.TenantID)

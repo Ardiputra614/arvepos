@@ -58,7 +58,7 @@ export default function ReportsPage() {
       {range.limited ? (
         <p className="mb-4 rounded-md bg-warn-soft px-3 py-2 text-sm">
           Paket {plan.name} menampilkan laporan {plan.reportDays} hari terakhir (sejak {range.from}). Data lama tetap tersimpan dan bisa diunduh lewat CSV.{" "}
-          <a href="/settings" className="font-semibold text-brand underline">
+          <a href="/langganan" className="font-semibold text-brand underline">
             Naikkan paket
           </a>{" "}
           untuk riwayat lengkap.

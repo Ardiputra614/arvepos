@@ -62,6 +62,6 @@ export function accessOf(company: CompanyLike, now = new Date()): Access {
 }
 
 /** Pengguna di luar kuota pengguna paket (mis. kasir tambahan setelah turun ke Gratis). */
-export const SEAT_LOCKED_MESSAGE = "Akun ini di luar batas pengguna paket usaha. Minta Owner menaikkan paket di Pengaturan › Langganan.";
+export const SEAT_LOCKED_MESSAGE = "Akun ini di luar batas pengguna paket usaha. Minta Owner menaikkan paket di menu Langganan.";
 // Nama lama dipertahankan untuk kode yang sudah memakainya.
 export const LOCKED_MESSAGE = SEAT_LOCKED_MESSAGE;

@@ -67,8 +67,7 @@ export default function RefundPage() {
               </li>
               <li>
                 Tidak ada penagihan otomatis. Langganan hanya dibayar saat Owner
-                atau Admin memilih paket dan membayar dari menu Pengaturan ›
-                Langganan.
+                atau Admin memilih paket dan membayar dari menu Langganan.
               </li>
               <li>
                 Pembayaran yang sudah diterima pada dasarnya tidak dapat

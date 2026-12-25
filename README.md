@@ -149,6 +149,9 @@ bucket R2.
 
 ### Pembayaran langganan dan isi saldo
 
+Owner/Admin mengelola paket di menu **Langganan** (`APP_URL/langganan`): status paket, beli atau perpanjang, dan
+riwayat pembayaran. Tautan lama ke `/settings` yang membawa `?bayar=` atau `?langganan=` diteruskan ke sana.
+
 Tagihan baru dibuat di Tripay bila kunci Tripay lengkap; kalau belum, tetap iPaymu. Tagihan yang sudah ada
 selalu diselesaikan lewat gateway yang membuatnya (kolom `gateway`), jadi tagihan iPaymu yang masih menunggu
 tetap bisa lunas setelah pindah. Jangan hapus `IPAYMU_*` sampai tidak ada lagi tagihan iPaymu yang menunggu.
@@ -240,8 +243,8 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - Pustaka Go diperiksa `govulncheck` di GitHub Actions setiap PR, setiap push ke `main`, dan setiap Senin (`.github/workflows/keamanan.yml`).
 - Logo di halaman masuk, daftar, lupa/reset password, dan verifikasi email menuju halaman utama (`/`).
 - Aplikasi HP (versi Google Play) tidak diarahkan ke pembayaran di luar Google Play. Permintaan dari aplikasi dikenali dari token perangkat (`Authorization: Bearer`) atau header `X-App-Build`:
-  - Pesan batas paket dikirim tanpa ajakan "Naikkan paket di Pengaturan › Langganan" (mis. cukup "Varian produk ... tidak termasuk paket Basic."). Web tetap menampilkan pesan lengkap.
-  - Daftar notifikasi untuk aplikasi (`GET /api/v1/data/notifications`) tanpa kalimat ajakan memperpanjang atau memilih paket. Pengingat "Langganan berakhir 3 hari lagi" tetap menyebut tanggal berakhir dan akibatnya, tapi kalimat "Perpanjang di Pengaturan › Langganan …" dibuang; begitu juga "Pilih paket …" dan "Berlangganan kapan saja …" di pengingat trial. Notifikasi push memang hanya berisi kalimat pertama (status dan tanggal). Web dan email tetap memakai teks lengkap.
+  - Pesan batas paket dikirim tanpa ajakan "Naikkan paket di menu Langganan" (mis. cukup "Varian produk ... tidak termasuk paket Basic."). Web tetap menampilkan pesan lengkap.
+  - Daftar notifikasi untuk aplikasi (`GET /api/v1/data/notifications`) tanpa kalimat ajakan memperpanjang atau memilih paket. Pengingat "Langganan berakhir 3 hari lagi" tetap menyebut tanggal berakhir dan akibatnya, tapi kalimat "Perpanjang di menu Langganan …" dibuang; begitu juga "Pilih paket …" dan "Berlangganan kapan saja …" di pengingat trial. Notifikasi push memang hanya berisi kalimat pertama (status dan tanggal). Web dan email tetap memakai teks lengkap.
   - `POST /api/v1/billing/checkout` dari aplikasi versi Google Play ditolak (403 `not_available_in_app`, "Pembelian paket tidak tersedia di aplikasi."), jadi aplikasi Play tidak bisa membuat tagihan pembayaran untuk paket. Versi Play dikenali dari header **`X-App-Store: play`**, yang wajib dikirim build Play Store (`PLAY_STORE=true`) mulai rilis berikutnya. APK unduhan web memakai nomor `X-App-Build` yang sama tapi tidak mengirim header ini, jadi tombol Bayar di APK web tetap jalan. Checkout paket lewat web dan callback gateway tidak terpengaruh.
 - Program bantu cetak Windows (`cmd/cetak-windows`, `arvepos-cetak.exe`) tidak ditawarkan di halaman nota, karena file `.exe` tanpa tanda tangan digital sering diperingatkan Windows/antivirus. Toko memakai cetak lewat browser atau USB. Bila ada toko yang butuh, kirim file-nya langsung (masih bisa diunduh dari `/unduh/cetak-windows` bila file ada di `DOWNLOAD_DIR`); bagian "Windows: ARVEPoS Cetak" di halaman nota muncul sendiri begitu programnya berjalan.
 

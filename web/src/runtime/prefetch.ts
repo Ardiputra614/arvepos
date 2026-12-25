@@ -20,7 +20,7 @@ export function registerRoute(path: string, load: Loader, app: boolean) {
 // Nama data halaman di server untuk alamat tetap (tanpa :id). Alamat lain tidak dimuat datanya lebih dulu.
 const PAGE_NAMES = new Set([
   "admin", "admin-ai", "admin-guide", "admin-landing", "admin-paket", "admin-sosmed", "admin-topup", "admin-topup-produk", "admin-whatsapp", "kontak",
-  "audit", "categories", "customers", "dashboard", "materials", "notes", "notifications", "operations", "options", "pos", "products",
+  "audit", "categories", "customers", "dashboard", "langganan", "materials", "notes", "notifications", "operations", "options", "pos", "products",
   "queue", "queue-poster", "queue-report", "queue-settings", "reports", "sales", "settings", "stock", "stores", "topup", "topup-saldo", "users",
 ]);
 

@@ -53,7 +53,7 @@ func TestIsAppRequest(t *testing.T) {
 
 // Pesan batas paket ke aplikasi tanpa ajakan naik paket; web tetap lengkap.
 func TestAPIErrorPlanLimitMessage(t *testing.T) {
-	msg := "Varian produk (ukuran, warna) tidak termasuk paket Basic. Naikkan paket di Pengaturan › Langganan."
+	msg := "Varian produk (ukuran, warna) tidak termasuk paket Basic. Naikkan paket di menu Langganan."
 	c, w := appCtx(map[string]string{"X-App-Build": "50"})
 	apiError(c, 422, "rejected", msg)
 	if _, got := errMessage(t, w); got != "Varian produk (ukuran, warna) tidak termasuk paket Basic." {
@@ -97,7 +97,7 @@ func TestWebAPKCheckoutNotRefusedAsPlay(t *testing.T) {
 }
 
 func TestAppSafeNotifications(t *testing.T) {
-	full := "Langganan Toko A berakhir besok, pada 26 Des 2026, 10.00. Perpanjang di Pengaturan › Langganan supaya semua fitur tetap aktif."
+	full := "Langganan Toko A berakhir besok, pada 26 Des 2026, 10.00. Perpanjang di menu Langganan supaya semua fitur tetap aktif."
 	data := map[string]any{"items": []map[string]any{{"id": "1", "message": full}, {"id": "2", "message": "Halo."}}}
 	appSafeNotifications(data)
 	items := data["items"].([]map[string]any)
