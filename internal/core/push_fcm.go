@@ -57,6 +57,11 @@ func loadFCMAccount() (*fcmAccount, error) {
 	if raw == "" {
 		return nil, nil
 	}
+	return parseServiceAccount(raw, "Firebase")
+}
+
+// parseServiceAccount: file akun layanan Google (JSON, boleh base64 supaya muat satu baris di .env).
+func parseServiceAccount(raw, label string) (*fcmAccount, error) {
 	if !strings.HasPrefix(raw, "{") { // boleh base64 supaya muat satu baris di .env
 		if b, err := base64.StdEncoding.DecodeString(raw); err == nil {
 			raw = string(b)
@@ -64,29 +69,29 @@ func loadFCMAccount() (*fcmAccount, error) {
 	}
 	var a fcmAccount
 	if err := json.Unmarshal([]byte(raw), &a); err != nil {
-		return nil, errors.New("akun layanan Firebase bukan JSON yang valid")
+		return nil, errors.New("akun layanan " + label + " bukan JSON yang valid")
 	}
 	if a.ProjectID == "" || a.ClientEmail == "" || a.PrivateKey == "" {
-		return nil, errors.New("akun layanan Firebase tidak lengkap (project_id, client_email, private_key)")
+		return nil, errors.New("akun layanan " + label + " tidak lengkap (project_id, client_email, private_key)")
 	}
 	if a.TokenURI == "" {
 		a.TokenURI = "https://oauth2.googleapis.com/token"
 	}
 	blk, _ := pem.Decode([]byte(a.PrivateKey))
 	if blk == nil {
-		return nil, errors.New("private_key akun layanan Firebase tidak terbaca")
+		return nil, errors.New("private_key akun layanan " + label + " tidak terbaca")
 	}
 	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
 	if err != nil {
 		if k2, e2 := x509.ParsePKCS1PrivateKey(blk.Bytes); e2 == nil {
 			k = k2
 		} else {
-			return nil, errors.New("private_key akun layanan Firebase tidak terbaca")
+			return nil, errors.New("private_key akun layanan " + label + " tidak terbaca")
 		}
 	}
 	rk, ok := k.(*rsa.PrivateKey)
 	if !ok {
-		return nil, errors.New("private_key akun layanan Firebase harus RSA")
+		return nil, errors.New("private_key akun layanan " + label + " harus RSA")
 	}
 	a.key = rk
 	return &a, nil
@@ -258,22 +263,34 @@ func fcmAccessToken(a *fcmAccount) (string, error) {
 		return t, nil
 	}
 	fcmMu.Unlock()
+	tok, exp, err := googleAccessToken(a, "https://www.googleapis.com/auth/firebase.messaging", "Firebase")
+	if err != nil {
+		return "", err
+	}
+	fcmMu.Lock()
+	fcmTok, fcmTokExp = tok, exp
+	fcmMu.Unlock()
+	return tok, nil
+}
+
+// googleAccessToken: token OAuth akun layanan Google (JWT RS256) untuk satu scope; dipakai FCM dan Play.
+func googleAccessToken(a *fcmAccount, scope, label string) (string, time.Time, error) {
 	now := time.Now()
 	hdr, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT"})
 	cl, _ := json.Marshal(map[string]any{
-		"iss": a.ClientEmail, "scope": "https://www.googleapis.com/auth/firebase.messaging",
+		"iss": a.ClientEmail, "scope": scope,
 		"aud": a.TokenURI, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 	})
 	unsigned := b64url(hdr) + "." + b64url(cl)
 	sum := sha256.Sum256([]byte(unsigned))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, a.key, crypto.SHA256, sum[:])
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {unsigned + "." + b64url(sig)}}
 	res, err := pushHTTP.PostForm(a.TokenURI, form)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	defer res.Body.Close()
 	var out struct {
@@ -283,15 +300,12 @@ func fcmAccessToken(a *fcmAccount) (string, error) {
 	}
 	_ = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&out)
 	if res.StatusCode != 200 || out.AccessToken == "" {
-		return "", fmt.Errorf("token OAuth Firebase ditolak (%d): %s", res.StatusCode, out.Error)
+		return "", time.Time{}, fmt.Errorf("token OAuth %s ditolak (%d): %s", label, res.StatusCode, out.Error)
 	}
 	if out.ExpiresIn <= 0 {
 		out.ExpiresIn = 3600
 	}
-	fcmMu.Lock()
-	fcmTok, fcmTokExp = out.AccessToken, now.Add(time.Duration(out.ExpiresIn-120)*time.Second)
-	fcmMu.Unlock()
-	return out.AccessToken, nil
+	return out.AccessToken, now.Add(time.Duration(out.ExpiresIn-120) * time.Second), nil
 }
 
 // sendFCM: gone = token tidak berlaku lagi (aplikasi dihapus, data dibersihkan) dan perlu dihapus.

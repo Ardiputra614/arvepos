@@ -15,7 +15,8 @@ import (
 //   - tiap 30 detik: cek status topup PENDING ke VIP-Reseller;
 //   - tiap 10 menit (mulai 15 detik): salin katalog produk VIP;
 //   - tiap 15 menit (mulai 20 detik): saldo VIP-Reseller;
-//   - tiap 2 menit: cocokkan tagihan langganan dan isi saldo topup dengan iPaymu/Tripay;
+//   - tiap 2 menit: cocokkan tagihan langganan dan isi saldo topup dengan iPaymu/Tripay, dan baca perpanjangan
+//     langganan Google Play;
 //   - tiap 30 menit (mulai 45 detik): ringkasan harian ke ARVE Agent, sekali sehari, hanya bila
 //     ARVE_AGENT_REPORT_URL dan ARVE_AGENT_REPORT_TOKEN diisi.
 // Matikan dengan DISABLE_SUBSCRIPTION_JOBS=1 (mis. bila menjalankan beberapa proses server).
@@ -79,6 +80,7 @@ func (s *Server) StartJobs() {
 			if _, paid := st.ReconcilePayments("", now); paid > 0 {
 				slog.Info("[pembayaran] tagihan lunas lewat pengecekan berkala", "jumlah", paid)
 			}
+			st.ReconcilePlaySubscriptions(now)
 		})
 	})
 }
