@@ -23,7 +23,7 @@ func (s *Server) apiAIChatGet(c *gin.Context) {
 		c.JSON(200, gin.H{"enabled": false, "messages": []any{}, "remaining": 0})
 		return
 	}
-	o := core.ChatOwner{User: a.User}
+	o := core.ChatOwner{User: a.User, Play: isPlayStoreApp(c)}
 	now := core.Now()
 	c.JSON(200, gin.H{"enabled": true, "name": s.store.AISettings().AssistantName, "messages": s.store.ChatHistory(o, 40, now), "remaining": s.store.RemainingToday(o, now)})
 }
@@ -95,7 +95,7 @@ func (s *Server) apiAIChatPost(c *gin.Context) {
 	}
 	var b aiBody
 	_ = json.Unmarshal(raw, &b)
-	s.aiRespond(c, core.ChatOwner{User: a.User}, b, true)
+	s.aiRespond(c, core.ChatOwner{User: a.User, Play: isPlayStoreApp(c)}, b, true)
 }
 
 func jsonContainer(raw json.RawMessage) bool {
