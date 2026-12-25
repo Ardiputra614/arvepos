@@ -44,6 +44,7 @@ Fitur lain mati sendiri selama variabelnya kosong:
 |-------|----------|--------------------|
 | Email reset password & verifikasi | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | semuanya wajib kecuali port |
 | Bayar langganan & isi saldo | `TRIPAY_*` atau `IPAYMU_*` | [di bawah](#pembayaran-langganan-dan-isi-saldo) |
+| Langganan di aplikasi Play Store | `GOOGLE_PLAY_SERVICE_ACCOUNT_*` | [di bawah](#langganan-lewat-google-play) |
 | Topup / PPOB | `VIP_RESELLER_API_ID`, `VIP_RESELLER_API_KEY` | callback `APP_URL/api/topup/vip-callback` |
 | Upload gambar ke Cloudinary | `CLOUDINARY_*` | tanpa ini gambar disimpan di `UPLOAD_DIR` |
 | Notifikasi HP & browser | `FCM_*`, `FIREBASE_*`, `VAPID_*` | [PANDUAN-NOTIFIKASI.md](PANDUAN-NOTIFIKASI.md) |
@@ -127,6 +128,42 @@ tetap bisa lunas setelah pindah. Jangan hapus `IPAYMU_*` sampai tidak ada lagi t
 - Biaya transaksi (ditanggung toko atau pembeli) diatur di dashboard Tripay.
 - Callback iPaymu tetap `APP_URL/api/ipaymu/notify`.
 - Kembali ke iPaymu: isi `PAYMENT_GATEWAY=ipaymu` lalu nyalakan ulang server.
+
+### Langganan lewat Google Play
+
+Aplikasi versi Play Store menjual paket lewat Google Play Billing. Pembayaran web (Tripay/iPaymu) tidak berubah,
+dan APK unduhan web tetap membayar lewat web. Fitur ini mati selama akun layanan belum diisi.
+
+**Sakelar:** Super Admin › **Paket & harga** › **Jual paket di aplikasi Play Store** (bawaan **mati**). Saat mati,
+tempat tombol beli di aplikasi kosong, tanpa teks atau petunjuk bayar lewat web. Pembelian yang sudah ada tetap
+diproses, dan pelanggannya tetap punya tautan kelola di Google Play. Tidak perlu APK baru untuk menyalakan atau
+mematikan.
+
+Cara kerjanya: aplikasi mengirim `purchaseToken` ke `POST /api/v1/billing/play`, server menanyakannya ke Google
+Play Developer API, mengaktifkan paket, lalu meng-acknowledge. Perpanjangan, pembatalan, dan pengembalian dana
+dibaca tugas berkala (tiap langganan dicek tiap 6 jam, dan tiap 5 menit di sekitar masa berakhirnya).
+Sisa trial atau langganan web ikut dibawa saat pertama membeli, dan pembayaran web sesudahnya menambah masa
+aktif seperti biasa. Bila sambil berlangganan Play usaha membayar web untuk lebih banyak cabang atau paket yang lebih
+mahal, tiap perpanjangan Play disetarakan menurut nilainya (mis. 2 cabang = setengah waktu), karena Play hanya menagih
+harga satu usaha untuk paket yang dibeli di sana. Riwayat uang dari Google Play dilihat di Play Console, bukan di Super Admin.
+
+Batasan: hanya untuk **satu usaha tanpa cabang** (Play menagih harga tetap per produk). Menghapus akun ARVEPoS
+tidak membatalkan langganan Google Play; pelanggan membatalkannya di Play Store.
+
+Yang disiapkan sekali:
+
+1. **Play Console** › aplikasi ARVEPoS › **Monetisasi** › **Langganan**. Profil pembayaran harus sudah aktif.
+   Buat satu langganan untuk tiap paket berbayar, dengan **ID produk** `paket_` + kode paket dalam huruf kecil
+   (kode paket ada di Super Admin › Paket; mis. kode `BASIC` = `paket_basic`). Di tiap langganan buat base plan
+   perpanjangan otomatis, mis. `bulanan` (1 bulan) dan `tahunan` (1 tahun), isi harganya, lalu aktifkan.
+2. **Google Cloud Console**: aktifkan **Google Play Android Developer API**, buat **akun layanan**, lalu buat
+   kunci JSON untuknya.
+3. **Play Console** › **Pengguna dan izin** › undang email akun layanan itu, beri izin untuk aplikasi ARVEPoS:
+   melihat data keuangan dan mengelola pesanan dan langganan.
+4. Di server, ubah file JSON jadi base64 satu baris (`base64 -w0 kunci.json`), isi
+   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, lalu deploy ulang / Restart. Jangan commit atau kirim kunci ini lewat chat.
+5. Unggah AAB versi baru ke Play, tambahkan akun Gmail penguji di **Setelan** › **Pengujian lisensi**, lalu coba
+   beli. Pembelian penguji tidak ditagih dan diperpanjang tiap beberapa menit; paket tetap ikut aktif di server.
 
 ### Laporan harian ke ARVE Agent
 

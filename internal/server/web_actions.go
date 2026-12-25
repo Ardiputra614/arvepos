@@ -664,6 +664,14 @@ func init() {
 			}
 			return okOrErr(msg, s.store.SetPlayPurchaseInfo(on))
 		}),
+		"admin.savePlayBilling": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
+			on := r.F.On("enabled")
+			msg := "Penjualan paket di aplikasi Play Store dimatikan."
+			if on {
+				msg = "Penjualan paket di aplikasi Play Store dinyalakan."
+			}
+			return okOrErr(msg, s.store.SetPlayBillingOn(on))
+		}),
 		"admin.saveBeta": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
 			return okOrErr("Pengaturan uji coba disimpan", s.store.SaveBetaConfig(r.F.On("enabled"), r.F.Str("link"), r.F.Str("group")))
 		}),

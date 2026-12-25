@@ -202,8 +202,8 @@ func (s *Store) RunSubscriptionJobs(now time.Time) JobReport {
 				setTrial(0)
 			}
 			// Pengingat jatuh tempo H-7, H-3, H-1. Masa aktif berubah (diperpanjang) = mulai dari awal.
-			if c.PlanExpiresAt == nil {
-				continue
+			if c.PlanExpiresAt == nil || s.PlayAutoRenews(c.ID) {
+				continue // Google Play memperpanjang otomatis: tidak perlu diingatkan
 			}
 			level := 0
 			if sameTime(c.RenewNoticeFor, c.PlanExpiresAt) {

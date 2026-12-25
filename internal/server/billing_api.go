@@ -29,7 +29,33 @@ func (s *Server) apiBilling(c *gin.Context) {
 	out["subscription"] = s.store.SubscriptionInfoFor(a.User, t, core.Now())
 	// Aplikasi versi Play Store: tampilkan paket + "Pembelian paket melalui: <situs>" hanya bila Super Admin menyalakannya.
 	out["playInfo"] = gin.H{"show": s.store.PlayPurchaseInfo() && core.PurchaseSite() != "", "site": core.PurchaseSite()}
+	// Aplikasi versi Play Store yang baru: beli paket lewat Google Play Billing (bila server sudah diatur).
+	out["playBilling"] = s.store.PlayBillingView(a.User)
 	c.JSON(200, out)
+}
+
+// apiBillingPlay: aplikasi versi Play Store mengirim purchaseToken sesudah membeli; server memeriksanya ke Google.
+func (s *Server) apiBillingPlay(c *gin.Context) {
+	a := s.authenticate(c, core.PermSettingsManage)
+	if a == nil {
+		return
+	}
+	var m struct {
+		PurchaseToken string `json:"purchaseToken"`
+	}
+	if !readJSON(c, &m) || strings.TrimSpace(m.PurchaseToken) == "" {
+		apiError(c, 400, "invalid_request", "Isi purchaseToken.")
+		return
+	}
+	res, err := s.store.VerifyPlayPurchase(a.User, m.PurchaseToken, s.limitFn())
+	if err != nil {
+		apiError(c, 422, "rejected", err.Error())
+		return
+	}
+	if res.Status == "PAID" {
+		s.publish(a.User.TenantID, "payment")
+	}
+	c.JSON(200, gin.H{"status": res.Status, "plan": res.Plan})
 }
 
 func (s *Server) apiBillingCheckout(c *gin.Context) {

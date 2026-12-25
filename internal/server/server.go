@@ -119,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 	v1.GET("/events", s.apiEvents)
 	v1.GET("/billing", s.apiBilling)
 	v1.POST("/billing/checkout", s.apiBillingCheckout)
+	v1.POST("/billing/play", s.apiBillingPlay)
 	v1.GET("/billing/payments/:id", s.apiPaymentStatus)
 	v1.GET("/auth/devices", s.apiDevices)
 	v1.DELETE("/auth/devices/:id", s.apiDeviceRevoke)
