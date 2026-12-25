@@ -48,7 +48,9 @@ func (f *fakePlay) set(token, product, state string, expiry time.Time, account, 
 		"lineItems": []any{map[string]any{"productId": product, "expiryTime": expiry.UTC().Format(time.RFC3339), "autoRenewingPlan": map[string]any{"autoRenewEnabled": state == "ACTIVE"}}}}
 }
 
-func TestPlaySubscription(t *testing.T) { testPlaySubscription(t, filepath.Join(t.TempDir(), "pos.db")) }
+func TestPlaySubscription(t *testing.T) {
+	testPlaySubscription(t, filepath.Join(t.TempDir(), "pos.db"))
+}
 
 func TestPlaySubscriptionPostgres(t *testing.T) {
 	dsn := os.Getenv("ARVEPOS_TEST_POSTGRES_URL")

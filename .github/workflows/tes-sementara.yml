@@ -19,7 +19,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: mkdir -p web/dist && touch web/dist/index.html
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+        working-directory: web
       - run: go vet ./...
       - run: go test ./...
       - run: go test ./internal/core -run TestPlaySubscriptionPostgres -v
