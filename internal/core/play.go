@@ -379,9 +379,14 @@ func (s *Store) applyPlayPurchase(token string, claim *Tenant) (PlayResult, erro
 			return res, BusinessError(reason + " Pembelian ini dikembalikan otomatis oleh Google Play.")
 		}
 	}
+	prices := map[string]int64{} // dibaca sebelum transaksi
+	all, _ := s.ListPlans(false)
+	for _, pl := range all {
+		prices[pl.Code] = pl.PriceMonthly
+	}
 	var fromPrice *int64
-	if fp, _ := s.PlanByCode(company.PlanCode); fp != nil {
-		fromPrice = &fp.PriceMonthly
+	if v, ok := prices[company.PlanCode]; ok {
+		fromPrice = &v
 	}
 	used := max(1, s.UsedQuota(company.ID))
 
@@ -426,9 +431,25 @@ func (s *Store) applyPlayPurchase(token string, claim *Tenant) (PlayResult, erro
 				if t.Plan == "pro" {
 					until = t.PlanExpiresAt.Unix()
 				}
-				exp := max(until, now.Unix()) + delta
+				// Paket dan jatah cabang ikut Play saat aktivasi, ganti paket, atau sesudah masa aktif habis.
+				reset := granting && (old == 0 || newPlan || until <= now.Unix())
+				quota := int64(max(1, t.BranchQuota))
+				// Play menagih harga satu usaha untuk paketnya. Bila usaha sedang memakai lebih banyak cabang atau
+				// paket yang lebih mahal (dibayar lewat web), waktu dari Play disetarakan menurut nilainya, sama
+				// seperti pembayaran web: mis. 2 cabang = setengah waktu.
+				num, den := int64(1), int64(used)
+				if !reset {
+					den = quota
+					if cur := prices[t.PlanCode]; cur > 0 && plan.PriceMonthly > 0 {
+						num, den = plan.PriceMonthly, cur*quota
+					}
+				} else if old != 0 && until > now.Unix() && quota > int64(used) { // ganti paket: sisa cabang web disetarakan
+					until = now.Unix() + (until-now.Unix())*quota/int64(used)
+				}
+				share := delta * num / den
+				exp := max(until, now.Unix()) + share
 				if delta < 0 { // ganti paket, dikembalikan, atau dicabut: sisa waktu dari pembelian ini ditarik
-					exp = until + delta
+					exp = until + share
 				}
 				if old == 0 { // aktivasi pertama: sisa trial/langganan sebelumnya ikut dibawa
 					var trialEnds *time.Time
@@ -436,14 +457,14 @@ func (s *Store) applyPlayPurchase(token string, claim *Tenant) (PlayResult, erro
 						trialEnds = AccessOf(t, now).TrialEndsAt
 					}
 					base := RenewedExpiry(t, fromPrice, plan.PriceMonthly, 0, used, now, trialEnds)
-					exp = base.Unix() + delta + int64(playRenewSlack.Seconds())
+					exp = base.Unix() + share + int64(playRenewSlack.Seconds())
 					activated = true
 				}
-				if granting {
+				if granting && num == den { // nilai setara: akses minimal sampai masa berlaku di Google
 					exp = max(exp, next)
 				}
 				switch {
-				case granting && (old == 0 || newPlan || until <= now.Unix()):
+				case reset:
 					_, e = tx.Exec(`UPDATE tenants SET plan = 'pro', plan_code = ?, plan_expires_at = ?, branch_quota = ? WHERE id = ?`, plan.Code, exp, used, t.ID)
 				case until > 0:
 					_, e = tx.Exec(`UPDATE tenants SET plan_expires_at = ? WHERE id = ?`, exp, t.ID)

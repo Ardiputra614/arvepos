@@ -143,7 +143,9 @@ Cara kerjanya: aplikasi mengirim `purchaseToken` ke `POST /api/v1/billing/play`,
 Play Developer API, mengaktifkan paket, lalu meng-acknowledge. Perpanjangan, pembatalan, dan pengembalian dana
 dibaca tugas berkala (tiap langganan dicek tiap 6 jam, dan tiap 5 menit di sekitar masa berakhirnya).
 Sisa trial atau langganan web ikut dibawa saat pertama membeli, dan pembayaran web sesudahnya menambah masa
-aktif seperti biasa. Riwayat uang dari Google Play dilihat di Play Console, bukan di Super Admin.
+aktif seperti biasa. Bila sambil berlangganan Play usaha membayar web untuk lebih banyak cabang atau paket yang lebih
+mahal, tiap perpanjangan Play disetarakan menurut nilainya (mis. 2 cabang = setengah waktu), karena Play hanya menagih
+harga satu usaha untuk paket yang dibeli di sana. Riwayat uang dari Google Play dilihat di Play Console, bukan di Super Admin.
 
 Batasan: hanya untuk **satu usaha tanpa cabang** (Play menagih harga tetap per produk). Menghapus akun ARVEPoS
 tidak membatalkan langganan Google Play; pelanggan membatalkannya di Play Store.

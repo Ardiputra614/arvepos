@@ -196,6 +196,58 @@ func testPlaySubscription(t *testing.T, database string) {
 		t.Fatal("nyala harus menampilkan produk", view)
 	}
 
+	// Sambil berlangganan Play, bayar web untuk 2 cabang: perpanjangan seharga satu usaha hanya memberi setengah waktu.
+	if _, err := d.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('c', 'Toko C', 'c')`); err != nil {
+		t.Fatal(err)
+	}
+	ownerC := &CurrentUser{ID: "y", TenantID: "c", Role: "OWNER"}
+	f.set("c1", product, "ACTIVE", now.Add(month), PlayAccountID("c"), "")
+	if _, err := s.VerifyPlayPurchase(ownerC, "c1", noLimit); err != nil {
+		t.Fatal(err)
+	}
+	twoBranches := now.Add(4 * month)
+	if _, err := d.Exec(`UPDATE tenants SET branch_quota = 2, plan_expires_at = ? WHERE id = 'c'`, twoBranches.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	f.set("c1", product, "ACTIVE", now.Add(2*month), PlayAccountID("c"), "")
+	if _, err := s.VerifyPlayPurchase(ownerC, "c1", noLimit); err != nil {
+		t.Fatal(err)
+	}
+	near("2 cabang", tenant("c").PlanExpiresAt, twoBranches.Add(month/2))
+	if tenant("c").BranchQuota != 2 {
+		t.Fatal("jatah cabang web harus tetap", tenant("c").BranchQuota)
+	}
+	// Dicabut: yang ditarik juga hanya senilai yang dikreditkan untuk 2 cabang.
+	f.set("c1", product, "EXPIRED", now, PlayAccountID("c"), "")
+	if _, err := s.VerifyPlayPurchase(ownerC, "c1", noLimit); err != nil {
+		t.Fatal(err)
+	}
+	near("dicabut 2 cabang", tenant("c").PlanExpiresAt, twoBranches.Add(month/2-month))
+
+	// Paket lebih mahal dari web: perpanjangan paket Play yang lebih murah disetarakan menurut harga.
+	if len(paid) > 1 && paid[1].PriceMonthly > paid[0].PriceMonthly {
+		if _, err := d.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('e', 'Toko E', 'e')`); err != nil {
+			t.Fatal(err)
+		}
+		ownerE := &CurrentUser{ID: "z", TenantID: "e", Role: "OWNER"}
+		f.set("e1", product, "ACTIVE", now.Add(month), PlayAccountID("e"), "")
+		if _, err := s.VerifyPlayPurchase(ownerE, "e1", noLimit); err != nil {
+			t.Fatal(err)
+		}
+		upgraded := now.Add(4 * month)
+		if _, err := d.Exec(`UPDATE tenants SET plan_code = ?, plan_expires_at = ? WHERE id = 'e'`, paid[1].Code, upgraded.Unix()); err != nil {
+			t.Fatal(err)
+		}
+		f.set("e1", product, "ACTIVE", now.Add(2*month), PlayAccountID("e"), "")
+		if _, err := s.VerifyPlayPurchase(ownerE, "e1", noLimit); err != nil {
+			t.Fatal(err)
+		}
+		near("paket lebih mahal", tenant("e").PlanExpiresAt, upgraded.Add(month*time.Duration(paid[0].PriceMonthly)/time.Duration(paid[1].PriceMonthly)))
+		if tenant("e").PlanCode != paid[1].Code {
+			t.Fatal("paket web harus tetap", tenant("e").PlanCode)
+		}
+	}
+
 	// Pembayaran tertunda tidak mengaktifkan apa pun.
 	f.set("t3", product, "PENDING", now, PlayAccountID("b"), "")
 	res, err = s.VerifyPlayPurchase(&CurrentUser{ID: "x", TenantID: "b", Role: "OWNER"}, "t3", noLimit)
