@@ -2,7 +2,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { UpgradeForm } from "@/components/upgrade-form";
 import type { PlanView } from "@/lib/plan-price";
 
-// Status langganan perusahaan dan form berlangganan. Dipakai di Pengaturan dan di layar akun terkunci.
+// Status langganan perusahaan dan form berlangganan. Dipakai di halaman Langganan dan di layar akun terkunci.
 // Data dihitung di server (GET /api/web/page/...: subscription).
 type Plan = { code: string; name: string; isFree: boolean; maxSalesPerDay: number; maxUsers: number; maxProducts: number; maxBranches: number; reportDays: number };
 export type SubscriptionData = {

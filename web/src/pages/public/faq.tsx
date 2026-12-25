@@ -115,7 +115,7 @@ export default function FaqPage() {
             <H2 id="bayar">3. Pembayaran dan refund</H2>
             <Q q="Bagaimana cara membayar langganan?">
               Owner atau Admin memilih paket dan lama langganan (1, 3, atau 12
-              bulan) di menu Pengaturan › Langganan, lalu membayar di halaman
+              bulan) di menu Langganan, lalu membayar di halaman
               pembayaran online (transfer/VA, QRIS, dan lainnya). Paket
               langsung aktif setelah pembayaran diterima.
             </Q>
@@ -125,7 +125,7 @@ export default function FaqPage() {
             </Q>
             <Q q="Tautan pembayaran saya kedaluwarsa, bagaimana?">
               Tautan pembayaran berlaku 24 jam. Bila lewat, buat tagihan baru
-              dari menu Pengaturan › Langganan. Tagihan yang kedaluwarsa tidak
+              dari menu Langganan. Tagihan yang kedaluwarsa tidak
               menimbulkan biaya.
             </Q>
             <Q q="Sudah membayar tapi paket belum aktif?">

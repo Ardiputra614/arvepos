@@ -320,7 +320,7 @@
     },
     {
      "q": "Bagaimana cara bayar langganan?",
-     "a": "Dari menu Pengaturan, pilih paket dan jumlah bulan dan bayar lewat QRIS atau virtual account. Paket aktif otomatis setelah pembayaran diterima."
+     "a": "Dari menu Langganan, pilih paket dan jumlah bulan dan bayar lewat QRIS atau virtual account. Paket aktif otomatis setelah pembayaran diterima."
     },
     {
      "q": "Apa yang terjadi setelah trial {trialDays} hari?",

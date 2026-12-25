@@ -43,7 +43,7 @@ func jsTime(t *time.Time) *JSTime {
 const (
 	CashierMaxDiscountPercent = 10
 	OfflineMaxAgeDays         = OfflineLeaseDays + OfflineGraceDays + 1
-	SeatLockedMessage         = "Akun ini di luar batas pengguna paket usaha. Minta Owner menaikkan paket di Pengaturan › Langganan."
+	SeatLockedMessage         = "Akun ini di luar batas pengguna paket usaha. Minta Owner menaikkan paket di menu Langganan."
 )
 
 type PlanRules struct {

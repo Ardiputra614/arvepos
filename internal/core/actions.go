@@ -118,7 +118,7 @@ func planHas(p Plan, key string) bool {
 func (s *Store) planFeatureError(tenantID, key string) error {
 	p := s.EntitlementForTenant(tenantID, Now())
 	if !planHas(p, key) {
-		return BusinessError(planFeatureLabel[key] + " tidak termasuk paket " + p.Name + ". Naikkan paket di Pengaturan › Langganan.")
+		return BusinessError(planFeatureLabel[key] + " tidak termasuk paket " + p.Name + ". Naikkan paket di menu Langganan.")
 	}
 	return nil
 }
@@ -131,7 +131,7 @@ func LimitLabel(n int) string {
 }
 
 func UpgradeMessage(p Plan, what string, limit int) string {
-	return "Paket " + p.Name + " maksimal " + LimitLabel(limit) + " " + what + ". Naikkan paket di Pengaturan › Langganan."
+	return "Paket " + p.Name + " maksimal " + LimitLabel(limit) + " " + what + ". Naikkan paket di menu Langganan."
 }
 
 func isUnique(err error) bool {
@@ -1189,13 +1189,13 @@ func (s *Store) CreateStore(actor *CurrentUser, rawName, rawType string, copyPro
 	state := AccessOf(company, now).State
 	if state != "paid" {
 		if state == "trial" {
-			return 0, 0, "", BusinessError("Selama trial hanya 1 usaha. Berlangganan untuk " + company.Name + " dan pilih jumlah cabang di Pengaturan.")
+			return 0, 0, "", BusinessError("Selama trial hanya 1 usaha. Berlangganan untuk " + company.Name + " dan pilih jumlah cabang di menu Langganan.")
 		}
-		return 0, 0, "", BusinessError("Paket Gratis hanya 1 usaha. Berlangganan untuk " + company.Name + " dan pilih jumlah cabang di Pengaturan.")
+		return 0, 0, "", BusinessError("Paket Gratis hanya 1 usaha. Berlangganan untuk " + company.Name + " dan pilih jumlah cabang di menu Langganan.")
 	}
 	quota, used := s.EffectiveQuota(company, now), s.UsedQuota(company.ID)
 	if used >= quota {
-		return 0, 0, "", BusinessError("Kuota cabang penuh (" + itoa(used) + " dari " + itoa(quota) + "). Tambah kuota di Pengaturan " + company.Name + ".")
+		return 0, 0, "", BusinessError("Kuota cabang penuh (" + itoa(used) + " dari " + itoa(quota) + "). Tambah kuota lewat menu Langganan di " + company.Name + ".")
 	}
 	ts := now.Unix()
 	err = s.tx(func(tx *sql.Tx) error {

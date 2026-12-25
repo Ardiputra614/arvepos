@@ -6,7 +6,7 @@ import (
 )
 
 // Teks untuk aplikasi HP (versi Google Play). Aplikasi tidak boleh mengajak pengguna membeli atau menaikkan paket
-// di luar Google Play, jadi pesan batas paket untuk aplikasi tidak memuat ajakan "Naikkan paket di Pengaturan ›
+// di luar Google Play, jadi pesan batas paket untuk aplikasi tidak memuat ajakan "Naikkan paket di menu
 // Langganan". Web tetap memakai pesan lengkap.
 
 const (

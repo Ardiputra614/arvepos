@@ -405,7 +405,7 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 				factor = offlineDailyFactor
 			}
 			if count >= plan.MaxSalesPerDay*factor {
-				return BusinessError("Paket " + plan.Name + " maksimal " + itoa(plan.MaxSalesPerDay) + " transaksi per hari. Naikkan paket di Pengaturan › Langganan untuk tanpa batas.")
+				return BusinessError("Paket " + plan.Name + " maksimal " + itoa(plan.MaxSalesPerDay) + " transaksi per hari. Naikkan paket di menu Langganan untuk tanpa batas.")
 			}
 		}
 		products := map[string]*saleProduct{}

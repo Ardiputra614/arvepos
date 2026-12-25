@@ -1,8 +1,6 @@
 package server
 
 import (
-	"time"
-
 	"github.com/gin-gonic/gin"
 
 	"posgo/internal/core"
@@ -14,40 +12,10 @@ func init() {
 		if err := p.requirePerm(core.PermSettingsManage); err != nil {
 			return nil, err
 		}
-		u, s, st := p.U, p.s, p.s.store
-		if p.Q("bayar") == "selesai" {
-			// Kembali dari halaman bayar: tanyakan status ke gateway sekarang, tidak menunggu callback.
-			if company, _ := st.CompanyOf(u.TenantID); company != nil {
-				var id string
-				if s.db.QueryRow(`SELECT id FROM payments WHERE tenant_id = ? AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1`, company.ID).Scan(&id) == nil {
-					if ok, _ := s.limit.Hit("pay-check:"+id, 1, 15*time.Second); ok {
-						st.ReconcilePayments(id, p.Now)
-					}
-				}
-			}
-		}
+		u, st := p.U, p.s.store
 		t, _ := st.Tenant(u.TenantID)
 		if t == nil {
 			return gin.H{"tenant": nil}, nil
-		}
-		var users, products int
-		s.db.QueryRow(`SELECT count(*) FROM users WHERE tenant_id = ?`, u.TenantID).Scan(&users)
-		s.db.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND deleted_at IS NULL`, u.TenantID).Scan(&products)
-		payments := st.Rows([]string{"id:s", "plan:s", "months:n", "amount:n", "status:s", "createdAt:t", "paymentUrl:s"},
-			`SELECT id, plan, months, amount, status, created_at, payment_url FROM payments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 10`, u.TenantID)
-		for _, pay := range payments {
-			// Tagihan lewat batas bayar ditampilkan kedaluwarsa (tanpa tautan bayar), walau job belum menandainya.
-			if created, ok := pay["createdAt"].(core.JSTime); ok {
-				if st := core.EffectivePaymentStatus(pay["status"].(string), time.Time(created), p.Now); st != pay["status"] {
-					pay["status"], pay["paymentUrl"] = st, nil
-				} else if st == "PENDING" {
-					pay["expiresAt"] = core.JSTime(core.PaymentExpiresAt(time.Time(created)))
-				}
-			}
-			pay["planName"] = pay["plan"]
-			if pl, _ := st.PlanByCode(pay["plan"].(string)); pl != nil {
-				pay["planName"] = pl.Name
-			}
 		}
 		tokens := st.Rows([]string{"id:s", "name:s", "deviceName:s", "createdAt:t", "lastUsedAt:t", "expiresAt:t"},
 			`SELECT id, name, device_name, created_at, last_used_at, expires_at FROM api_tokens WHERE tenant_id = ? AND user_id = ? AND kind = 'DEVICE' AND revoked_at IS NULL AND expires_at > ?
@@ -67,7 +35,7 @@ func init() {
 			"features": core.ParseFeatures(t.FeatureSettings, t.BusinessType), "defaults": core.DefaultFeatures(t.BusinessType),
 			"planFlags": gin.H{"fPriceTiers": ent.FPriceTiers, "fVariants": ent.FVariants, "fOptions": ent.FOptions, "fMaterials": ent.FMaterials},
 			"pos":       core.ParsePosSettings(t.PosSettings), "hasPin": st.HasPin(u.ID), "supervisorCount": len(st.Supervisors(u.TenantID, false)),
-			"userCount": users, "productCount": products, "payments": payments, "apiTokens": tokens, "subscription": s.subscriptionData(u.TenantID, true, p.Now),
+			"apiTokens": tokens,
 		}, nil
 	})
 }

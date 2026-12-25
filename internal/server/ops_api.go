@@ -331,7 +331,7 @@ func (s *Server) apiDataScreen(c *gin.Context) {
 }
 
 // appSafeNotifications: daftar notifikasi untuk aplikasi HP tanpa ajakan memperpanjang/membeli paket (mis. pengingat
-// "Langganan berakhir 3 hari lagi" tanpa "Perpanjang di Pengaturan › Langganan"). Web tetap menampilkan teks lengkap.
+// "Langganan berakhir 3 hari lagi" tanpa "Perpanjang di menu Langganan"). Web tetap menampilkan teks lengkap.
 func appSafeNotifications(data any) {
 	m, ok := data.(map[string]any)
 	if !ok {

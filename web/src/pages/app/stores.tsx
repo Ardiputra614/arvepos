@@ -102,7 +102,7 @@ export default function StoresPage() {
               ) : rows.length > 1 ? (
                 <tr>
                   <td className="p-2 text-sm text-muted" colSpan={6}>
-                    Total gabungan semua cabang tersedia di paket {groupPlan ?? "yang lebih tinggi"}. Naikkan paket di Pengaturan › Langganan.
+                    Total gabungan semua cabang tersedia di paket {groupPlan ?? "yang lebih tinggi"}. Naikkan paket di menu Langganan.
                   </td>
                 </tr>
               ) : null}
@@ -114,13 +114,13 @@ export default function StoresPage() {
       <Card>
         <h2 className="border-b border-line px-4 py-3 font-semibold">Tambah usaha atau cabang</h2>
         <p className="px-4 pt-3 text-sm text-muted">
-          Kuota cabang: {used} dipakai dari {quota}. Setiap cabang tambahan menambah biaya langganan, dan kuota dibeli di Pengaturan {company?.name}. Maksimal {MAX_STORES_PER_OWNER} usaha per Owner.
+          Kuota cabang: {used} dipakai dari {quota}. Setiap cabang tambahan menambah biaya langganan, dan kuota dibeli di menu Langganan {company?.name}. Maksimal {MAX_STORES_PER_OWNER} usaha per Owner.
         </p>
         {used >= quota && used < MAX_STORES_PER_OWNER ? (
           <p className="px-4 pt-3 text-sm">
             Kuota penuh. Untuk menambah usaha atau cabang, naikkan kuota menjadi <b>{used + 1}</b> dalam <b>satu langganan</b> yang sama.
             Usaha yang sudah ada ikut tercakup, jadi tidak ada langganan terpisah.{" "}
-            <Link className="font-semibold text-brand underline" to={`/settings?langganan=1&cabang=${used + 1}#langganan`}>
+            <Link className="font-semibold text-brand underline" to={`/langganan?cabang=${used + 1}`}>
               Naikkan kuota ke {used + 1} cabang
             </Link>
           </p>

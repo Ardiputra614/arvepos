@@ -161,7 +161,7 @@ var spaRoutes = []string{
 	"/purchases/:id", "/expiry", "/rx", "/queue", "/queue/report", "/queue/poster", "/queue/:id/print", "/queue/settings",
 	"/admin", "/admin/ai", "/admin/guide", "/admin/kontak", "/admin/penguji", "/admin/landing", "/admin/paket",
 	"/admin/sosmed", "/admin/whatsapp", "/admin/topup", "/admin/topup/produk", "/sosmed/upload", "/topup",
-	"/topup/saldo", "/topup/:id", "/reports", "/settings", "/stores", "/products", "/products/options",
+	"/topup/saldo", "/topup/:id", "/reports", "/settings", "/langganan", "/stores", "/products", "/products/options",
 	"/products/new", "/products/:id", "/kios-antrean", "/antrean/tiket/:token", "/antrean/:key", "/antrean/:key/tv",
 	"/index.html",
 }

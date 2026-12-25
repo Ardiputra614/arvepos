@@ -651,7 +651,7 @@ Perpanjang langganan (paket yang sama) **hanya menambah masa aktif**, dihitung d
 - Butuh lebih banyak pengguna: **naikkan paket** ke yang batasnya lebih besar, atau **tambah jumlah cabang** saat membayar (setiap cabang punya kuota pengguna sendiri).
 
 ## Cara membayar
-1. Buka **Pengaturan**, bagian **Paket langganan**, atau menu **Langganan** di aplikasi HP (Owner/Admin).
+1. Buka menu **Langganan** (Owner/Admin), di web maupun aplikasi HP.
 2. Pilih paket, jumlah bulan, dan jumlah cabang.
 3. Bayar lewat transfer/VA, QRIS, atau metode lain yang tersedia.
 4. Paket aktif otomatis setelah pembayaran diterima. Riwayatnya tampil di **Riwayat pembayaran**.

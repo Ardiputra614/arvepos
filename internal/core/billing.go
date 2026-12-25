@@ -110,7 +110,7 @@ type orderedPayment struct {
 // CreateIpaymuPayment: halaman bayar iPaymu, mengembalikan URL dan session ID.
 func CreateIpaymuPayment(cfg *IpaymuConfig, ref string, amount int64, product, buyerName, buyerEmail string, buyerPhone *string, returnPath string) (url string, session *string, err error) {
 	if returnPath == "" {
-		returnPath = "/settings"
+		returnPath = "/langganan"
 	}
 	body := orderedPayment{Product: []string{product}, Qty: []int{1}, Price: []int64{amount},
 		ReturnURL: cfg.AppURL + returnPath + "?bayar=selesai", CancelURL: cfg.AppURL + returnPath + "?bayar=batal", NotifyURL: cfg.AppURL + "/api/ipaymu/notify",
@@ -725,7 +725,7 @@ func (s *Store) CreateCheckout(u *CurrentUser, in CheckoutReq, limit func(string
 		return "", "", 0, asBusiness(e, "Pembayaran gagal dibuat. Coba lagi.", "buat tagihan gagal")
 	}
 	url, session, meta, e := startPayment(gateway, id, amount, payMeta{Product: fmt.Sprintf("Langganan %s %d bulan, %d usaha", plan.Name, in.Months, branches),
-		Name: u.Name, Email: u.Email, Return: "/settings"}, company.Phone)
+		Name: u.Name, Email: u.Email, Return: "/langganan"}, company.Phone)
 	if e != nil {
 		_, _ = s.DB.Exec(`UPDATE payments SET status = 'FAILED' WHERE id = ?`, id)
 		if ie, ok := e.(IpaymuError); ok {

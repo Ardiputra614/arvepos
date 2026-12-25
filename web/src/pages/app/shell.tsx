@@ -113,7 +113,7 @@ function Shell({ data }: { data: ShellData }) {
                   </Link>
                   {planLine ? (
                     canPay ? (
-                      <Link href="/settings" className="mt-0.5 block text-xs font-semibold leading-snug text-tag hover:underline" title="Langganan">
+                      <Link href="/langganan" className="mt-0.5 block text-xs font-semibold leading-snug text-tag hover:underline" title="Langganan">
                         {planLine}
                       </Link>
                     ) : (
@@ -217,7 +217,7 @@ function Shell({ data }: { data: ShellData }) {
                 Trial: sisa <strong>{access.trialDaysLeft} hari</strong>, semua fitur aktif. Setelah itu tanpa berlangganan, usaha turun ke paket {free.name}
                 {free.maxSalesPerDay >= 0 ? ` (maks. ${free.maxSalesPerDay} transaksi per hari)` : ""}; data tetap aman.{" "}
                 {canPay ? (
-                  <Link href="/settings" className="font-semibold text-brand underline">
+                  <Link href="/langganan" className="font-semibold text-brand underline">
                     Berlangganan
                   </Link>
                 ) : null}
@@ -227,7 +227,7 @@ function Shell({ data }: { data: ShellData }) {
               <p className="mb-5 rounded-2xl border border-tag/60 bg-warn-soft px-4 py-3 text-sm">
                 Langganan berakhir <strong>{formatDate(endsAt)}</strong>. Setelah itu usaha turun ke paket {free.name}.{" "}
                 {canPay ? (
-                  <Link href="/settings" className="font-semibold text-brand underline">
+                  <Link href="/langganan" className="font-semibold text-brand underline">
                     Perpanjang
                   </Link>
                 ) : null}
@@ -238,7 +238,7 @@ function Shell({ data }: { data: ShellData }) {
                 Paket <strong>{free.name}</strong>
                 {free.maxSalesPerDay >= 0 ? <>: {data.salesToday} dari {free.maxSalesPerDay} transaksi hari ini</> : null}.{" "}
                 {canPay ? (
-                  <Link href="/settings" className="font-semibold text-brand underline">
+                  <Link href="/langganan" className="font-semibold text-brand underline">
                     Buka semua fitur
                   </Link>
                 ) : null}

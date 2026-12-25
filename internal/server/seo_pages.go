@@ -129,7 +129,7 @@ func pricingFAQ(plans []core.Plan, trialDays int) []faq {
 			pcts[plans[i].YearlyDiscount] = true
 		}
 	}
-	after := "Pilih paket di Pengaturan › Langganan untuk tetap memakai semua fitur."
+	after := "Pilih paket di menu Langganan untuk tetap memakai semua fitur."
 	if free != nil {
 		after = "Kalau belum berlangganan, usaha otomatis pindah ke paket " + free.Name + " dan tetap bisa berjualan dengan batas paket itu. Data tidak dihapus."
 	}
@@ -138,7 +138,7 @@ func pricingFAQ(plans []core.Plan, trialDays int) []faq {
 		{"Apa yang terjadi setelah trial selesai?", after},
 		{"Harga dihitung per apa?", "Harga paket berlaku per usaha (toko atau cabang) per bulan. Punya beberapa cabang? Pilih jumlah cabang saat membayar; totalnya harga paket dikali jumlah cabang."},
 		{"Kalau memperpanjang, apakah jumlah pengguna bertambah?", "Tidak. Memperpanjang menambah masa aktif saja. Jumlah pengguna dan produk mengikuti batas paket yang dipilih; naikkan paket bila butuh lebih banyak."},
-		{"Bagaimana cara membayar?", "Owner atau Admin membayar dari menu Pengaturan › Langganan. Paket langsung aktif setelah pembayaran diterima."},
+		{"Bagaimana cara membayar?", "Owner atau Admin membayar dari menu Langganan. Paket langsung aktif setelah pembayaran diterima."},
 	}
 	if len(pcts) > 0 {
 		list := []int64{}
