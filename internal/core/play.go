@@ -226,10 +226,6 @@ type playRow struct {
 	Acked                                  bool
 }
 
-type rowQuerier interface {
-	QueryRow(query string, args ...any) *sql.Row
-}
-
 func readPlayRow(q rowQuerier, token string) *playRow {
 	if token == "" {
 		return nil
