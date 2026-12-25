@@ -134,6 +134,11 @@ tetap bisa lunas setelah pindah. Jangan hapus `IPAYMU_*` sampai tidak ada lagi t
 Aplikasi versi Play Store menjual paket lewat Google Play Billing. Pembayaran web (Tripay/iPaymu) tidak berubah,
 dan APK unduhan web tetap membayar lewat web. Fitur ini mati selama akun layanan belum diisi.
 
+**Sakelar:** Super Admin › **Paket & harga** › **Jual paket di aplikasi Play Store** (bawaan **mati**). Saat mati,
+tempat tombol beli di aplikasi kosong, tanpa teks atau petunjuk bayar lewat web. Pembelian yang sudah ada tetap
+diproses, dan pelanggannya tetap punya tautan kelola di Google Play. Tidak perlu APK baru untuk menyalakan atau
+mematikan.
+
 Cara kerjanya: aplikasi mengirim `purchaseToken` ke `POST /api/v1/billing/play`, server menanyakannya ke Google
 Play Developer API, mengaktifkan paket, lalu meng-acknowledge. Perpanjangan, pembatalan, dan pengembalian dana
 dibaca tugas berkala (tiap langganan dicek tiap 6 jam, dan tiap 5 menit di sekitar masa berakhirnya).

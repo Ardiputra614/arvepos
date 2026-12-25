@@ -85,6 +85,18 @@ func playConfigGet() *playConfig {
 	return &playConfig{playAcc, pkg}
 }
 
+// Sakelar Super Admin untuk penjualan paket di aplikasi Play Store (bawaan mati). Saat mati, aplikasi tidak
+// menampilkan apa pun di tempat tombol beli. Pembelian yang sudah ada tetap diverifikasi dan diperpanjang.
+func (s *Store) PlayBillingOn() bool { return s.Setting("play_billing") == "1" }
+
+func (s *Store) SetPlayBillingOn(on bool) error {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	return s.SetSetting("play_billing", v)
+}
+
 // PlayBillingConfigured: akun layanan Google Play sudah diisi dan terbaca.
 func PlayBillingConfigured() bool { return playConfigGet() != nil }
 
@@ -549,18 +561,22 @@ func (s *Store) PlayAutoRenews(companyID string) bool {
 // PlayBillingView: data layar Langganan untuk aplikasi versi Play Store (harga diambil aplikasi dari Google Play).
 func (s *Store) PlayBillingView(u *CurrentUser) map[string]any {
 	products := []map[string]any{}
-	out := map[string]any{"enabled": false, "products": products, "reason": "", "accountId": "", "subscription": nil}
+	off := !s.PlayBillingOn()
+	out := map[string]any{"enabled": false, "off": off, "products": products, "reason": "", "accountId": "", "subscription": nil}
 	company, _ := s.CompanyOf(u.TenantID)
-	if !PlayBillingConfigured() || company == nil || company.ID != u.TenantID || !Can(u.Role, PermSettingsManage) {
+	if company == nil || company.ID != u.TenantID || !Can(u.Role, PermSettingsManage) {
 		return out
 	}
-	out["enabled"], out["accountId"] = true, PlayAccountID(company.ID)
 	var productID, state string
 	var autoRenew int64
 	if s.DB.QueryRow(`SELECT product_id, state, auto_renew FROM play_subscriptions WHERE tenant_id = ? AND done = 0 AND replaced_by IS NULL ORDER BY created_at DESC LIMIT 1`, company.ID).
 		Scan(&productID, &state, &autoRenew) == nil {
 		out["subscription"] = map[string]any{"productId": productID, "state": state, "autoRenewing": autoRenew == 1}
 	}
+	if off || !PlayBillingConfigured() { // pelanggan yang sudah berlangganan tetap dapat tautan kelola
+		return out
+	}
+	out["enabled"], out["accountId"] = true, PlayAccountID(company.ID)
 	if reason := s.playBlocked(company); reason != "" {
 		out["reason"] = reason
 		return out

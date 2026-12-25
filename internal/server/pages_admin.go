@@ -141,7 +141,8 @@ func init() {
 			list = append(list, planFull(pl))
 		}
 		return gin.H{"plans": list, "usage": usage, "trialDays": p.s.store.TrialDays(), "trialMin": core.MinTrialDays, "trialMax": core.MaxTrialDays,
-			"playPurchaseInfo": p.s.store.PlayPurchaseInfo(), "purchaseSite": core.PurchaseSite()}, nil
+			"playPurchaseInfo": p.s.store.PlayPurchaseInfo(), "purchaseSite": core.PurchaseSite(),
+			"playBilling": p.s.store.PlayBillingOn(), "playBillingReady": core.PlayBillingConfigured()}, nil
 	})
 	admin("admin-sosmed", func(p *pageCtx) (any, error) {
 		return gin.H{"status": core.SocialStatus()}, nil

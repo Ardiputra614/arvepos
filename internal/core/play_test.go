@@ -183,6 +183,19 @@ func testPlaySubscription(t *testing.T, database string) {
 		t.Fatal("sudah tidak diperpanjang otomatis")
 	}
 
+	// Sakelar Super Admin: bawaan mati (tanpa produk); nyala menampilkan produk.
+	view := s.PlayBillingView(&CurrentUser{ID: "x", TenantID: "b", Role: "OWNER"})
+	if view["off"] != true || view["enabled"] != false || len(view["products"].([]map[string]any)) != 0 {
+		t.Fatal("bawaan harus mati", view)
+	}
+	if err := s.SetPlayBillingOn(true); err != nil {
+		t.Fatal(err)
+	}
+	view = s.PlayBillingView(&CurrentUser{ID: "x", TenantID: "b", Role: "OWNER"})
+	if view["off"] != false || view["enabled"] != true || len(view["products"].([]map[string]any)) == 0 {
+		t.Fatal("nyala harus menampilkan produk", view)
+	}
+
 	// Pembayaran tertunda tidak mengaktifkan apa pun.
 	f.set("t3", product, "PENDING", now, PlayAccountID("b"), "")
 	res, err = s.VerifyPlayPurchase(&CurrentUser{ID: "x", TenantID: "b", Role: "OWNER"}, "t3", noLimit)
