@@ -46,7 +46,8 @@ Fitur lain mati sendiri selama variabelnya kosong:
 | Bayar langganan & isi saldo | `TRIPAY_*` atau `IPAYMU_*` | [di bawah](#pembayaran-langganan-dan-isi-saldo) |
 | Langganan di aplikasi Play Store | `GOOGLE_PLAY_SERVICE_ACCOUNT_*` | [di bawah](#langganan-lewat-google-play) |
 | Topup / PPOB | `VIP_RESELLER_API_ID`, `VIP_RESELLER_API_KEY` | callback `APP_URL/api/topup/vip-callback` |
-| Upload gambar ke Cloudinary | `CLOUDINARY_*` | tanpa ini gambar disimpan di `UPLOAD_DIR` |
+| Gambar di Cloudflare R2 | `R2_*` | [di bawah](#simpan-gambar-di-cloudflare-r2) |
+| Upload gambar ke Cloudinary | `CLOUDINARY_*` | dipakai bila R2 kosong; tanpa keduanya gambar disimpan di `UPLOAD_DIR` |
 | Notifikasi HP & browser | `FCM_*`, `FIREBASE_*`, `VAPID_*` | [PANDUAN-NOTIFIKASI.md](PANDUAN-NOTIFIKASI.md) |
 | WhatsApp | `WA_GATEWAY_URL`, `WA_GATEWAY_TOKEN` | alamat dan token gateway WhatsApp |
 | Asisten AI | `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | endpoint gaya OpenAI |
@@ -77,7 +78,7 @@ Fitur lain mati sendiri selama variabelnya kosong:
    BACKUP_DIR=/var/lib/arvedeploy/apps/NAMA/backups
    ```
 
-   Tanpa Cloudinary dan tanpa `UPLOAD_DIR`, upload gambar gagal. Setelah disimpan, klik **Restart**.
+   Tanpa R2, Cloudinary dan `UPLOAD_DIR`, upload gambar gagal. Setelah disimpan, klik **Restart**.
 6. **Akun Super Admin** (server baru saja), di tab Terminal; password ditanyakan:
 
    ```sh
@@ -101,6 +102,43 @@ Fitur lain mati sendiri selama variabelnya kosong:
 3. `./pos superadmin email@domain-kamu.com "Nama Kamu"`, lalu `./pos` (pakai systemd atau pm2; contoh unit
    systemd dan konfigurasi nginx ada di [CUTOVER.md](CUTOVER.md)).
 4. Jadwalkan `./pos backup` di cron.
+
+### Simpan gambar di Cloudflare R2
+
+Gambar produk, logo dan halaman utama disimpan di bucket R2. Bucket tetap **privat**: gambar tetap dibuka lewat
+`https://domain-kamu/media/…`, jadi tidak perlu domain publik R2, CORS, atau pembaruan aplikasi Android.
+
+1. Di [dashboard Cloudflare](https://dash.cloudflare.com): **Storage & databases › R2 › Overview › Create bucket**.
+   Nama mis. `arvepos-gambar`, lokasi Asia-Pacific. R2 gratis sampai batas tertentu, tetapi Cloudflare bisa meminta
+   metode pembayaran untuk mengaktifkannya.
+2. Di halaman R2 yang sama, **API Tokens › Manage › Create Account API token**. Izin **Object Read & Write**, batasi
+   ke bucket tadi saja.
+3. Salin **Access Key ID**, **Secret Access Key** (hanya tampil sekali) dan **Account ID** ke `.env` server
+   (ARVEDEPLOY: tab Environment). Jangan commit atau kirim lewat chat.
+
+   ```
+   R2_ACCOUNT_ID=
+   R2_ACCESS_KEY_ID=
+   R2_SECRET_ACCESS_KEY=
+   R2_BUCKET=arvepos-gambar
+   ```
+
+4. **Restart**. Sejak itu gambar baru masuk ke R2.
+5. Pindahkan gambar lama, di Terminal server (di ARVEDEPLOY pakai `./app`):
+
+   ```sh
+   ./pos pindah-r2          # hanya menghitung, tidak mengubah apa pun
+   ./pos pindah-r2 --yes    # salin ke R2
+   ```
+
+   - File di `UPLOAD_DIR` disalin ke R2. Gambar Cloudinary yang dipakai produk, logo dan halaman utama diunduh ke R2,
+     lalu alamatnya di database diganti menjadi `/media/…`. Backup database dulu (`./pos backup`).
+   - Aslinya tidak dihapus, di server maupun di Cloudinary. Perintah aman diulang; simpan keluarannya, di situ ada
+     daftar alamat lama dan baru.
+   - Gambar yang belum dipindahkan tetap terbaca dari folder server.
+
+Upload media sosial (Super Admin) tetap lewat Cloudinary. Backup ARVEPoS dan `arvedeploy backup` tidak mencakup isi
+bucket R2.
 
 ### Setelah memasang pembaruan keamanan PIN dan login (PR #12)
 
