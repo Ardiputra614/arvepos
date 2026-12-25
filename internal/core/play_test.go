@@ -242,7 +242,7 @@ func testPlaySubscription(t *testing.T, database string) {
 		if _, err := s.VerifyPlayPurchase(ownerE, "e1", noLimit); err != nil {
 			t.Fatal(err)
 		}
-		near("paket lebih mahal", tenant("e").PlanExpiresAt, upgraded.Add(month*time.Duration(paid[0].PriceMonthly)/time.Duration(paid[1].PriceMonthly)))
+		near("paket lebih mahal", tenant("e").PlanExpiresAt, upgraded.Add(time.Duration(float64(month)*float64(paid[0].PriceMonthly)/float64(paid[1].PriceMonthly))))
 		if tenant("e").PlanCode != paid[1].Code {
 			t.Fatal("paket web harus tetap", tenant("e").PlanCode)
 		}
