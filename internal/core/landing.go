@@ -230,6 +230,7 @@ func ValidateLanding(raw any, current map[string]any) (map[string]any, string) {
 func (s *Store) SetLanding(c map[string]any) error {
 	if c == nil {
 		_, err := s.DB.Exec(`DELETE FROM platform_settings WHERE key = 'landing'`)
+		s.forgetGlobals()
 		return err
 	}
 	return s.SetSetting("landing", OrderedJSON(LandingSchema, c))
@@ -330,6 +331,7 @@ func ValidateGuide(raw any, current content.Guide) (content.Guide, string) {
 func (s *Store) SetGuide(g *content.Guide) error {
 	if g == nil {
 		_, err := s.DB.Exec(`DELETE FROM platform_settings WHERE key = 'guide'`)
+		s.forgetGlobals()
 		return err
 	}
 	seen := []string{}

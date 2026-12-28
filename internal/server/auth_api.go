@@ -173,6 +173,7 @@ func (s *Server) apiMe(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	u := a.User
 	out := gin.H{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role}
 	profile := s.store.APIProfile
@@ -327,6 +328,7 @@ func (s *Server) apiPinUsers(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	c.JSON(200, gin.H{"users": s.store.PinUsers(a.User.TenantID)})
 }
 

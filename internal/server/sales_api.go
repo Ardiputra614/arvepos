@@ -17,6 +17,7 @@ func (s *Server) apiSalesList(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	limit := parseLimit(c.Query("limit"), 50, 200)
 	where, args := `tenant_id = ?`, []any{a.User.TenantID}
 	if a.User.Role == "CASHIER" {

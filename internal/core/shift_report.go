@@ -114,43 +114,49 @@ func (s *Store) ShiftReportFor(actor *CurrentUser, id string) (*ShiftReport, err
 	if t, _ := s.Tenant(actor.TenantID); t != nil {
 		r.StoreName = t.Name
 	}
-	d := expectedCashFor(s.DB, actor.TenantID, r.UserID, id, opened, r.OpeningCash, until)
-	r.CashSales, r.CashRefunds, r.CashIn, r.CashOut, r.ExpectedCash = d.sales, d.refunds, d.in, d.out, d.expected
-
 	win := []any{actor.TenantID, r.UserID, opened, until}
-	if rows, err := s.DB.Query(`SELECT CASE WHEN credit_amount > 0 THEN 'TEMPO' ELSE payment_method END, count(*), COALESCE(SUM(total), 0) FROM sales
+	Par(func() {
+		d := expectedCashFor(s.DB, actor.TenantID, r.UserID, id, opened, r.OpeningCash, until)
+		r.CashSales, r.CashRefunds, r.CashIn, r.CashOut, r.ExpectedCash = d.sales, d.refunds, d.in, d.out, d.expected
+	}, func() {
+		if rows, err := s.DB.Query(`SELECT CASE WHEN credit_amount > 0 THEN 'TEMPO' ELSE payment_method END, count(*), COALESCE(SUM(total), 0) FROM sales
 		WHERE tenant_id = ? AND cashier_id = ? AND status = 'PAID' AND created_at >= ? AND created_at <= ? GROUP BY 1 ORDER BY 3 DESC`, win...); err == nil {
-		for rows.Next() {
-			var m ShiftMethod
-			if rows.Scan(&m.Method, &m.Count, &m.Total) == nil {
-				m.Label = methodLabel[m.Method]
-				if m.Label == "" {
-					m.Label = m.Method
+			for rows.Next() {
+				var m ShiftMethod
+				if rows.Scan(&m.Method, &m.Count, &m.Total) == nil {
+					m.Label = methodLabel[m.Method]
+					if m.Label == "" {
+						m.Label = m.Method
+					}
+					r.ByMethod = append(r.ByMethod, m)
+					r.Transactions += m.Count
+					r.SalesTotal += m.Total
 				}
-				r.ByMethod = append(r.ByMethod, m)
-				r.Transactions += m.Count
-				r.SalesTotal += m.Total
 			}
+			rows.Close()
 		}
-		rows.Close()
-	}
-	s.DB.QueryRow(`SELECT COALESCE(SUM(i.qty), 0) FROM sale_items i JOIN sales s ON s.id = i.sale_id
+	}, func() {
+		s.DB.QueryRow(`SELECT COALESCE(SUM(i.qty), 0) FROM sale_items i JOIN sales s ON s.id = i.sale_id
 		WHERE s.tenant_id = ? AND s.cashier_id = ? AND s.status = 'PAID' AND s.created_at >= ? AND s.created_at <= ?`, win...).Scan(&r.ItemsSold)
-	s.DB.QueryRow(`SELECT COALESCE(SUM(ri.qty), 0) FROM sale_return_items ri JOIN sale_returns rt ON rt.id = ri.return_id JOIN sales s ON s.id = rt.sale_id
+	}, func() {
+		s.DB.QueryRow(`SELECT COALESCE(SUM(ri.qty), 0) FROM sale_return_items ri JOIN sale_returns rt ON rt.id = ri.return_id JOIN sales s ON s.id = rt.sale_id
 		WHERE rt.tenant_id = ? AND s.cashier_id = ? AND rt.created_at >= ? AND rt.created_at <= ?`, win...).Scan(&r.ItemsReturned)
-	s.DB.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND cashier_id = ? AND status = 'VOID' AND created_at >= ? AND created_at <= ?`, win...).Scan(&r.Voids)
-	if rows, err := s.DB.Query(`SELECT m.id, m.type, m.amount, m.note, us.name, m.created_at FROM cash_movements m JOIN users us ON us.id = m.user_id
+	}, func() {
+		s.DB.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND cashier_id = ? AND status = 'VOID' AND created_at >= ? AND created_at <= ?`, win...).Scan(&r.Voids)
+	}, func() {
+		if rows, err := s.DB.Query(`SELECT m.id, m.type, m.amount, m.note, us.name, m.created_at FROM cash_movements m JOIN users us ON us.id = m.user_id
 		WHERE m.shift_id = ? ORDER BY m.created_at`, id); err == nil {
-		for rows.Next() {
-			var m CashMovement
-			var at int64
-			if rows.Scan(&m.ID, &m.Type, &m.Amount, &m.Note, &m.User, &at) == nil {
-				m.CreatedAt = time.Unix(at, 0)
-				r.Movements = append(r.Movements, m)
+			for rows.Next() {
+				var m CashMovement
+				var at int64
+				if rows.Scan(&m.ID, &m.Type, &m.Amount, &m.Note, &m.User, &at) == nil {
+					m.CreatedAt = time.Unix(at, 0)
+					r.Movements = append(r.Movements, m)
+				}
 			}
+			rows.Close()
 		}
-		rows.Close()
-	}
+	})
 	return r, nil
 }
 

@@ -20,6 +20,7 @@ func (s *Server) apiReceivables(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	items, sum, err := s.store.Receivables(a.User, c.Query("status"), c.Query("customerId"), c.Query("q"), parseLimit(c.Query("limit"), 200, 500))
 	if err != nil {
 		apiError(c, 403, "forbidden", err.Error())
@@ -34,6 +35,7 @@ func (s *Server) apiReceivablePayments(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	items, _, _ := s.store.Receivables(a.User, "all", "", "", 500)
 	for _, it := range items {
 		if it.SaleID == c.Param("saleId") {

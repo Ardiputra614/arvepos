@@ -41,6 +41,7 @@ func (s *Server) apiShiftReport(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	id := c.Param("id")
 	if id == "current" {
 		id = ""

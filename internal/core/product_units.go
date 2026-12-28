@@ -28,14 +28,23 @@ func scanUnit(sc scanner, u *ProductUnit) error {
 	return sc.Scan(&u.ID, &u.Name, &u.Factor, &u.Barcode, &u.Price, &u.MemberPrice, &u.WholesalePrice, &u.effectivePrice, &u.effectiveMember, &u.effectiveWholesale)
 }
 
+// ListTenantProductUnits: satuan semua produk toko sekaligus, tanpa daftar ID. Dipakai halaman yang memuat seluruh
+// katalog, supaya bisa dibaca bersamaan dengan produknya.
+func ListTenantProductUnits(q querier, tenantID string) (map[string][]ProductUnit, error) {
+	return listUnits(q, ``, tenantID)
+}
+
 func ListProductUnits(q querier, tenantID string, ids []string) (map[string][]ProductUnit, error) {
-	out := make(map[string][]ProductUnit)
 	if len(ids) == 0 {
-		return out, nil
+		return map[string][]ProductUnit{}, nil
 	}
+	return listUnits(q, ` AND product_id IN (`+placeholders(len(ids))+`)`, append([]any{tenantID}, toAny(ids)...)...)
+}
+
+func listUnits(q querier, filter string, args ...any) (map[string][]ProductUnit, error) {
+	out := make(map[string][]ProductUnit)
 	rows, err := q.Query(`SELECT product_id, `+productUnitCols+` FROM product_packagings
-		WHERE tenant_id = ? AND retired_at IS NULL AND product_id IN (`+placeholders(len(ids))+`) ORDER BY factor, name, id`,
-		append([]any{tenantID}, toAny(ids)...)...)
+		WHERE tenant_id = ? AND retired_at IS NULL`+filter+` ORDER BY factor, name, id`, args...)
 	if err != nil {
 		return nil, err
 	}

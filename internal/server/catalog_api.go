@@ -74,6 +74,7 @@ func (s *Server) apiProducts(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	q := core.ParseSearch(c.Query("q"))
 	limit := parseLimit(c.Query("limit"), 50, 200)
 	offset := parseOffset(c.Query("offset"))
@@ -113,8 +114,10 @@ func (s *Server) apiProducts(c *gin.Context) {
 		ids = append(ids, p.ID)
 	}
 	rows.Close()
-	groups, _ := core.ProductGroupIDs(s.db, a.User.TenantID, parents)
-	units, err := core.ListProductUnits(s.db, a.User.TenantID, ids)
+	var groups map[string][]string
+	var units map[string][]core.ProductUnit
+	core.Par(func() { groups, _ = core.ProductGroupIDs(s.db, a.User.TenantID, parents) },
+		func() { units, err = core.ListProductUnits(s.db, a.User.TenantID, ids) })
 	if err != nil {
 		apiError(c, 500, "internal", "Data gagal dimuat.")
 		return
@@ -140,6 +143,7 @@ func (s *Server) apiCategories(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	rows, err := s.db.Query(`SELECT id, name FROM categories WHERE tenant_id = ? ORDER BY name ASC`, a.User.TenantID)
 	if err != nil {
 		apiError(c, 500, "internal", "Data gagal dimuat.")
@@ -161,6 +165,7 @@ func (s *Server) apiOptions(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	items, err := core.ListOptionGroups(s.db, a.User.TenantID)
 	if err != nil {
 		apiError(c, 500, "internal", "Data gagal dimuat.")
@@ -174,6 +179,7 @@ func (s *Server) apiCustomers(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	q := core.ParseSearch(c.Query("q"))
 	limit := parseLimit(c.Query("limit"), 50, 200)
 	offset := parseOffset(c.Query("offset"))

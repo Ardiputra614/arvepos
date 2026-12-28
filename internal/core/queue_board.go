@@ -134,7 +134,11 @@ func (s *Store) BoardFor(tenantID string, now time.Time) (map[string]any, error)
 	}
 	settings := s.QueueSettingsOf(tenant)
 	day := DayKey(now)
-	rows := append(s.CarriedOver(tenantID, day), s.TicketsOfDay(tenantID, day)...)
+	var carried, todays []*Ticket
+	var avgService int
+	Par(func() { carried = s.CarriedOver(tenantID, day) }, func() { todays = s.TicketsOfDay(tenantID, day) },
+		func() { avgService = s.AvgServiceMinutes(tenant) })
+	rows := append(carried, todays...)
 	numbers := map[string]string{}
 	var ids []any
 	for _, r := range rows {
@@ -206,7 +210,7 @@ func (s *Store) BoardFor(tenantID string, now time.Time) (map[string]any, error)
 		"businessType": tenant.BusinessType, "tenantName": tenant.Name, "settings": settings, "words": QueueWordsFor(tenant.BusinessType),
 		"usesReady": UsesReady(tenant.BusinessType), "day": day, "tickets": tickets,
 		"stats": map[string]any{"waiting": waiting, "inService": inService, "ready": ready, "served": served, "total": total,
-			"avgWaitMin": avgWait, "avgServiceMin": s.AvgServiceMinutes(tenant)},
+			"avgWaitMin": avgWait, "avgServiceMin": avgService},
 		"counters": CountersOf(settings), "services": services,
 	}, nil
 }

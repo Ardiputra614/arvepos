@@ -45,7 +45,7 @@ func (s *Server) appPage(c *gin.Context) {
 		apiError(c, 429, "rate_limited", "Terlalu banyak permintaan. Coba lagi sebentar lagi.")
 		return
 	}
-	data, err := pages[name].fn(&pageCtx{s: s, c: c, U: a.User, Now: core.Now()})
+	data, err := pages[name].fn(&pageCtx{s: s.reading(c), c: c, U: a.User, Now: core.Now()})
 	if err != nil {
 		var rd pageRedirect
 		if errors.As(err, &rd) {

@@ -48,7 +48,7 @@ func sameOrigin(c *gin.Context) bool {
 func (s *Server) authenticateSession(c *gin.Context, token, permission string, unauthorized func(string) *APIAuth) *APIAuth {
 	now := core.Now()
 	p, err := core.VerifySession(s.secret, token, now)
-	if err != nil || s.store.IsRevoked(p.Jti) {
+	if err != nil {
 		s.clearSessionCookie(c)
 		return unauthorized("Sesi berakhir, silakan login kembali.")
 	}
@@ -56,11 +56,13 @@ func (s *Server) authenticateSession(c *gin.Context, token, permission string, u
 		apiError(c, 403, "forbidden", "Asal permintaan tidak dikenal.")
 		return nil
 	}
-	u, hash, err := s.store.LoadActiveUser(p.UserID, p.TenantID, now)
-	if err != nil || u == nil || p.PV != core.PasswordVersion(hash) {
+	x, err := s.store.LoadSession(p.UserID, p.TenantID, p.Jti, now)
+	if err != nil || x == nil || x.Revoked || p.PV != core.PasswordVersion(x.Hash) {
 		s.clearSessionCookie(c)
 		return unauthorized("Sesi berakhir, silakan login kembali.")
 	}
+	u := x.User
+	c.Set(sessionTenants, []*core.Tenant{x.Tenant, x.Company})
 	if ok, retry := s.limit.Hit("web:session:"+p.Jti, 300, time.Minute); !ok {
 		c.Header("Retry-After", itoa(retry))
 		apiError(c, 429, "rate_limited", "Terlalu banyak permintaan. Coba lagi sebentar lagi.")

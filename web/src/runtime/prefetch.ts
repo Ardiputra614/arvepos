@@ -20,8 +20,8 @@ export function registerRoute(path: string, load: Loader, app: boolean) {
 // Nama data halaman di server untuk alamat tetap (tanpa :id). Alamat lain tidak dimuat datanya lebih dulu.
 const PAGE_NAMES = new Set([
   "admin", "admin-ai", "admin-guide", "admin-landing", "admin-paket", "admin-sosmed", "admin-topup", "admin-topup-produk", "admin-whatsapp", "kontak",
-  "audit", "categories", "customers", "dashboard", "langganan", "materials", "notes", "notifications", "operations", "options", "pos", "products",
-  "queue", "queue-poster", "queue-report", "queue-settings", "reports", "sales", "settings", "stock", "stores", "topup", "topup-saldo", "users",
+  "audit", "categories", "customers", "dashboard", "expiry", "langganan", "materials", "notes", "notifications", "operations", "options", "pos", "products",
+  "promos", "purchases", "queue", "queue-poster", "queue-report", "queue-settings", "receivables", "reports", "rx", "sales", "settings", "stock", "stores", "topup", "topup-saldo", "users",
 ]);
 
 const loaded = new Set<Loader>();
@@ -42,11 +42,23 @@ export function prefetchHref(href: string) {
   if (u.origin !== window.location.origin || u.pathname === window.location.pathname + "") {
     if (u.search === window.location.search) return;
   }
-  const r = routes.find((x) => x.re.test(u.pathname));
+  load(u.pathname, u.search);
+}
+
+function load(pathname: string, search: string) {
+  const r = routes.find((x) => x.re.test(pathname));
   if (!r) return;
   loadCode(r.load);
-  const name = u.pathname.replace(/^\/|\/$/g, "").replace(/\//g, "-");
-  if (PAGE_NAMES.has(name)) prefetchPage(name, u.search.replace(/^\?/, ""));
+  const name = pathname.replace(/^\/|\/$/g, "").replace(/\//g, "-");
+  if (PAGE_NAMES.has(name)) prefetchPage(name, search.replace(/^\?/, ""));
+}
+
+let started = false;
+/** Saat aplikasi baru dibuka: kode dan data halaman ini diminta bersamaan dengan kerangka, tidak menunggu kerangka selesai. */
+export function prefetchCurrent() {
+  if (started) return;
+  started = true;
+  load(window.location.pathname, window.location.search);
 }
 
 let warmed = false;

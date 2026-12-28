@@ -18,6 +18,7 @@ func (s *Server) apiPurchases(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	items, sum, err := s.store.Purchases(a.User.TenantID, c.Query("status"), c.Query("q"), parseLimit(c.Query("limit"), 200, 500))
 	if err != nil {
 		apiError(c, 500, "server_error", "Daftar pembelian gagal dimuat.")
@@ -94,6 +95,7 @@ func (s *Server) apiPurchase(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	d, ok := s.store.PurchaseDetail(a.User.TenantID, c.Param("id"))
 	if !ok {
 		apiError(c, 404, "not_found", "Pembelian tidak ditemukan.")
@@ -134,6 +136,7 @@ func (s *Server) apiBatches(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	items, sum, err := s.store.Batches(a.User.TenantID, c.Query("filter"), c.Query("q"))
 	if err != nil {
 		apiError(c, 500, "server_error", "Daftar batch gagal dimuat.")
@@ -166,6 +169,7 @@ func (s *Server) apiRx(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	c.JSON(200, gin.H{"items": s.store.PrescriptionSales(a.User.TenantID, c.Query("q"), parseLimit(c.Query("limit"), 200, 500))})
 }
 
@@ -176,6 +180,7 @@ func (s *Server) apiRxProducts(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	ids := []string{}
 	for _, r := range s.store.Rows([]string{"id:s"}, `SELECT id FROM products WHERE tenant_id = ? AND deleted_at IS NULL AND drug_class IN ('KERAS', 'PSIKOTROPIKA', 'NARKOTIKA')`, a.User.TenantID) {
 		if id, ok := r["id"].(string); ok {

@@ -443,10 +443,24 @@ func (s *Store) Purchases(tenantID, status, query string, limit int) ([]Purchase
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
+	var err, errSum error
+	Par(func() { out, err = s.purchaseRows(where, args, now, limit) }, func() {
+		// Ringkasan selalu dari seluruh hutang toko, bukan hanya baris yang sedang tampil.
+		errSum = s.DB.QueryRow(`SELECT coalesce(sum(due_amount), 0), count(*), coalesce(sum(CASE WHEN due_at < ? THEN due_amount ELSE 0 END), 0), coalesce(sum(CASE WHEN due_at < ? THEN 1 ELSE 0 END), 0)
+		FROM purchases WHERE tenant_id = ? AND status = 'POSTED' AND due_amount > 0`, now, now, tenantID).Scan(&sum.Total, &sum.Count, &sum.Overdue, &sum.OverdueCount)
+	})
+	if err == nil {
+		err = errSum
+	}
+	return out, sum, err
+}
+
+func (s *Store) purchaseRows(where string, args []any, now int64, limit int) ([]PurchaseRow, error) {
+	out := []PurchaseRow{}
 	rows, err := s.DB.Query(`SELECT p.id, p.number, p.invoice_no, p.supplier_id, coalesce(sp.name, '(tanpa pemasok)'), p.total, p.paid, p.due_amount, p.due_at, p.status, p.note, p.created_at
 		FROM purchases p LEFT JOIN suppliers sp ON sp.id = p.supplier_id WHERE `+where+` ORDER BY p.created_at DESC, p.rowid DESC LIMIT `+itoa(limit), args...)
 	if err != nil {
-		return out, sum, err
+		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -454,7 +468,7 @@ func (s *Store) Purchases(tenantID, status, query string, limit int) ([]Purchase
 		var dueAt *int64
 		var created int64
 		if err := rows.Scan(&r.ID, &r.Number, &r.InvoiceNo, &r.SupplierID, &r.SupplierName, &r.Total, &r.Paid, &r.Due, &dueAt, &r.Status, &r.Note, &created); err != nil {
-			return out, sum, err
+			return out, err
 		}
 		r.CreatedAt = FormatDate(time.Unix(created, 0))
 		if dueAt != nil && r.Due > 0 {
@@ -465,13 +479,7 @@ func (s *Store) Purchases(tenantID, status, query string, limit int) ([]Purchase
 		}
 		out = append(out, r)
 	}
-	if err := rows.Err(); err != nil {
-		return out, sum, err
-	}
-	// Ringkasan selalu dari seluruh hutang toko, bukan hanya baris yang sedang tampil.
-	err = s.DB.QueryRow(`SELECT coalesce(sum(due_amount), 0), count(*), coalesce(sum(CASE WHEN due_at < ? THEN due_amount ELSE 0 END), 0), coalesce(sum(CASE WHEN due_at < ? THEN 1 ELSE 0 END), 0)
-		FROM purchases WHERE tenant_id = ? AND status = 'POSTED' AND due_amount > 0`, now, now, tenantID).Scan(&sum.Total, &sum.Count, &sum.Overdue, &sum.OverdueCount)
-	return out, sum, err
+	return out, rows.Err()
 }
 
 // PurchaseDetail: satu pembelian dengan barang dan riwayat pembayarannya.

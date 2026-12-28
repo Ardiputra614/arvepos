@@ -29,16 +29,26 @@ func init() {
 			return nil, err
 		}
 		st, t := p.s.store, p.U.TenantID
-		return gin.H{
-			"suppliers": st.Rows([]string{"id:s", "name:s"}, `SELECT id, name FROM suppliers WHERE tenant_id = ? ORDER BY name ASC`, t),
-			"materials": st.Rows([]string{"id:s", "sku:s", "name:s", "stock:n"}, `SELECT id, sku, name, stock FROM materials WHERE tenant_id = ? ORDER BY name ASC`, t),
-			"products":  st.Rows([]string{"id:s", "sku:s", "name:s"}, `SELECT id, sku, name FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0 ORDER BY name ASC`, t),
-			"recipes": st.Rows([]string{"id:s", "product:s", "material:s", "qty:n"}, `SELECT r.id, p.name, m.name, r.qty_per_unit FROM recipes r JOIN products p ON r.product_id = p.id
-				JOIN materials m ON r.material_id = m.id WHERE r.tenant_id = ?`, t),
-			"annual": st.Rows([]string{"year:s", "cost:n", "qty:n"}, `SELECT strftime('%Y', datetime(purchased_at, 'unixepoch', '+7 hours')), coalesce(sum(total_cost), 0), coalesce(sum(qty), 0)
-				FROM material_purchases WHERE tenant_id = ? GROUP BY strftime('%Y', datetime(purchased_at, 'unixepoch', '+7 hours')) ORDER BY 1 DESC`, t),
-			"year": p.Now.Year(),
-		}, nil
+		return parMap(map[string]func() any{
+			"suppliers": func() any {
+				return st.Rows([]string{"id:s", "name:s"}, `SELECT id, name FROM suppliers WHERE tenant_id = ? ORDER BY name ASC`, t)
+			},
+			"materials": func() any {
+				return st.Rows([]string{"id:s", "sku:s", "name:s", "stock:n"}, `SELECT id, sku, name, stock FROM materials WHERE tenant_id = ? ORDER BY name ASC`, t)
+			},
+			"products": func() any {
+				return st.Rows([]string{"id:s", "sku:s", "name:s"}, `SELECT id, sku, name FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0 ORDER BY name ASC`, t)
+			},
+			"recipes": func() any {
+				return st.Rows([]string{"id:s", "product:s", "material:s", "qty:n"}, `SELECT r.id, p.name, m.name, r.qty_per_unit FROM recipes r JOIN products p ON r.product_id = p.id
+				JOIN materials m ON r.material_id = m.id WHERE r.tenant_id = ?`, t)
+			},
+			"annual": func() any {
+				return st.Rows([]string{"year:s", "cost:n", "qty:n"}, `SELECT strftime('%Y', datetime(purchased_at, 'unixepoch', '+7 hours')), coalesce(sum(total_cost), 0), coalesce(sum(qty), 0)
+				FROM material_purchases WHERE tenant_id = ? GROUP BY strftime('%Y', datetime(purchased_at, 'unixepoch', '+7 hours')) ORDER BY 1 DESC`, t)
+			},
+			"year": func() any { return p.Now.Year() },
+		}), nil
 	})
 	page("operations", func(p *pageCtx) (any, error) {
 		u, st := p.U, p.s.store
@@ -54,22 +64,33 @@ func init() {
 			where += ` AND s.user_id = ?`
 			args = append(args, u.ID)
 		}
-		out := gin.H{"all": all, "canShift": canShift, "canSupplier": canSupplier, "canExpense": canExpense, "suppliers": []any{}, "expenses": []any{},
-			"shifts": st.Rows([]string{"id:s", "userId:s", "openedAt:t", "closedAt:t", "openingCash:n", "closingCash:n", "difference:n", "userName:s"},
+		load := map[string]func() any{"shifts": func() any {
+			return st.Rows([]string{"id:s", "userId:s", "openedAt:t", "closedAt:t", "openingCash:n", "closingCash:n", "difference:n", "userName:s"},
 				`SELECT s.id, s.user_id, s.opened_at, s.closed_at, s.opening_cash, s.closing_cash, s.difference, us.name FROM cashier_shifts s
-				JOIN users us ON us.id = s.user_id WHERE `+where+` ORDER BY s.opened_at DESC LIMIT 20`, args...)}
+				JOIN users us ON us.id = s.user_id WHERE `+where+` ORDER BY s.opened_at DESC LIMIT 20`, args...)
+		}}
 		// Rincian shift yang sedang dibuka akun ini (laci kasir, kas masuk/keluar, per metode bayar).
-		out["current"] = nil
 		if canShift {
-			if rep, _ := st.ShiftReportFor(u, ""); rep != nil {
-				out["current"] = rep.JSON()
+			load["current"] = func() any {
+				if rep, _ := st.ShiftReportFor(u, ""); rep != nil {
+					return rep.JSON()
+				}
+				return nil
 			}
 		}
 		if canSupplier {
-			out["suppliers"] = st.Rows([]string{"id:s", "name:s", "phone:s"}, `SELECT id, name, phone FROM suppliers WHERE tenant_id = ? ORDER BY name`, u.TenantID)
+			load["suppliers"] = func() any {
+				return st.Rows([]string{"id:s", "name:s", "phone:s"}, `SELECT id, name, phone FROM suppliers WHERE tenant_id = ? ORDER BY name`, u.TenantID)
+			}
 		}
 		if canExpense {
-			out["expenses"] = st.Rows([]string{"id:s", "category:s", "note:s", "amount:n"}, `SELECT id, category, note, amount FROM expenses WHERE tenant_id = ? ORDER BY expense_at DESC LIMIT 20`, u.TenantID)
+			load["expenses"] = func() any {
+				return st.Rows([]string{"id:s", "category:s", "note:s", "amount:n"}, `SELECT id, category, note, amount FROM expenses WHERE tenant_id = ? ORDER BY expense_at DESC LIMIT 20`, u.TenantID)
+			}
+		}
+		out := gin.H{"all": all, "canShift": canShift, "canSupplier": canSupplier, "canExpense": canExpense, "suppliers": []any{}, "expenses": []any{}, "current": nil}
+		for k, v := range parMap(load) {
+			out[k] = v
 		}
 		return out, nil
 	})
@@ -102,27 +123,27 @@ func init() {
 			return nil, err
 		}
 		st, t := p.s.store, p.U.TenantID
-		products := st.Rows([]string{"id:s", "name:s", "sku:s", "stock:n", "barcode:s", "unit:s", "decimalStock:b"}, `SELECT id, name, sku, stock, barcode, unit, decimal_stock
+		var products, low, history []map[string]any
+		var units map[string][]core.ProductUnit
+		var err error
+		core.Par(func() {
+			products = st.Rows([]string{"id:s", "name:s", "sku:s", "stock:n", "barcode:s", "unit:s", "decimalStock:b"}, `SELECT id, name, sku, stock, barcode, unit, decimal_stock
 			FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0 AND product_type = 'PRODUCT' ORDER BY name ASC`, t)
-		ids := make([]string, 0, len(products))
-		for _, x := range products {
-			ids = append(ids, x["id"].(string))
-		}
-		units, err := core.ListProductUnits(p.s.db, t, ids)
+		}, func() { units, err = core.ListTenantProductUnits(p.s.db, t) }, func() {
+			low = st.Rows([]string{"id:s", "name:s", "stock:n", "minStock:n"}, `SELECT id, name, stock, min_stock FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0
+				AND product_type = 'PRODUCT' AND stock <= min_stock ORDER BY stock ASC`, t)
+		}, func() {
+			history = st.Rows([]string{"id:s", "type:s", "qty:n", "note:s", "createdAt:t", "product:s", "user:s"},
+				`SELECT m.id, m.type, m.qty, m.note, m.created_at, p.name, us.name FROM stock_movements m JOIN products p ON m.product_id = p.id
+				JOIN users us ON m.user_id = us.id WHERE m.tenant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`, t)
+		})
 		if err != nil {
 			return nil, err
 		}
 		for _, x := range products {
 			x["units"] = units[x["id"].(string)]
 		}
-		return gin.H{
-			"products": products,
-			"low": st.Rows([]string{"id:s", "name:s", "stock:n", "minStock:n"}, `SELECT id, name, stock, min_stock FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0
-				AND product_type = 'PRODUCT' AND stock <= min_stock ORDER BY stock ASC`, t),
-			"history": st.Rows([]string{"id:s", "type:s", "qty:n", "note:s", "createdAt:t", "product:s", "user:s"},
-				`SELECT m.id, m.type, m.qty, m.note, m.created_at, p.name, us.name FROM stock_movements m JOIN products p ON m.product_id = p.id
-				JOIN users us ON m.user_id = us.id WHERE m.tenant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`, t),
-		}, nil
+		return gin.H{"products": products, "low": low, "history": history}, nil
 	})
 	page("notes", func(p *pageCtx) (any, error) {
 		only := p.Q("f")

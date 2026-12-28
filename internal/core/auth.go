@@ -4,7 +4,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -44,73 +43,13 @@ func PasswordVersion(passwordHash string) string {
 	return hex.EncodeToString(sum[:])[:32]
 }
 
-// LoadActiveUser: muat pengguna dan pastikan akun aktif dan toko tidak ditangguhkan.
-// Toko asal memakai peran dari tabel users; toko lain hanya lewat keanggotaan aktif.
+// LoadActiveUser: muat pengguna dan pastikan akun aktif dan toko tidak ditangguhkan (lihat LoadSession).
 func (s *Store) LoadActiveUser(userID, tenantID string, now time.Time) (*CurrentUser, string, error) {
-	var homeTenant, name, email, role, hash string
-	var active bool
-	err := s.DB.QueryRow(`SELECT tenant_id, name, email, role, active, password_hash FROM users WHERE id = ?`, userID).
-		Scan(&homeTenant, &name, &email, &role, &active, &hash)
-	if err == sql.ErrNoRows || (err == nil && !active) {
-		return nil, "", nil
-	}
-	if err != nil {
+	x, err := s.LoadSession(userID, tenantID, "", now)
+	if err != nil || x == nil {
 		return nil, "", err
 	}
-	if homeTenant != tenantID {
-		err := s.DB.QueryRow(`SELECT role FROM memberships WHERE user_id = ? AND tenant_id = ? AND active = 1`, userID, tenantID).Scan(&role)
-		if err == sql.ErrNoRows {
-			return nil, "", nil
-		}
-		if err != nil {
-			return nil, "", err
-		}
-	}
-	t, err := s.Tenant(tenantID)
-	if err != nil || t == nil || t.Status != "active" {
-		return nil, "", err
-	}
-	company, _ := s.CompanyOf(t.ID)
-	if company == nil {
-		company = t
-	}
-	ent := s.EntitlementOf(company, now)
-	f := MaskFeatures(ParseFeatures(t.FeatureSettings, t.BusinessType), ent)
-	u := &CurrentUser{
-		ID: userID, TenantID: t.ID, Name: name, Email: email, Role: role, TenantName: t.Name, TaxRate: t.TaxRate, ServiceRate: t.ServiceRate, ServiceLabel: t.ServiceName(),
-		Plan: CompanyPlan(company, now), PlanCode: ent.Code, PlanName: ent.Name, BusinessType: t.BusinessType, Features: &f,
-		Pos: ParsePosSettings(t.PosSettings),
-	}
-	u.Locked = role != "SUPERADMIN" && role != "OWNER" && !s.seatAllowed(t.ID, userID, ent.MaxUsers)
-	return u, hash, nil
-}
-
-// seatAllowed: kuota pengguna paket per toko. Owner selalu boleh, lalu pengguna aktif lain menurut urutan dibuat.
-func (s *Store) seatAllowed(tenantID, userID string, maxUsers int) bool {
-	if maxUsers < 0 {
-		return true
-	}
-	rows, err := s.DB.Query(`SELECT id FROM users WHERE tenant_id = ? AND active = 1 AND role != 'OWNER' ORDER BY created_at ASC, id ASC`, tenantID)
-	if err != nil {
-		return true
-	}
-	defer rows.Close()
-	rank := -1
-	for i := 0; rows.Next(); i++ {
-		var id string
-		if rows.Scan(&id) == nil && id == userID {
-			rank = i
-		}
-	}
-	if rank < 0 {
-		return true // anggota dari toko lain tidak memakai kuota toko ini
-	}
-	var owners int
-	_ = s.DB.QueryRow(`SELECT count(*) FROM users WHERE tenant_id = ? AND active = 1 AND role = 'OWNER'`, tenantID).Scan(&owners)
-	if owners > 1 {
-		owners = 1
-	}
-	return rank < maxUsers-owners
+	return x.User, x.Hash, nil
 }
 
 // ---------- Password ----------

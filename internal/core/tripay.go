@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -368,14 +369,17 @@ func (s *Store) Bill(id string) *PayBill {
 	return &b
 }
 
+// payLocks: satu pembuatan transaksi Tripay per tagihan pada satu waktu.
+var payLocks sync.Map
+
 // StartTripayPayment: buat transaksi Tripay untuk metode yang dipilih dan kembalikan alamat lanjutannya: halaman
 // bayar kita bila ada nomor bayar/QR, selain itu checkout_url Tripay. Satu tagihan hanya punya satu transaksi: bila
 // sudah ada, tautan yang sama dikembalikan.
 func (s *Store) StartTripayPayment(billID, method string) (string, error) {
-	if _, busy := s.payLocks.LoadOrStore(billID, true); busy {
+	if _, busy := payLocks.LoadOrStore(billID, true); busy {
 		return "", BusinessError("Tagihan sedang diproses. Coba lagi sebentar.")
 	}
-	defer s.payLocks.Delete(billID)
+	defer payLocks.Delete(billID)
 
 	b := s.Bill(billID)
 	if b == nil || b.Gateway != GatewayTripay {
