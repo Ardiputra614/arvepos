@@ -24,6 +24,7 @@ func (s *Server) apiBilling(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	t, _ := s.store.Tenant(a.User.TenantID)
 	out := s.store.BillingOverview(a.User)
 	out["subscription"] = s.store.SubscriptionInfoFor(a.User, t, core.Now())

@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"posgo/internal/content"
@@ -71,6 +70,8 @@ type Tenant struct {
 	TopupSettings           *string
 	CreatedAt               time.Time
 	PosSettings             *string
+	// logoPending: toko punya logo struk, tapi isinya (bisa puluhan KB) belum dibaca. Lihat Store.LogoOf.
+	logoPending bool
 }
 
 const tenantCols = `id, name, slug, address, phone, tax_rate, plan, business_type, parent_tenant_id, branch_quota,
@@ -81,18 +82,41 @@ const tenantCols = `id, name, slug, address, phone, tax_rate, plan, business_typ
 type scanner interface{ Scan(dest ...any) error }
 
 func scanTenant(r scanner) (*Tenant, error) {
-	var t Tenant
-	var exp, trial, renewFor, lastLogin sql.NullInt64
-	var created int64
-	if err := r.Scan(&t.ID, &t.Name, &t.Slug, &t.Address, &t.Phone, &t.TaxRate, &t.Plan, &t.BusinessType, &t.ParentTenantID,
-		&t.BranchQuota, &t.ReceiptFooter, &t.ReceiptLogo, &exp, &t.Status, &trial, &t.TrialNoticeLevel, &t.QueueSettings,
-		&t.QueueKey, &t.FeatureSettings, &t.PlanCode, &t.RenewNoticeLevel, &renewFor, &lastLogin, &t.DepositBalance,
-		&t.TopupSettings, &created, &t.ServiceRate, &t.ServiceLabel, &t.ProvinceCode, &t.RegencyCode, &t.DistrictCode, &t.PosSettings); err != nil {
+	t, err := scanTenants(r, 1)
+	if err != nil {
 		return nil, err
 	}
-	t.PlanExpiresAt, t.TrialEndsAt, t.RenewNoticeFor, t.LastLoginAt = toTime(exp), toTime(trial), toTime(renewFor), toTime(lastLogin)
-	t.CreatedAt = time.Unix(created, 0)
-	return &t, nil
+	return t[0], nil
+}
+
+// scanTenants: baca satu baris berisi kolom lead lalu n kali tenantCols.
+func scanTenants(r scanner, n int, lead ...any) ([]*Tenant, error) {
+	type row struct {
+		t                               Tenant
+		exp, trial, renewFor, lastLogin sql.NullInt64
+		created                         int64
+	}
+	list := make([]row, n)
+	dest := lead
+	for i := range list {
+		x := &list[i]
+		t := &x.t
+		dest = append(dest, &t.ID, &t.Name, &t.Slug, &t.Address, &t.Phone, &t.TaxRate, &t.Plan, &t.BusinessType, &t.ParentTenantID,
+			&t.BranchQuota, &t.ReceiptFooter, &t.ReceiptLogo, &x.exp, &t.Status, &x.trial, &t.TrialNoticeLevel, &t.QueueSettings,
+			&t.QueueKey, &t.FeatureSettings, &t.PlanCode, &t.RenewNoticeLevel, &x.renewFor, &x.lastLogin, &t.DepositBalance,
+			&t.TopupSettings, &x.created, &t.ServiceRate, &t.ServiceLabel, &t.ProvinceCode, &t.RegencyCode, &t.DistrictCode, &t.PosSettings)
+	}
+	if err := r.Scan(dest...); err != nil {
+		return nil, err
+	}
+	out := make([]*Tenant, n)
+	for i := range list {
+		x := &list[i]
+		x.t.PlanExpiresAt, x.t.TrialEndsAt, x.t.RenewNoticeFor, x.t.LastLoginAt = toTime(x.exp), toTime(x.trial), toTime(x.renewFor), toTime(x.lastLogin)
+		x.t.CreatedAt = time.Unix(x.created, 0)
+		out[i] = &x.t
+	}
+	return out, nil
 }
 
 // Store: akses database untuk aturan bisnis bersama.
@@ -102,8 +126,10 @@ type Store struct {
 	Limit func(key string, max int, window time.Duration) (ok bool, retryAfter int)
 	// Publish: kabar realtime ke layar yang sedang terbuka (diisi server). Nil = tidak ada.
 	Publish func(tenantID, topic string)
-	// payLocks: satu pembuatan transaksi Tripay per tagihan pada satu waktu.
-	payLocks sync.Map
+	// global: salinan pengaturan platform dan paket di memori (lihat speed.go). Nil = selalu baca database.
+	global *globalCache
+	// tenants: baris toko yang sudah dibaca pada permintaan ini saja (lihat WithTenants).
+	tenants map[string]*Tenant
 }
 
 func (s *Store) allow(key string, max int, window time.Duration) bool {
@@ -121,6 +147,10 @@ func (s *Store) publish(tenantID, topic string) {
 }
 
 func (s *Store) Tenant(id string) (*Tenant, error) {
+	if t, ok := s.tenants[id]; ok {
+		c := *t
+		return &c, nil
+	}
 	t, err := scanTenant(s.DB.QueryRow(`SELECT `+tenantCols+` FROM tenants WHERE id = ?`, id))
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -224,56 +254,58 @@ var Unlimited = Plan{Code: "pro", Name: "Pro", MaxUsers: -1, MaxProducts: -1, Ma
 	FOptions: true, FMaterials: true, FQueue: true, FApi: true, FGroupReport: true, MaxSalesPerDay: -1, ReportDays: -1, Active: true}
 
 func (s *Store) ListPlans(activeOnly bool) ([]Plan, error) {
-	q := `SELECT ` + planCols + ` FROM plans`
-	if activeOnly {
-		q += ` WHERE active = 1`
-	}
-	rows, err := s.DB.Query(q + ` ORDER BY sort ASC, price_monthly ASC`)
+	all, err := s.allPlans()
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []Plan
-	for rows.Next() {
-		p, err := scanPlan(rows)
-		if err != nil {
-			return nil, err
+	for _, p := range all {
+		if p.Active || !activeOnly {
+			out = append(out, p)
 		}
-		out = append(out, *p)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) PlanByCode(code string) (*Plan, error) {
 	if code == "" {
 		return nil, nil
 	}
-	p, err := scanPlan(s.DB.QueryRow(`SELECT `+planCols+` FROM plans WHERE code = ?`, code))
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	return p, err
-}
-
-func (s *Store) one(q string) Plan {
-	p, err := scanPlan(s.DB.QueryRow(q))
+	all, err := s.allPlans()
 	if err != nil {
-		return Unlimited
+		return nil, err
 	}
-	return *p
+	for _, p := range all {
+		if p.Code == code {
+			return &p, nil
+		}
+	}
+	return nil, nil
 }
 
+// TopPlan: paket berbayar tertinggi (sort terbesar, lalu harga termahal). Cadangan: Unlimited.
 func (s *Store) TopPlan() Plan {
-	return s.one(`SELECT ` + planCols + ` FROM plans WHERE is_free = 0 ORDER BY sort DESC, price_monthly DESC LIMIT 1`)
+	all, _ := s.allPlans()
+	for i := len(all) - 1; i >= 0; i-- {
+		if !all[i].IsFree {
+			return all[i]
+		}
+	}
+	return Unlimited
 }
 
 // FreePlan: paket Gratis (tujuan otomatis setelah trial/langganan berakhir). Cadangan: paket termurah.
 func (s *Store) FreePlan() Plan {
-	p, err := scanPlan(s.DB.QueryRow(`SELECT ` + planCols + ` FROM plans WHERE is_free = 1 LIMIT 1`))
-	if err == nil {
-		return *p
+	all, _ := s.allPlans()
+	for _, p := range all {
+		if p.IsFree {
+			return p
+		}
 	}
-	return s.one(`SELECT ` + planCols + ` FROM plans ORDER BY sort ASC, price_monthly ASC LIMIT 1`)
+	if len(all) > 0 {
+		return all[0]
+	}
+	return Unlimited
 }
 
 // EntitlementOf: paket yang berlaku untuk perusahaan saat ini (trial = paket tertinggi).

@@ -59,10 +59,16 @@ func connectPostgres(ctx context.Context, dsn string) (*sql.DB, error) {
 	}
 	config.ConnectTimeout = 15 * time.Second
 	config.RuntimeParams["search_path"] = "public"
-	d := sql.OpenDB(postgresConnector{stdlib.GetConnector(*config)})
+	// Membuka koneksi baru ke database yang jauh makan sekitar tujuh perjalanan bolak-balik (TCP, TLS, masuk), dan query
+	// pertamanya dua kali lipat karena disiapkan dulu. Jadi koneksi yang sudah ada disimpan lebih lama, dan hanya
+	// diperiksa (ping) bila menganggur lebih dari 30 detik, bukan tiap 1 detik seperti bawaan pustaka.
+	// Batas 8 koneksi sengaja tidak dinaikkan: paket database kecil hanya memberi 15 sampai 20 koneksi.
+	d := sql.OpenDB(postgresConnector{stdlib.GetConnector(*config, stdlib.OptionShouldPing(func(_ context.Context, p stdlib.ShouldPingParams) bool {
+		return p.IdleDuration > 30*time.Second
+	}))})
 	d.SetMaxOpenConns(8)
-	d.SetMaxIdleConns(4)
-	d.SetConnMaxIdleTime(2 * time.Minute)
+	d.SetMaxIdleConns(8) // sama dengan batasnya, supaya koneksi tidak dibuka-tutup saat satu halaman memakai beberapa
+	d.SetConnMaxIdleTime(30 * time.Minute)
 	if err := d.PingContext(ctx); err != nil {
 		d.Close()
 		return nil, err

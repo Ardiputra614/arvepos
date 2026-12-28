@@ -208,65 +208,67 @@ func (s *Store) DashboardSummary(tenantID string, now time.Time) Dashboard {
 	args := []any{tenantID, since}
 
 	type dayRow struct{ count, total, cogs, net int64 }
-	days := map[string]dayRow{}
-	if rows, err := s.DB.Query(`SELECT date(created_at, 'unixepoch', '+7 hours'), count(*), coalesce(sum(total), 0), coalesce(sum(cogs), 0),
-		coalesce(sum(subtotal - discount), 0) FROM sales WHERE `+paid+` GROUP BY 1`, args...); err == nil {
-		for rows.Next() {
-			var d string
-			var r dayRow
-			if rows.Scan(&d, &r.count, &r.total, &r.cogs, &r.net) == nil {
-				days[d] = r
-			}
-		}
-		rows.Close()
-	}
-	var low int64
-	s.DB.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0 AND product_type = 'PRODUCT' AND stock <= min_stock`, tenantID).Scan(&low)
-
-	// Retur per hari (tanggal retur): nilai barang dan HPP-nya dikembalikan dari laba.
 	type retRow struct{ amount, cogs int64 }
-	rets := map[string]retRow{}
-	if rows, err := s.DB.Query(`SELECT date(r.created_at, 'unixepoch', '+7 hours'), coalesce(sum(i.amount), 0), coalesce(sum(i.cogs), 0)
-		FROM sale_returns r JOIN sale_return_items i ON i.return_id = r.id WHERE r.tenant_id = ? AND r.created_at >= ? GROUP BY 1`, tenantID, since); err == nil {
-		for rows.Next() {
-			var d string
-			var r retRow
-			if rows.Scan(&d, &r.amount, &r.cogs) == nil {
-				rets[d] = r
-			}
-		}
-		rows.Close()
-	}
-
+	days, rets := map[string]dayRow{}, map[string]retRow{}
+	methods, top := []MethodTotal{}, []TopProduct{}
+	var low, expenses int64
 	today := DayKey(now)
+	Par(func() {
+		if rows, err := s.DB.Query(`SELECT date(created_at, 'unixepoch', '+7 hours'), count(*), coalesce(sum(total), 0), coalesce(sum(cogs), 0),
+		coalesce(sum(subtotal - discount), 0) FROM sales WHERE `+paid+` GROUP BY 1`, args...); err == nil {
+			for rows.Next() {
+				var d string
+				var r dayRow
+				if rows.Scan(&d, &r.count, &r.total, &r.cogs, &r.net) == nil {
+					days[d] = r
+				}
+			}
+			rows.Close()
+		}
+	}, func() {
+		s.DB.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND active = 1 AND has_variants = 0 AND product_type = 'PRODUCT' AND stock <= min_stock`, tenantID).Scan(&low)
+	}, func() {
+		// Retur per hari (tanggal retur): nilai barang dan HPP-nya dikembalikan dari laba.
+		if rows, err := s.DB.Query(`SELECT date(r.created_at, 'unixepoch', '+7 hours'), coalesce(sum(i.amount), 0), coalesce(sum(i.cogs), 0)
+		FROM sale_returns r JOIN sale_return_items i ON i.return_id = r.id WHERE r.tenant_id = ? AND r.created_at >= ? GROUP BY 1`, tenantID, since); err == nil {
+			for rows.Next() {
+				var d string
+				var r retRow
+				if rows.Scan(&d, &r.amount, &r.cogs) == nil {
+					rets[d] = r
+				}
+			}
+			rows.Close()
+		}
+	}, func() {
+		s.DB.QueryRow(`SELECT coalesce(sum(amount), 0) FROM expenses WHERE tenant_id = ? AND expense_at >= ? AND expense_at >= ?`,
+			tenantID, since, StartOfWibDay(today).Unix()).Scan(&expenses)
+	}, func() {
+		if rows, err := s.DB.Query(`SELECT CASE WHEN credit_amount > 0 THEN 'TEMPO' ELSE payment_method END, coalesce(sum(total), 0) FROM sales WHERE `+paid+` GROUP BY 1`, args...); err == nil {
+			for rows.Next() {
+				var m MethodTotal
+				if rows.Scan(&m.Method, &m.Total) == nil {
+					methods = append(methods, m)
+				}
+			}
+			rows.Close()
+		}
+	}, func() { top = s.topProducts(paid, args, 5) })
+
 	tr := days[today]
 	rt := rets[today]
 	gross := tr.net - tr.cogs - rt.amount + rt.cogs
-	var expenses int64
-	s.DB.QueryRow(`SELECT coalesce(sum(amount), 0) FROM expenses WHERE tenant_id = ? AND expense_at >= ? AND expense_at >= ?`,
-		tenantID, since, StartOfWibDay(today).Unix()).Scan(&expenses)
-
 	last7 := make([]DayTotal, 7)
 	for i := 0; i < 7; i++ {
 		d := DayKey(now.Add(-time.Duration(6-i) * dayDur))
 		last7[i] = DayTotal{Day: d, Total: days[d].total - rets[d].amount}
-	}
-	methods := []MethodTotal{}
-	if rows, err := s.DB.Query(`SELECT CASE WHEN credit_amount > 0 THEN 'TEMPO' ELSE payment_method END, coalesce(sum(total), 0) FROM sales WHERE `+paid+` GROUP BY 1`, args...); err == nil {
-		for rows.Next() {
-			var m MethodTotal
-			if rows.Scan(&m.Method, &m.Total) == nil {
-				methods = append(methods, m)
-			}
-		}
-		rows.Close()
 	}
 	return Dashboard{
 		Today: DashboardToday{Date: today, Revenue: tr.total, Returns: rt.amount, NetRevenue: tr.total - rt.amount, Count: tr.count,
 			GrossProfit: gross, Expenses: expenses, NetProfit: gross - expenses},
 		LowStock:       low,
 		Last7Days:      last7,
-		TopProducts:    s.topProducts(paid, args, 5),
+		TopProducts:    top,
 		PaymentMethods: methods,
 	}
 }
@@ -357,86 +359,95 @@ func (s *Store) SalesReport(tenantID string, r Range, groupBy, cashierID, method
 	out.Range.From, out.Range.To, out.Range.Label, out.Range.Preset = r.From, r.To, r.Label, r.Preset
 	out.GroupBy = groupBy
 
-	sum := scanSums(s.DB.QueryRow(`SELECT `+sumCols+` FROM sales WHERE `+paid, inArgs...), false)
+	var sum ReportSums
+	var retAmount, retCogs, voidCount, voidTotal, refundCount, refunds int64
+	retPeriods := []ReportSums{} // Period, Returns, Cogs per periode retur
+	out.Periods, out.ByMethod, out.ByCashier = []ReportSums{}, []MethodCount{}, []CashierCount{}
+	periodArgs := func(rest []any) []any { return append([]any{periodSQL[groupBy]}, rest...) }
+	retArgs := inArgs
 	// Retur (menurut tanggal retur, filter kasir/metode mengikuti transaksi asalnya): nilai barang dikurangi dari
 	// laba dan HPP barang yang kembali tidak dihitung lagi.
 	retWhere := `sale_returns.tenant_id = ? AND sale_returns.created_at >= ? AND sale_returns.created_at < ?` + filt
-	retArgs := append(append([]any{}, args...), fargs...)
-	var retAmount, retCogs int64
-	s.DB.QueryRow(`SELECT coalesce(sum(i.amount), 0), coalesce(sum(i.cogs), 0) FROM sale_returns JOIN sales ON sale_returns.sale_id = sales.id
+	Par(func() {
+		sum = scanSums(s.DB.QueryRow(`SELECT `+sumCols+` FROM sales WHERE `+paid, inArgs...), false)
+	}, func() {
+		s.DB.QueryRow(`SELECT coalesce(sum(i.amount), 0), coalesce(sum(i.cogs), 0) FROM sale_returns JOIN sales ON sale_returns.sale_id = sales.id
 		JOIN sale_return_items i ON i.return_id = sale_returns.id WHERE `+retWhere, retArgs...).Scan(&retAmount, &retCogs)
+	}, func() {
+		s.DB.QueryRow(`SELECT count(*), coalesce(sum(total), 0) FROM sales WHERE `+inRange+` AND sales.status = 'VOID'`, inArgs...).Scan(&voidCount, &voidTotal)
+	}, func() {
+		s.DB.QueryRow(`SELECT count(*), coalesce(sum(sale_returns.amount), 0) FROM sale_returns JOIN sales ON sale_returns.sale_id = sales.id
+		WHERE sale_returns.tenant_id = ? AND sale_returns.created_at >= ? AND sale_returns.created_at < ?`+filt, retArgs...).Scan(&refundCount, &refunds)
+	}, func() {
+		if rows, err := s.DB.Query(`SELECT strftime(?, sales.created_at, 'unixepoch', '+7 hours'), `+sumCols+` FROM sales WHERE `+paid+` GROUP BY 1 ORDER BY 1 ASC`, periodArgs(inArgs)...); err == nil {
+			for rows.Next() {
+				out.Periods = append(out.Periods, scanSums(rows, true))
+			}
+			rows.Close()
+		}
+	}, func() {
+		// Koreksi retur per periode (periode tanpa penjualan tapi ada retur tetap muncul), supaya jumlah baris = total.
+		if rows, err := s.DB.Query(`SELECT strftime(?, sale_returns.created_at, 'unixepoch', '+7 hours'), coalesce(sum(i.amount), 0), coalesce(sum(i.cogs), 0)
+		FROM sale_returns JOIN sales ON sale_returns.sale_id = sales.id JOIN sale_return_items i ON i.return_id = sale_returns.id
+		WHERE `+retWhere+` GROUP BY 1`, periodArgs(retArgs)...); err == nil {
+			for rows.Next() {
+				var x ReportSums
+				if rows.Scan(&x.Period, &x.Returns, &x.Cogs) == nil {
+					retPeriods = append(retPeriods, x)
+				}
+			}
+			rows.Close()
+		}
+	}, func() {
+		if rows, err := s.DB.Query(`SELECT CASE WHEN sales.credit_amount > 0 THEN 'TEMPO' ELSE sales.payment_method END, count(*), coalesce(sum(sales.total), 0) FROM sales WHERE `+paid+` GROUP BY 1 ORDER BY 3 DESC`, inArgs...); err == nil {
+			for rows.Next() {
+				var m MethodCount
+				if rows.Scan(&m.Method, &m.Count, &m.Total) == nil {
+					out.ByMethod = append(out.ByMethod, m)
+				}
+			}
+			rows.Close()
+		}
+	}, func() {
+		if rows, err := s.DB.Query(`SELECT sales.cashier_id, users.name, count(*), coalesce(sum(sales.total), 0) FROM sales JOIN users ON sales.cashier_id = users.id
+		WHERE `+paid+` GROUP BY sales.cashier_id, users.name ORDER BY 4 DESC`, inArgs...); err == nil {
+			for rows.Next() {
+				var m CashierCount
+				if rows.Scan(&m.CashierID, &m.Name, &m.Count, &m.Total) == nil {
+					out.ByCashier = append(out.ByCashier, m)
+				}
+			}
+			rows.Close()
+		}
+	}, func() { out.TopProducts = s.topProducts(paid, inArgs, 10) })
+
 	sum.Cogs -= retCogs
 	sum.Returns = retAmount
 	sum.GrossProfit -= retAmount - retCogs
-	var voidCount, voidTotal, refundCount, refunds int64
-	s.DB.QueryRow(`SELECT count(*), coalesce(sum(total), 0) FROM sales WHERE `+inRange+` AND sales.status = 'VOID'`, inArgs...).Scan(&voidCount, &voidTotal)
-	s.DB.QueryRow(`SELECT count(*), coalesce(sum(sale_returns.amount), 0) FROM sale_returns JOIN sales ON sale_returns.sale_id = sales.id
-		WHERE sale_returns.tenant_id = ? AND sale_returns.created_at >= ? AND sale_returns.created_at < ?`+filt,
-		append(append([]any{}, args...), fargs...)...).Scan(&refundCount, &refunds)
 	avg := int64(0)
 	if sum.Count > 0 {
 		avg = int64(JSRound(float64(sum.Total) / float64(sum.Count)))
 	}
 	out.Summary = ReportSummary{ReportSums: sum, AverageTicket: avg, Refunds: refunds, RefundCount: refundCount,
 		NetRevenue: sum.Total - refunds, VoidCount: voidCount, VoidTotal: voidTotal}
-
-	out.Periods = []ReportSums{}
-	if rows, err := s.DB.Query(`SELECT strftime(?, sales.created_at, 'unixepoch', '+7 hours'), `+sumCols+` FROM sales WHERE `+paid+` GROUP BY 1 ORDER BY 1 ASC`,
-		append([]any{periodSQL[groupBy]}, inArgs...)...); err == nil {
-		for rows.Next() {
-			out.Periods = append(out.Periods, scanSums(rows, true))
-		}
-		rows.Close()
-	}
-	// Koreksi retur per periode (periode tanpa penjualan tapi ada retur tetap muncul), supaya jumlah baris = total.
-	if rows, err := s.DB.Query(`SELECT strftime(?, sale_returns.created_at, 'unixepoch', '+7 hours'), coalesce(sum(i.amount), 0), coalesce(sum(i.cogs), 0)
-		FROM sale_returns JOIN sales ON sale_returns.sale_id = sales.id JOIN sale_return_items i ON i.return_id = sale_returns.id
-		WHERE `+retWhere+` GROUP BY 1`, append([]any{periodSQL[groupBy]}, retArgs...)...); err == nil {
+	if len(retPeriods) > 0 {
 		idx := map[string]int{}
 		for i, p := range out.Periods {
 			idx[p.Period] = i
 		}
-		for rows.Next() {
-			var per string
-			var amt, cg int64
-			if rows.Scan(&per, &amt, &cg) != nil {
-				continue
-			}
-			i, ok := idx[per]
+		for _, x := range retPeriods {
+			i, ok := idx[x.Period]
 			if !ok {
-				out.Periods = append(out.Periods, ReportSums{Period: per})
+				out.Periods = append(out.Periods, ReportSums{Period: x.Period})
 				i = len(out.Periods) - 1
-				idx[per] = i
+				idx[x.Period] = i
 			}
-			out.Periods[i].Cogs -= cg
-			out.Periods[i].Returns += amt
-			out.Periods[i].GrossProfit -= amt - cg
+			out.Periods[i].Cogs -= x.Cogs
+			out.Periods[i].Returns += x.Returns
+			out.Periods[i].GrossProfit -= x.Returns - x.Cogs
 		}
-		rows.Close()
 		sort.Slice(out.Periods, func(a, b int) bool { return out.Periods[a].Period < out.Periods[b].Period })
 	}
-	out.ByMethod = []MethodCount{}
-	if rows, err := s.DB.Query(`SELECT CASE WHEN sales.credit_amount > 0 THEN 'TEMPO' ELSE sales.payment_method END, count(*), coalesce(sum(sales.total), 0) FROM sales WHERE `+paid+` GROUP BY 1 ORDER BY 3 DESC`, inArgs...); err == nil {
-		for rows.Next() {
-			var m MethodCount
-			if rows.Scan(&m.Method, &m.Count, &m.Total) == nil {
-				out.ByMethod = append(out.ByMethod, m)
-			}
-		}
-		rows.Close()
-	}
-	out.ByCashier = []CashierCount{}
-	if rows, err := s.DB.Query(`SELECT sales.cashier_id, users.name, count(*), coalesce(sum(sales.total), 0) FROM sales JOIN users ON sales.cashier_id = users.id
-		WHERE `+paid+` GROUP BY sales.cashier_id, users.name ORDER BY 4 DESC`, inArgs...); err == nil {
-		for rows.Next() {
-			var m CashierCount
-			if rows.Scan(&m.CashierID, &m.Name, &m.Count, &m.Total) == nil {
-				out.ByCashier = append(out.ByCashier, m)
-			}
-		}
-		rows.Close()
-	}
-	out.TopProducts = s.topProducts(paid, inArgs, 10)
 	return out
 }
 

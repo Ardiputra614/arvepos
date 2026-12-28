@@ -22,6 +22,7 @@ func (s *Server) apiTopupCatalog(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	if !s.store.TopupOn() {
 		apiError(c, 403, "forbidden", "Menu Topup sedang tidak aktif.")
 		return
@@ -41,6 +42,7 @@ func (s *Server) apiTopupHistory(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	days := int(core.JSNumberString(c.Query("days")))
 	if days == 0 {
 		days = 1

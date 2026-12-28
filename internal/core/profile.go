@@ -140,6 +140,16 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 		q := s.QueueSettingsOf(t)
 		qs = &q
 	}
+	// Rincian yang tidak saling bergantung dibaca bersamaan (lihat Par).
+	var logo *ReceiptLogo
+	var list []StoreRef
+	var hasPin bool
+	var supervisors []Supervisor
+	var pinUsers int
+	var sub SubscriptionInfo
+	Par(func() { logo = s.ReceiptLogoFor(t) }, func() { list = s.StoresFor(u.ID) }, func() { hasPin = s.HasPin(u.ID) },
+		func() { supervisors = s.Supervisors(u.TenantID, false) }, func() { pinUsers = s.pinUserCount(u) },
+		func() { sub = s.SubscriptionInfoFor(u, t, now) })
 	menus := MenuFor(u.Role, typ, MenuOpts{Queue: qs != nil && qs.Enabled, Features: &f, Topup: topup, AI: ai})
 
 	perms := []string{}
@@ -149,7 +159,7 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 		}
 	}
 	tenant := map[string]any{"id": u.TenantID, "name": u.TenantName, "address": nil, "phone": nil, "taxRate": u.TaxRate, "serviceRate": u.ServiceRate, "serviceLabel": u.ServiceLabel,
-		"receiptFooter": nil, "businessType": typ, "businessTypeLabel": prof.Label, "receiptLogo": s.ReceiptLogoFor(t), "pos": u.Pos}
+		"receiptFooter": nil, "businessType": typ, "businessTypeLabel": prof.Label, "receiptLogo": logo, "pos": u.Pos}
 	if t != nil {
 		tenant["address"], tenant["phone"], tenant["receiptFooter"] = t.Address, t.Phone, t.ReceiptFooter
 		tenant["locationComplete"], tenant["regionText"] = t.LocationComplete(), t.RegionText()
@@ -188,7 +198,7 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 		}
 	}
 	stores := []map[string]any{}
-	for _, st := range s.StoresFor(u.ID) {
+	for _, st := range list {
 		if st.Status == "active" {
 			stores = append(stores, map[string]any{"id": st.ID, "name": st.Name, "businessType": st.BusinessType, "role": st.Role, "current": st.ID == u.TenantID})
 		}
@@ -196,21 +206,21 @@ func (s *Store) APIProfile(u *CurrentUser) map[string]any {
 	ownedStores := []map[string]any{}
 	if u.Role == "OWNER" {
 		company, _ := s.CompanyOf(u.TenantID)
-		for _, st := range s.StoresFor(u.ID) {
+		for _, st := range list {
 			ownedStores = append(ownedStores, map[string]any{"id": st.ID, "name": st.Name, "status": st.Status, "isBranch": company != nil && st.ID != company.ID, "current": st.ID == u.TenantID})
 		}
 	}
 	return map[string]any{
 		"ownedStores": ownedStores,
-		"user":        map[string]any{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role, "roleLabel": roleLabel(u.Role), "hasPin": s.HasPin(u.ID)},
+		"user":        map[string]any{"id": u.ID, "name": u.Name, "email": u.Email, "role": u.Role, "roleLabel": roleLabel(u.Role), "hasPin": hasPin},
 		// Tanpa hash PIN. Hanya DeviceProfile yang menambahkannya, dan hanya untuk kasir.
-		"supervisors": s.Supervisors(u.TenantID, false),
+		"supervisors": supervisors,
 		// Jumlah pengguna ber-PIN: menu "Ganti kasir" di aplikasi hanya tampil bila ada pengguna lain untuk dipilih.
-		"pinUserCount": s.pinUserCount(u),
+		"pinUserCount": pinUsers,
 		"permissions":  perms,
 		"tenant":       tenant,
 		"plan":         u.Plan,
-		"subscription": s.SubscriptionInfoFor(u, t, now),
+		"subscription": sub,
 		"branch":       map[string]any{"isBranch": branch.IsBranch, "active": branch.Allowed, "reason": reason, "companyName": branch.CompanyName},
 		"menus":        menuOut,
 		"features": map[string]any{

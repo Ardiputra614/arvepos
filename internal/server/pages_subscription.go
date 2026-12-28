@@ -16,6 +16,9 @@ func init() {
 		}
 		u, s, st := p.U, p.s, p.s.store
 		if p.Q("bayar") == "selesai" {
+			// Paket bisa jadi aktif di sini, jadi baris toko dari pemeriksaan login tidak dipakai.
+			s = s.fresh()
+			st = s.store
 			// Kembali dari halaman bayar: tanyakan status ke gateway sekarang, tidak menunggu callback.
 			if company, _ := st.CompanyOf(u.TenantID); company != nil {
 				var id string
@@ -28,10 +31,16 @@ func init() {
 		}
 		t, _ := st.Tenant(u.TenantID)
 		var users, products int
-		s.db.QueryRow(`SELECT count(*) FROM users WHERE tenant_id = ?`, u.TenantID).Scan(&users)
-		s.db.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND deleted_at IS NULL`, u.TenantID).Scan(&products)
-		payments := st.Rows([]string{"id:s", "plan:s", "months:n", "amount:n", "status:s", "createdAt:t", "paymentUrl:s"},
-			`SELECT id, plan, months, amount, status, created_at, payment_url FROM payments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 10`, u.TenantID)
+		var payments []map[string]any
+		var subscription gin.H
+		core.Par(func() { s.db.QueryRow(`SELECT count(*) FROM users WHERE tenant_id = ?`, u.TenantID).Scan(&users) },
+			func() {
+				s.db.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND deleted_at IS NULL`, u.TenantID).Scan(&products)
+			},
+			func() { subscription = s.subscriptionData(u.TenantID, true, p.Now) }, func() {
+				payments = st.Rows([]string{"id:s", "plan:s", "months:n", "amount:n", "status:s", "createdAt:t", "paymentUrl:s"},
+					`SELECT id, plan, months, amount, status, created_at, payment_url FROM payments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 10`, u.TenantID)
+			})
 		for _, pay := range payments {
 			// Tagihan lewat batas bayar ditampilkan kedaluwarsa (tanpa tautan bayar), walau job belum menandainya.
 			if created, ok := pay["createdAt"].(core.JSTime); ok {
@@ -48,7 +57,7 @@ func init() {
 		}
 		return gin.H{
 			"isBranch":  t != nil && t.ParentTenantID != nil,
-			"userCount": users, "productCount": products, "payments": payments, "subscription": s.subscriptionData(u.TenantID, true, p.Now),
+			"userCount": users, "productCount": products, "payments": payments, "subscription": subscription,
 		}, nil
 	})
 }

@@ -99,39 +99,49 @@ func init() {
 			return out, nil
 		}
 		stores := []core.StoreRef{}
-		for _, st := range s.store.StoresFor(u.ID) {
-			if st.Status == "active" {
-				stores = append(stores, st)
-			}
-		}
-		out["stores"] = stores
-		out["branch"] = s.store.BranchStatusOf(u.TenantID, now)
+		var branch core.BranchStatus
+		var pendingPay gin.H
+		var salesToday int
 		company, _ := s.store.CompanyOf(u.TenantID)
+		load := []func(){func() {
+			for _, st := range s.store.StoresFor(u.ID) {
+				if st.Status == "active" {
+					stores = append(stores, st)
+				}
+			}
+		}, func() { branch = s.store.BranchStatusOf(u.TenantID, now) }}
 		if company != nil {
 			a := core.AccessOf(company, now)
 			out["access"] = accessJSON(a)
 			if core.Can(u.Role, core.PermSettingsManage) && company.ID == u.TenantID {
-				var id, plan string
-				var months int
-				var amount, created int64
-				var url sql.NullString
-				// Hanya tagihan yang belum lewat batas bayar (tautan masih bisa dibuka).
-				err := s.db.QueryRow(`SELECT id, plan, months, amount, payment_url, created_at FROM payments WHERE tenant_id = ? AND status = 'PENDING' AND created_at > ? ORDER BY created_at DESC LIMIT 1`,
-					company.ID, now.Add(-core.PaymentExpire).Unix()).Scan(&id, &plan, &months, &amount, &url, &created)
-				if err == nil && url.Valid && url.String != "" {
-					name := plan
-					if pl, _ := s.store.PlanByCode(plan); pl != nil {
-						name = pl.Name
+				load = append(load, func() {
+					var id, plan string
+					var months int
+					var amount, created int64
+					var url sql.NullString
+					// Hanya tagihan yang belum lewat batas bayar (tautan masih bisa dibuka).
+					err := s.db.QueryRow(`SELECT id, plan, months, amount, payment_url, created_at FROM payments WHERE tenant_id = ? AND status = 'PENDING' AND created_at > ? ORDER BY created_at DESC LIMIT 1`,
+						company.ID, now.Add(-core.PaymentExpire).Unix()).Scan(&id, &plan, &months, &amount, &url, &created)
+					if err == nil && url.Valid && url.String != "" {
+						name := plan
+						if pl, _ := s.store.PlanByCode(plan); pl != nil {
+							name = pl.Name
+						}
+						pendingPay = gin.H{"id": id, "plan": plan, "planName": name, "months": months, "amount": amount, "paymentUrl": url.String,
+							"expiresAt": core.JSTime(core.PaymentExpiresAt(time.Unix(created, 0)))}
 					}
-					out["pendingPay"] = gin.H{"id": id, "plan": plan, "planName": name, "months": months, "amount": amount, "paymentUrl": url.String,
-						"expiresAt": core.JSTime(core.PaymentExpiresAt(time.Unix(created, 0)))}
-				}
+				})
 			}
 			if a.State == "free" {
-				var n int
-				s.db.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND created_at >= ?`, u.TenantID, core.StartOfWibDay(core.DayKey(now)).Unix()).Scan(&n)
-				out["salesToday"] = n
+				load = append(load, func() {
+					s.db.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id = ? AND created_at >= ?`, u.TenantID, core.StartOfWibDay(core.DayKey(now)).Unix()).Scan(&salesToday)
+				})
 			}
+		}
+		core.Par(load...)
+		out["stores"], out["branch"], out["salesToday"] = stores, branch, salesToday
+		if pendingPay != nil {
+			out["pendingPay"] = pendingPay
 		}
 		if u.Locked {
 			out["subscription"] = s.subscriptionData(u.TenantID, core.Can(u.Role, core.PermSettingsManage), now)
@@ -147,11 +157,20 @@ func init() {
 		if core.IsQueueOnly(u.BusinessType) {
 			return s.queueDashboardData(u, now)
 		}
-		d := s.store.DashboardSummary(u.TenantID, now)
-		d.Highlights = s.store.TypeHighlights(u.TenantID, u.BusinessType, now)
+		var d core.Dashboard
+		var highlights []core.Highlight
+		var attention []gin.H
+		var beta any
 		var unread int
-		s.db.QueryRow(`SELECT count(*) FROM (SELECT 1 FROM notifications WHERE tenant_id = ? AND read_at IS NULL LIMIT 5)`, u.TenantID).Scan(&unread)
-		return gin.H{"queueOnly": false, "summary": d, "unread": unread, "hour": now.In(core.WIB).Hour(), "attention": s.dashboardAttention(u), "beta": s.betaFor(u)}, nil
+		core.Par(func() { d = s.store.DashboardSummary(u.TenantID, now) },
+			func() { highlights = s.store.TypeHighlights(u.TenantID, u.BusinessType, now) },
+			func() { attention = s.dashboardAttention(u) },
+			func() {
+				s.db.QueryRow(`SELECT count(*) FROM (SELECT 1 FROM notifications WHERE tenant_id = ? AND read_at IS NULL LIMIT 5)`, u.TenantID).Scan(&unread)
+				beta = s.betaFor(u)
+			})
+		d.Highlights = highlights
+		return gin.H{"queueOnly": false, "summary": d, "unread": unread, "hour": now.In(core.WIB).Hour(), "attention": attention, "beta": beta}, nil
 	})
 }
 
@@ -187,43 +206,57 @@ func (s *Server) dashboardAttention(u *core.CurrentUser) []gin.H {
 		out = append(out, gin.H{"key": key, "label": label, "value": value, "hint": hint, "tone": tone, "href": href})
 	}
 	plural := func(n int, unit string) string { return strconv.Itoa(n) + " " + unit }
+	// Angkanya dibaca bersamaan dulu, lalu disusun dengan urutan tetap di bawah.
+	stock := core.UserCan(u, core.PermStockManage)
+	var recv core.ReceivableSummary
+	var pay core.PayableSummary
+	var batch core.BatchSummary
+	var offline, neg int
+	var errRecv, errPay, errBatch error
+	load := []func(){}
 	if core.UserCan(u, core.PermSalesView) && core.IsMenuVisible(u.BusinessType, "/receivables") {
-		if _, sum, err := s.store.Receivables(u, "", "", "", 1); err == nil && sum.Total > 0 {
-			if sum.Overdue > 0 {
-				add("recv-overdue", "Piutang lewat jatuh tempo", core.FormatRupiah(float64(sum.Overdue)), plural(sum.OverdueCount, "nota perlu ditagih"), "coral", "/receivables?status=overdue")
-			}
-			add("recv", "Piutang belum lunas", core.FormatRupiah(float64(sum.Total)), plural(sum.Count, "nota tempo"), "white", "/receivables")
-		}
+		load = append(load, func() { _, recv, errRecv = s.store.Receivables(u, "", "", "", 1) })
 	}
-	if core.UserCan(u, core.PermStockManage) && core.IsMenuVisible(u.BusinessType, "/purchases") {
-		if _, sum, err := s.store.Purchases(u.TenantID, "due", "", 1); err == nil && sum.Total > 0 {
-			if sum.Overdue > 0 {
-				add("pay-overdue", "Hutang pemasok lewat tempo", core.FormatRupiah(float64(sum.Overdue)), plural(sum.OverdueCount, "pembelian harus dibayar"), "coral", "/purchases?status=overdue")
-			}
-			add("pay", "Hutang pemasok", core.FormatRupiah(float64(sum.Total)), plural(sum.Count, "pembelian belum lunas"), "white", "/purchases?status=due")
-		}
+	if stock && core.IsMenuVisible(u.BusinessType, "/purchases") {
+		load = append(load, func() { _, pay, errPay = s.store.Purchases(u.TenantID, "due", "", 1) })
 	}
 	if core.UserCan(u, core.PermUsersManage) {
-		if n := s.store.OfflineApprovals(u.TenantID, core.Now().AddDate(0, 0, -7)); n > 0 {
-			add("offline-approval", "Persetujuan offline", plural(n, "transaksi"), "7 hari terakhir, PIN tidak diperiksa server, tinjau di Riwayat perubahan", "yellow", "/audit")
-		}
+		load = append(load, func() { offline = s.store.OfflineApprovals(u.TenantID, core.Now().AddDate(0, 0, -7)) })
 	}
-	if core.UserCan(u, core.PermStockManage) {
+	if stock {
 		// Stok minus (penjualan offline atau toko yang mengizinkan stok minus): ingatkan input barang masuk/opname.
-		var neg int
-		_ = s.db.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND active = 1 AND deleted_at IS NULL AND product_type != 'SERVICE' AND stock < 0`, u.TenantID).Scan(&neg)
-		if neg > 0 {
-			add("stock-negative", "Stok minus", plural(neg, "produk"), "input barang masuk atau stok opname supaya stok kembali benar", "coral", "/stock")
-		}
+		load = append(load, func() {
+			_ = s.db.QueryRow(`SELECT count(*) FROM products WHERE tenant_id = ? AND active = 1 AND deleted_at IS NULL AND product_type != 'SERVICE' AND stock < 0`, u.TenantID).Scan(&neg)
+		})
 	}
-	if core.UserCan(u, core.PermStockManage) && core.IsMenuVisible(u.BusinessType, "/expiry") {
-		if _, sum, err := s.store.Batches(u.TenantID, "expired", ""); err == nil {
-			if sum.Expired > 0 {
-				add("expired", "Sudah kedaluwarsa", plural(sum.Expired, "batch"), "nilai modal "+core.FormatRupiah(float64(sum.ExpiredValue))+", keluarkan dari stok", "coral", "/expiry?filter=expired")
-			}
-			if sum.Soon > 0 {
-				add("soon", "Kedaluwarsa dalam 90 hari", plural(sum.Soon, "batch"), "nilai modal "+core.FormatRupiah(float64(sum.SoonValue)), "yellow", "/expiry?filter=90")
-			}
+	if stock && core.IsMenuVisible(u.BusinessType, "/expiry") {
+		load = append(load, func() { _, batch, errBatch = s.store.Batches(u.TenantID, "expired", "") })
+	}
+	core.Par(load...)
+	if sum := recv; errRecv == nil && sum.Total > 0 {
+		if sum.Overdue > 0 {
+			add("recv-overdue", "Piutang lewat jatuh tempo", core.FormatRupiah(float64(sum.Overdue)), plural(sum.OverdueCount, "nota perlu ditagih"), "coral", "/receivables?status=overdue")
+		}
+		add("recv", "Piutang belum lunas", core.FormatRupiah(float64(sum.Total)), plural(sum.Count, "nota tempo"), "white", "/receivables")
+	}
+	if sum := pay; errPay == nil && sum.Total > 0 {
+		if sum.Overdue > 0 {
+			add("pay-overdue", "Hutang pemasok lewat tempo", core.FormatRupiah(float64(sum.Overdue)), plural(sum.OverdueCount, "pembelian harus dibayar"), "coral", "/purchases?status=overdue")
+		}
+		add("pay", "Hutang pemasok", core.FormatRupiah(float64(sum.Total)), plural(sum.Count, "pembelian belum lunas"), "white", "/purchases?status=due")
+	}
+	if n := offline; n > 0 {
+		add("offline-approval", "Persetujuan offline", plural(n, "transaksi"), "7 hari terakhir, PIN tidak diperiksa server, tinjau di Riwayat perubahan", "yellow", "/audit")
+	}
+	if neg > 0 {
+		add("stock-negative", "Stok minus", plural(neg, "produk"), "input barang masuk atau stok opname supaya stok kembali benar", "coral", "/stock")
+	}
+	if sum := batch; errBatch == nil {
+		if sum.Expired > 0 {
+			add("expired", "Sudah kedaluwarsa", plural(sum.Expired, "batch"), "nilai modal "+core.FormatRupiah(float64(sum.ExpiredValue))+", keluarkan dari stok", "coral", "/expiry?filter=expired")
+		}
+		if sum.Soon > 0 {
+			add("soon", "Kedaluwarsa dalam 90 hari", plural(sum.Soon, "batch"), "nilai modal "+core.FormatRupiah(float64(sum.SoonValue)), "yellow", "/expiry?filter=90")
 		}
 	}
 	return out

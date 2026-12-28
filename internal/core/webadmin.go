@@ -137,6 +137,7 @@ func (s *Store) SaveBrand(name, logo string) (string, error) {
 		}
 		return nil
 	})
+	s.forgetGlobals()
 	if err != nil {
 		return "", err
 	}
@@ -405,6 +406,7 @@ func (s *Store) SavePlan(actor *CurrentUser, f Form) (string, error) {
 		uid := actor.ID
 		return s.audit(tx, actor.TenantID, &uid, "PLAN_UPDATE", &code, "Paket "+name+": harga "+i64s(before.PriceMonthly)+" → "+itoa(price)+", diskon tahunan "+itoa(disc)+"%, "+state, now)
 	})
+	s.forgetGlobals()
 	if err != nil {
 		return "", asBusiness(err, "Paket gagal disimpan.", "simpan paket gagal")
 	}
@@ -636,6 +638,9 @@ func (s *Store) SaveQueueSettings(u *CurrentUser, input map[string]any) (string,
 }
 
 func (s *Store) EnsureQueueKey(tenantID string) string {
+	if t := s.tenants[tenantID]; t != nil && t.QueueKey != nil && *t.QueueKey != "" {
+		return *t.QueueKey
+	}
 	var k sql.NullString
 	s.DB.QueryRow(`SELECT queue_key FROM tenants WHERE id = ?`, tenantID).Scan(&k)
 	if k.Valid && k.String != "" {

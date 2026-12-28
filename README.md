@@ -140,6 +140,47 @@ Gambar produk, logo dan halaman utama disimpan di bucket R2. Bucket tetap **priv
 Upload media sosial (Super Admin) tetap lewat Cloudinary. Backup ARVEPoS dan `arvedeploy backup` tidak mencakup isi
 bucket R2.
 
+### Kecepatan muat data
+
+Setiap query ke database adalah satu perjalanan bolak-balik. Kalau database ada di luar Indonesia sementara server di
+Indonesia, jarak inilah yang membuat pindah halaman terasa lama, bukan ukuran datanya. Yang dilakukan server
+(`internal/core/speed.go`):
+
+- Login diperiksa dengan satu query (`LoadSession`), tidak lagi enam berurutan di tiap halaman.
+- Bagian halaman yang tidak saling bergantung dibaca bersamaan (`core.Par`, paling banyak 4 sekaligus).
+- Pengaturan platform dan daftar paket (isian Super Admin) disimpan di memori dan langsung dibuang saat disimpan lewat
+  menu Super Admin. Bila diubah langsung di database (mis. `psql`), perubahannya terbaca paling lama 1 menit kemudian.
+- **Data toko tidak disimpan di memori server**: stok, transaksi, pembayaran, dan pengguna selalu dibaca dari database.
+- Jawaban JSON dikompres gzip (`internal/server/compress.go`).
+- Koneksi database yang menganggur disimpan 30 menit, paling banyak 8 (batasnya tidak berubah).
+
+Hasil ukur di komputer uji dengan jarak ke database 60 ms, 400 produk dan 3.000 transaksi (median, milidetik):
+
+| Halaman | Sebelum | Sesudah |
+|---------|--------:|--------:|
+| Kerangka menu (tiap kali web dibuka) | 1.104 | 124 |
+| Dashboard | 1.297 | 256 |
+| Kasir | 932 | 312 |
+| Penjualan | 370 | 125 |
+| Detail transaksi | 1.290 | 369 |
+| Produk | 434 | 129 |
+| Stok | 555 | 186 |
+| Laporan | 1.057 | 313 |
+| Pelanggan | 371 | 126 |
+| Pengaturan | 736 | 185 |
+| Langganan | 1.042 | 185 |
+| Rata-rata 27 halaman | 625 | 191 |
+
+Aplikasi HP memakai server yang sama, jadi ikut lebih cepat tanpa memasang APK baru.
+
+Aturan saat menambah halaman: hindari query di dalam perulangan, jalankan query yang mandiri lewat `core.Par`, dan
+jangan pakai `s.reading(c)` untuk aksi yang mengubah data. Setelah mengubah `platform_settings` atau `plans`, panggil
+`forgetGlobals`.
+
+**Paling cepat: database di server yang sama.** Di ARVEDEPLOY buka project › tab **Environment** › **Kelola PostgreSQL** ›
+**Pindahkan ke server ini** (butuh ARVEDEPLOY terbaru dan PostgreSQL client versi yang sama dengan database asal). Backup
+dulu, pindahkan saat toko tutup, dan pastikan backup ke luar server menyala, karena sesudah itu data hanya ada di VPS.
+
 ### Setelah memasang pembaruan keamanan PIN dan login (PR #12)
 
 - Migrasi database berjalan otomatis saat server mulai.

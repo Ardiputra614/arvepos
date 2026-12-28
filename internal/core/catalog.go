@@ -77,50 +77,38 @@ type querier interface {
 }
 
 func ListOptionGroups(q querier, tenantID string) ([]OptionGroup, error) {
-	rows, err := q.Query(`SELECT id, name, min_select, max_select, active FROM option_groups WHERE tenant_id = ? ORDER BY name ASC`, tenantID)
+	rows, err := q.Query(`SELECT g.id, g.name, g.min_select, g.max_select, g.active, i.id, i.name, i.price, i.active
+		FROM option_groups g LEFT JOIN option_items i ON i.group_id = g.id
+		WHERE g.tenant_id = ? ORDER BY g.name ASC, g.id ASC, i.sort ASC, i.name ASC`, tenantID)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	groups := []OptionGroup{}
-	idx := map[string]int{}
 	for rows.Next() {
 		var g OptionGroup
-		if err := rows.Scan(&g.ID, &g.Name, &g.MinSelect, &g.MaxSelect, &g.Active); err != nil {
-			rows.Close()
+		var id, name sql.NullString
+		var price sql.NullInt64
+		var active sql.NullBool
+		if err := rows.Scan(&g.ID, &g.Name, &g.MinSelect, &g.MaxSelect, &g.Active, &id, &name, &price, &active); err != nil {
 			return nil, err
 		}
-		g.Items = []OptionItem{}
-		idx[g.ID] = len(groups)
-		groups = append(groups, g)
-	}
-	rows.Close()
-	if len(groups) == 0 {
-		return groups, nil
-	}
-	items, err := q.Query(`SELECT i.group_id, i.id, i.name, i.price, i.active FROM option_items i JOIN option_groups g ON g.id = i.group_id
-		WHERE g.tenant_id = ? ORDER BY i.sort ASC, i.name ASC`, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer items.Close()
-	for items.Next() {
-		var gid string
-		var it OptionItem
-		if err := items.Scan(&gid, &it.ID, &it.Name, &it.Price, &it.Active); err != nil {
-			return nil, err
+		if n := len(groups); n == 0 || groups[n-1].ID != g.ID {
+			g.Items = []OptionItem{}
+			groups = append(groups, g)
 		}
-		if i, ok := idx[gid]; ok {
-			groups[i].Items = append(groups[i].Items, it)
+		if id.Valid {
+			last := &groups[len(groups)-1]
+			last.Items = append(last.Items, OptionItem{ID: id.String, Name: name.String, Price: price.Int64, Active: active.Bool})
 		}
 	}
-	return groups, items.Err()
+	return groups, rows.Err()
 }
 
 // ProductGroupIDs: productId (induk/produk biasa) → id grup pilihan, urut sesuai pengaturan produk.
 func ProductGroupIDs(q querier, tenantID string, productIDs []string) (map[string][]string, error) {
-	out := map[string][]string{}
 	if len(productIDs) == 0 {
-		return out, nil
+		return map[string][]string{}, nil
 	}
 	args := []any{tenantID}
 	ph := make([]string, len(productIDs))
@@ -128,8 +116,18 @@ func ProductGroupIDs(q querier, tenantID string, productIDs []string) (map[strin
 		ph[i] = "?"
 		args = append(args, id)
 	}
+	return productGroups(q, ` AND pog.product_id IN (`+strings.Join(ph, ",")+`)`, args...)
+}
+
+// TenantProductGroupIDs: kelompok pilihan semua produk toko sekaligus, tanpa daftar ID.
+func TenantProductGroupIDs(q querier, tenantID string) (map[string][]string, error) {
+	return productGroups(q, ``, tenantID)
+}
+
+func productGroups(q querier, filter string, args ...any) (map[string][]string, error) {
+	out := map[string][]string{}
 	rows, err := q.Query(`SELECT pog.product_id, pog.group_id FROM product_option_groups pog JOIN option_groups g ON g.id = pog.group_id
-		WHERE g.tenant_id = ? AND pog.product_id IN (`+strings.Join(ph, ",")+`) ORDER BY pog.sort ASC`, args...)
+		WHERE g.tenant_id = ?`+filter+` ORDER BY pog.sort ASC`, args...)
 	if err != nil {
 		return nil, err
 	}

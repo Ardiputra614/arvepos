@@ -43,12 +43,6 @@ func init() {
 				queueTicket = gin.H{"id": t.ID, "label": core.TicketLabel(t.Prefix, t.Number), "customerName": t.CustomerName, "vehiclePlate": t.VehiclePlate, "staff": t.Staff, "customerId": cust}
 			}
 		}
-		rows, err := s.db.Query(`SELECT p.id, p.name, p.sku, p.barcode, p.price, p.member_price, p.wholesale_price, p.stock, p.unit, p.product_type, p.decimal_stock,
-			p.image_url, c.name, p.parent_id, p.variant_label, p.variant_options, p.has_variants FROM products p LEFT JOIN categories c ON p.category_id = c.id
-			WHERE p.tenant_id = ? AND p.active = 1 ORDER BY p.name ASC`, u.TenantID)
-		if err != nil {
-			return nil, err
-		}
 		type prod struct {
 			m      gin.H
 			id     string
@@ -56,56 +50,84 @@ func init() {
 		}
 		var list []prod
 		ids := map[string]bool{}
-		for rows.Next() {
-			var id, name, sku, unit, ptype string
-			var barcode, image, cat, parent, vlabel, vopts sql.NullString
-			var price, member, wholesale, stock float64
-			var decimal, hasVar bool
-			if rows.Scan(&id, &name, &sku, &barcode, &price, &member, &wholesale, &stock, &unit, &ptype, &decimal, &image, &cat, &parent, &vlabel, &vopts, &hasVar) != nil {
-				continue
+		var units map[string][]core.ProductUnit
+		var allGroups map[string][]string
+		var all []core.OptionGroup
+		var customers, rx []map[string]any
+		var promos []core.Promo
+		var supervisors []core.Supervisor
+		var errProducts, errUnits error
+		// Bagian-bagian ini tidak saling bergantung, jadi dibaca bersamaan (lihat core.Par).
+		core.Par(func() {
+			rows, err := s.db.Query(`SELECT p.id, p.name, p.sku, p.barcode, p.price, p.member_price, p.wholesale_price, p.stock, p.unit, p.product_type, p.decimal_stock,
+			p.image_url, c.name, p.parent_id, p.variant_label, p.variant_options, p.has_variants FROM products p LEFT JOIN categories c ON p.category_id = c.id
+			WHERE p.tenant_id = ? AND p.active = 1 ORDER BY p.name ASC`, u.TenantID)
+			if err != nil {
+				errProducts = err
+				return
 			}
-			attrs := []core.VariantAttr{}
-			if hasVar {
-				var raw *string
-				if vopts.Valid {
-					raw = &vopts.String
+			defer rows.Close()
+			for rows.Next() {
+				var id, name, sku, unit, ptype string
+				var barcode, image, cat, parent, vlabel, vopts sql.NullString
+				var price, member, wholesale, stock float64
+				var decimal, hasVar bool
+				if rows.Scan(&id, &name, &sku, &barcode, &price, &member, &wholesale, &stock, &unit, &ptype, &decimal, &image, &cat, &parent, &vlabel, &vopts, &hasVar) != nil {
+					continue
 				}
-				attrs = core.ParseVariantOptions(raw)
+				attrs := []core.VariantAttr{}
+				if hasVar {
+					var raw *string
+					if vopts.Valid {
+						raw = &vopts.String
+					}
+					attrs = core.ParseVariantOptions(raw)
+				}
+				ids[id] = true
+				var par *string
+				if parent.Valid {
+					v := parent.String
+					par = &v
+				}
+				list = append(list, prod{id: id, parent: par, m: gin.H{"id": id, "name": name, "sku": sku, "barcode": nullStr(barcode), "price": price, "memberPrice": member,
+					"wholesalePrice": wholesale, "stock": stock, "unit": unit, "productType": ptype, "decimalStock": decimal, "imageUrl": nullStr(image), "category": nullStr(cat),
+					"parentId": par, "variantLabel": nullStr(vlabel), "hasVariants": hasVar, "variantAttrs": attrs}})
 			}
-			ids[id] = true
-			var par *string
-			if parent.Valid {
-				v := parent.String
-				par = &v
-			}
-			list = append(list, prod{id: id, parent: par, m: gin.H{"id": id, "name": name, "sku": sku, "barcode": nullStr(barcode), "price": price, "memberPrice": member,
-				"wholesalePrice": wholesale, "stock": stock, "unit": unit, "productType": ptype, "decimalStock": decimal, "imageUrl": nullStr(image), "category": nullStr(cat),
-				"parentId": par, "variantLabel": nullStr(vlabel), "hasVariants": hasVar, "variantAttrs": attrs}})
+		}, func() { units, errUnits = core.ListTenantProductUnits(s.db, u.TenantID) },
+			func() { allGroups, _ = core.TenantProductGroupIDs(s.db, u.TenantID) },
+			func() { all, _ = core.ListOptionGroups(s.db, u.TenantID) },
+			func() {
+				customers = s.store.Rows([]string{"id:s", "name:s", "customerType:s", "points:n"}, `SELECT id, name, customer_type, points FROM customers WHERE tenant_id = ? ORDER BY name ASC`, u.TenantID)
+			},
+			// Produk yang hanya boleh diserahkan dengan resep (apotek): kasir diminta mengisi data resep.
+			func() {
+				rx = s.store.Rows([]string{"id:s"}, `SELECT id FROM products WHERE tenant_id = ? AND active = 1 AND drug_class IN ('KERAS', 'PSIKOTROPIKA', 'NARKOTIKA')`, u.TenantID)
+			},
+			// Promo otomatis dan daftar supervisor (tanpa hash PIN).
+			func() { promos = s.store.Promos(u.TenantID) },
+			func() { supervisors = s.store.Supervisors(u.TenantID, false) })
+		if errProducts != nil {
+			return nil, errProducts
 		}
-		rows.Close()
+		if errUnits != nil {
+			return nil, errUnits
+		}
 		products := []gin.H{}
-		top := []string{}
+		groups := map[string][]string{}
 		for _, x := range list {
 			if x.parent != nil && !ids[*x.parent] {
 				continue
 			}
 			products = append(products, x.m)
 			if x.parent == nil {
-				top = append(top, x.id)
+				x.m["units"] = units[x.id]
+				if g := allGroups[x.id]; g != nil {
+					groups[x.id] = g
+				}
+			} else {
+				x.m["units"] = []core.ProductUnit(nil)
 			}
 		}
-		units, err := core.ListProductUnits(s.db, u.TenantID, top)
-		if err != nil {
-			return nil, err
-		}
-		for _, x := range products {
-			x["units"] = units[x["id"].(string)]
-		}
-		groups, _ := core.ProductGroupIDs(s.db, u.TenantID, top)
-		if groups == nil {
-			groups = map[string][]string{}
-		}
-		all, _ := core.ListOptionGroups(s.db, u.TenantID)
 		opt := []gin.H{}
 		for _, g := range all {
 			if !g.Active {
@@ -121,22 +143,20 @@ func init() {
 				opt = append(opt, gin.H{"id": g.ID, "name": g.Name, "minSelect": g.MinSelect, "maxSelect": g.MaxSelect, "active": g.Active, "items": items})
 			}
 		}
-		customers := s.store.Rows([]string{"id:s", "name:s", "customerType:s", "points:n"}, `SELECT id, name, customer_type, points FROM customers WHERE tenant_id = ? ORDER BY name ASC`, u.TenantID)
 		if !s.store.EntitlementForTenant(u.TenantID, p.Now).FPriceTiers {
 			for _, c := range customers {
 				c["customerType"] = "GENERAL"
 			}
 		}
-		// Produk yang hanya boleh diserahkan dengan resep (apotek): kasir diminta mengisi data resep.
 		rxIDs := []string{}
-		for _, r := range p.s.store.Rows([]string{"id:s"}, `SELECT id FROM products WHERE tenant_id = ? AND active = 1 AND drug_class IN ('KERAS', 'PSIKOTROPIKA', 'NARKOTIKA')`, u.TenantID) {
+		for _, r := range rx {
 			if id, ok := r["id"].(string); ok {
 				rxIDs = append(rxIDs, id)
 			}
 		}
 		return gin.H{"products": products, "optionGroups": opt, "productGroups": groups, "customers": customers, "queueTicket": queueTicket, "rxProductIds": rxIDs,
-			// Promo otomatis dan pengaturan kasir (pembulatan, stok minus, PIN supervisor; tanpa hash PIN).
-			"promos": s.store.Promos(u.TenantID), "pos": u.Pos, "supervisors": s.store.Supervisors(u.TenantID, false),
+			// Pengaturan kasir: pembulatan, stok minus, PIN supervisor.
+			"promos": promos, "pos": u.Pos, "supervisors": supervisors,
 			"cashierMaxDiscount": u.Pos.CashierMax()}, nil
 	})
 }

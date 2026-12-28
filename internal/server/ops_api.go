@@ -19,6 +19,7 @@ func (s *Server) apiShiftCurrent(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	sh := s.store.CurrentShift(a.User)
 	if sh == nil {
 		c.JSON(200, gin.H{"shift": nil})
@@ -252,9 +253,13 @@ func (s *Server) apiDashboard(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	now := core.Now()
-	d := s.store.DashboardSummary(a.User.TenantID, now)
-	d.Highlights = s.store.TypeHighlights(a.User.TenantID, a.User.BusinessType, now)
+	var d core.Dashboard
+	var highlights []core.Highlight
+	core.Par(func() { d = s.store.DashboardSummary(a.User.TenantID, now) },
+		func() { highlights = s.store.TypeHighlights(a.User.TenantID, a.User.BusinessType, now) })
+	d.Highlights = highlights
 	c.JSON(200, d)
 }
 
@@ -263,6 +268,7 @@ func (s *Server) apiReportSales(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	now := core.Now()
 	ent := s.store.EntitlementForTenant(a.User.TenantID, now)
 	r := core.ResolveRange(c.Query("preset"), c.Query("from"), c.Query("to"), ent.ReportDays, now)
@@ -312,6 +318,7 @@ func (s *Server) apiDataScreen(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	data, err := s.store.Screen(a.User, name, c.Request.URL.Query())
 	if err != nil {
 		switch err.(type) {

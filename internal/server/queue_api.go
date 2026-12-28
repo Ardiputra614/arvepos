@@ -18,6 +18,7 @@ func (s *Server) apiQueueBoard(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	b, err := s.store.BoardFor(a.User.TenantID, core.Now())
 	if err != nil {
 		apiError(c, 422, "rejected", err.Error())

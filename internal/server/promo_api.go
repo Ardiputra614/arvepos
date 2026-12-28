@@ -12,6 +12,7 @@ func (s *Server) apiPromos(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(200, gin.H{"promos": s.store.Promos(a.User.TenantID), "pos": a.User.Pos})
 }

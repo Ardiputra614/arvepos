@@ -19,6 +19,7 @@ func (s *Server) apiSaleDetail(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	id := c.Param("id")
 	var number, status, method, cashier string
 	var customerID *string
@@ -78,6 +79,7 @@ func (s *Server) apiSaleReceipt(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	d, err := s.store.ReceiptFor(a.User, c.Param("id"))
 	if err != nil || d == nil {
 		apiError(c, 404, "not_found", "Struk tidak ditemukan.")

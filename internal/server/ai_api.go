@@ -116,14 +116,37 @@ func (s *Server) optionalUser(c *gin.Context) *core.CurrentUser {
 	}
 	now := core.Now()
 	p, err := core.VerifySession(s.secret, ck, now)
-	if err != nil || s.store.IsRevoked(p.Jti) {
+	if err != nil {
 		return nil
 	}
-	u, hash, err := s.store.LoadActiveUser(p.UserID, p.TenantID, now)
-	if err != nil || u == nil || p.PV != core.PasswordVersion(hash) {
+	x, err := s.store.LoadSession(p.UserID, p.TenantID, p.Jti, now)
+	if err != nil || x == nil || x.Revoked || p.PV != core.PasswordVersion(x.Hash) {
 		return nil
 	}
-	return u
+	c.Set(sessionTenants, []*core.Tenant{x.Tenant, x.Company})
+	return x.User
+}
+
+// sessionTenants: kunci konteks gin untuk baris toko yang terbaca saat memeriksa login.
+const sessionTenants = "pos:tenants"
+
+// reading: Server untuk permintaan ini saja yang memakai lagi baris toko dari pemeriksaan login, tanpa menanyakannya
+// berulang ke database. Hanya untuk permintaan yang membaca data (halaman dan layar), bukan aksi yang mengubah data.
+func (s *Server) reading(c *gin.Context) *Server {
+	v, ok := c.Get(sessionTenants)
+	if !ok {
+		return s
+	}
+	r := *s
+	r.store = s.store.WithTenants(v.([]*core.Tenant)...)
+	return &r
+}
+
+// fresh: kebalikan reading, untuk bagian halaman yang bisa mengubah data toko (mis. mengecek pembayaran).
+func (s *Server) fresh() *Server {
+	r := *s
+	r.store = s.store.WithTenants()
+	return &r
 }
 
 func (s *Server) webAIOwner(c *gin.Context, visitor json.RawMessage, visitorQuery string, fromQuery bool) *core.ChatOwner {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -70,7 +71,7 @@ func (s *Server) webPage(c *gin.Context) {
 		return
 	}
 	noStore(c)
-	data, err := def.fn(&pageCtx{s: s, c: c, U: u, Now: core.Now()})
+	data, err := def.fn(&pageCtx{s: s.reading(c), c: c, U: u, Now: core.Now()})
 	if err != nil {
 		var rd pageRedirect
 		if errors.As(err, &rd) {
@@ -87,6 +88,23 @@ func (s *Server) webPage(c *gin.Context) {
 		return
 	}
 	c.JSON(200, gin.H{"data": data})
+}
+
+// parMap: isi beberapa bagian halaman yang tidak saling bergantung secara bersamaan (lihat core.Par).
+func parMap(load map[string]func() any) gin.H {
+	out := make(gin.H, len(load))
+	var mu sync.Mutex
+	fns := make([]func(), 0, len(load))
+	for k, fn := range load {
+		fns = append(fns, func() {
+			v := fn()
+			mu.Lock()
+			out[k] = v
+			mu.Unlock()
+		})
+	}
+	core.Par(fns...)
+	return out
 }
 
 func accessJSON(a core.Access) gin.H {

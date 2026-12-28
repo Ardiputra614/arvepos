@@ -29,6 +29,7 @@ type Server struct {
 func New(d *sql.DB, dbPath string) *Server {
 	lim := newLimiter()
 	st := &core.Store{DB: d, Limit: func(key string, max int, window time.Duration) (bool, int) { return lim.Hit(key, max, window) }}
+	st.EnableGlobalCache()
 	h := newHub()
 	st.Publish = h.publish
 	return &Server{db: d, store: st, limit: lim, hub: h, secret: os.Getenv("SESSION_SECRET"), dbPath: dbPath}
@@ -39,6 +40,7 @@ func (s *Server) Handler() http.Handler {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(securityHeaders)
+	r.Use(compressJSON)
 
 	r.GET("/api/health", s.health)
 	// /healthz: alamat cek kesehatan bawaan ARVEDEPLOY. Dulu terjawab 200 oleh halaman web; sekarang alamat yang

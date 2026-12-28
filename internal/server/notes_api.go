@@ -19,6 +19,7 @@ func (s *Server) apiNotesList(c *gin.Context) {
 	if a == nil {
 		return
 	}
+	s = s.reading(c)
 	only := c.Query("only")
 	if only != "mine" && only != "team" {
 		only = ""

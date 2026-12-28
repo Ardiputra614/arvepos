@@ -25,6 +25,9 @@ const FRESH_MS = 8_000;
 
 const keyOf = (name: string, q: string) => `${name}?${q}`;
 
+/** Buang parameter kosong (`status=&q=`) dan yang kembar, supaya data yang dimuat lebih dulu dari menu cocok dengan yang diminta halaman. */
+const cleanQuery = (q: string) => [...new Set(q.split("&"))].filter((x) => x && !/^[^=]*=$/.test(x)).join("&");
+
 function remember(key: string, data: unknown) {
   cache.delete(key);
   cache.set(key, { data, at: Date.now() });
@@ -48,7 +51,8 @@ function fetchPage<T>(name: string, q: string, signal?: AbortSignal): Promise<Pa
 }
 
 /** Muat data halaman lebih dulu (tanpa menampilkan apa pun). Gagal diabaikan. */
-export function prefetchPage(name: string, q = "") {
+export function prefetchPage(name: string, query = "") {
+  const q = cleanQuery(query);
   const hit = cache.get(keyOf(name, q));
   if (hit && Date.now() - hit.at < FRESH_MS) return;
   void fetchPage(name, q).catch(() => {});
@@ -56,7 +60,7 @@ export function prefetchPage(name: string, q = "") {
 
 export function usePage<T>(name: string, extraQuery = "", opts: { withSearch?: boolean } = {}): { data: T | undefined; error: string | null; reload: () => void } {
   const { search } = useLocation();
-  const q = [opts.withSearch === false ? "" : search.replace(/^\?/, ""), extraQuery].filter(Boolean).join("&");
+  const q = cleanQuery([opts.withSearch === false ? "" : search.replace(/^\?/, ""), extraQuery].join("&"));
   const key = keyOf(name, q);
   const [state, setState] = useState<{ key: string; data: T | undefined }>(() => ({ key, data: cache.get(key)?.data as T | undefined }));
   const [error, setError] = useState<string | null>(null);

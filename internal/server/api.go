@@ -111,20 +111,27 @@ func (s *Server) authenticate(c *gin.Context, permission string) *APIAuth {
 	var pv sql.NullString
 	var expires, created int64
 	var revoked, lastUsed sql.NullInt64
-	err := s.db.QueryRow(`SELECT id, tenant_id, user_id, kind, password_version, expires_at, revoked_at, last_used_at, created_at
-		FROM api_tokens WHERE token_hash = ?`, core.HashAPIToken(m[1])).Scan(&id, &tenantID, &userID, &kind, &pv, &expires, &revoked, &lastUsed, &created)
 	now := core.Now()
+	hash := core.HashAPIToken(m[1])
+	var x *core.Session
+	var err, errSession error
+	// Token dan pemiliknya dibaca bersamaan (satu perjalanan ke database, bukan enam berurutan).
+	core.Par(func() {
+		err = s.db.QueryRow(`SELECT id, tenant_id, user_id, kind, password_version, expires_at, revoked_at, last_used_at, created_at
+		FROM api_tokens WHERE token_hash = ?`, hash).Scan(&id, &tenantID, &userID, &kind, &pv, &expires, &revoked, &lastUsed, &created)
+	}, func() { x, errSession = s.store.LoadTokenSession(hash, now) })
 	if err != nil || revoked.Valid || expires <= now.Unix() {
 		return unauthorized("Token tidak valid, sudah dicabut, atau kedaluwarsa.")
 	}
 	if kind != "DEVICE" {
 		return unauthorized("Token ini sudah tidak berlaku. Masuk lewat aplikasi HP.")
 	}
-	u, hash, err := s.store.LoadActiveUser(userID, tenantID, now)
-	if err != nil || u == nil {
+	if errSession != nil || x == nil || x.User.ID != userID || x.User.TenantID != tenantID {
 		return unauthorized("Akun pemilik token tidak aktif atau toko ditangguhkan.")
 	}
-	if pv.String != core.PasswordVersion(hash) {
+	u := x.User
+	c.Set(sessionTenants, []*core.Tenant{x.Tenant, x.Company})
+	if pv.String != core.PasswordVersion(x.Hash) {
 		return unauthorized("Password sudah diganti. Silakan login ulang di aplikasi.")
 	}
 	if ok, retry := s.limit.Hit("api:token:"+id, requestsPerToken, time.Minute); !ok {
@@ -136,11 +143,14 @@ func (s *Server) authenticate(c *gin.Context, permission string) *APIAuth {
 	ttl := int64(core.DeviceTokenTTL.Seconds())
 	extend := expires-now.Unix() < ttl-24*3600
 	if extend || !lastUsed.Valid || now.Unix()-lastUsed.Int64 > 60 {
-		if extend {
-			_, _ = s.db.Exec(`UPDATE api_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?`, now.Unix(), now.Unix()+ttl, id)
-		} else {
-			_, _ = s.db.Exec(`UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, now.Unix(), id)
-		}
+		// Di latar belakang: jawaban ke aplikasi tidak menunggu catatan ini.
+		go func() {
+			if extend {
+				_, _ = s.db.Exec(`UPDATE api_tokens SET last_used_at = ?, expires_at = ? WHERE id = ? AND revoked_at IS NULL`, now.Unix(), now.Unix()+ttl, id)
+			} else {
+				_, _ = s.db.Exec(`UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, now.Unix(), id)
+			}
+		}()
 	}
 	path := c.Request.URL.Path
 	salesPost := (path == "/api/v1/sales" || path == "/api/v1/sales/with-units") && c.Request.Method == http.MethodPost

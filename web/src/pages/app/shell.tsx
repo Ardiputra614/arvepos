@@ -20,7 +20,7 @@ import { Icon } from "@/components/icons";
 import { AiChat } from "@/components/ai-chat";
 import { usePage, Loading, PageError } from "@/runtime/page";
 import { useRealtime } from "@/runtime/realtime";
-import { warmAppRoutes } from "@/runtime/prefetch";
+import { prefetchCurrent, warmAppRoutes } from "@/runtime/prefetch";
 import type { CurrentUser } from "@/lib/auth";
 
 // Padanan app/(app)/layout.tsx: sidebar, ringkasan paket, dan pemberitahuan langganan di atas semua halaman.
@@ -56,6 +56,7 @@ export function useShell(): ShellData {
 export const useUser = () => useShell().user;
 
 export function AppShell() {
+  prefetchCurrent();
   const { data, error } = usePage<ShellData>("shell", "", { withSearch: false });
   useRealtime(data ? ["payment"] : []);
   // Setelah aplikasi tampil: kode halaman lain dimuat diam-diam supaya pindah menu tidak menunggu unduhan.

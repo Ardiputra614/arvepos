@@ -342,6 +342,9 @@ func (s *Store) QueueSettingsOf(t *Tenant) QueueSettings {
 // ---------- Pengaturan platform ----------
 
 func (s *Store) Setting(key string) string {
+	if m, ok := s.allSettings(); ok {
+		return m[key]
+	}
 	var v string
 	_ = s.DB.QueryRow(`SELECT value FROM platform_settings WHERE key = ?`, key).Scan(&v)
 	return v
@@ -351,6 +354,7 @@ func (s *Store) SetSetting(key, value string) error {
 	now := Now().Unix()
 	_, err := s.DB.Exec(`INSERT INTO platform_settings (key, value, updated_at) VALUES (?, ?, ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, key, value, now)
+	s.forgetGlobals()
 	return err
 }
 
@@ -460,10 +464,14 @@ func ParseReceiptLogo(raw string) *ReceiptLogo {
 
 // ReceiptLogoFor: logo yang dicetak untuk toko ini sekarang (nil bila tidak ada atau paket Gratis).
 func (s *Store) ReceiptLogoFor(t *Tenant) *ReceiptLogo {
-	if t == nil || t.ReceiptLogo == nil || *t.ReceiptLogo == "" || s.EntitlementForTenant(t.ID, Now()).IsFree {
+	if t == nil || s.EntitlementForTenant(t.ID, Now()).IsFree {
 		return nil
 	}
-	return ParseReceiptLogo(*t.ReceiptLogo)
+	raw := s.LogoOf(t)
+	if raw == nil || *raw == "" {
+		return nil
+	}
+	return ParseReceiptLogo(*raw)
 }
 
 // ---------- Daftar usaha yang bisa dibuka akun ----------
@@ -478,23 +486,24 @@ type StoreRef struct {
 }
 
 func (s *Store) StoresFor(userID string) []StoreRef {
-	var homeID, role string
-	if s.DB.QueryRow(`SELECT tenant_id, role FROM users WHERE id = ?`, userID).Scan(&homeID, &role) != nil {
+	// Toko asal di baris pertama (home = 1), lalu keanggotaan; satu query.
+	rows, err := s.DB.Query(`SELECT 1 AS home, t.id, t.name, t.business_type, t.status, u.role FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = ?
+		UNION ALL
+		SELECT 0, t.id, t.name, t.business_type, t.status, m.role FROM memberships m JOIN tenants t ON m.tenant_id = t.id
+		JOIN users u ON u.id = m.user_id AND u.tenant_id <> t.id WHERE m.user_id = ? AND m.active = 1`, userID, userID)
+	if err != nil {
 		return nil
 	}
-	var list []StoreRef
-	if h, _ := s.Tenant(homeID); h != nil {
-		list = append(list, StoreRef{h.ID, h.Name, h.BusinessType, h.Status, role, true})
-	}
-	rows, err := s.DB.Query(`SELECT t.id, t.name, t.business_type, t.status, m.role FROM memberships m JOIN tenants t ON m.tenant_id = t.id
-		WHERE m.user_id = ? AND m.active = 1`, userID)
-	if err != nil {
-		return list
-	}
 	defer rows.Close()
+	var list []StoreRef
 	for rows.Next() {
 		var r StoreRef
-		if rows.Scan(&r.ID, &r.Name, &r.BusinessType, &r.Status, &r.Role) == nil && r.ID != homeID {
+		if rows.Scan(&r.Home, &r.ID, &r.Name, &r.BusinessType, &r.Status, &r.Role) != nil {
+			continue
+		}
+		if r.Home {
+			list = append([]StoreRef{r}, list...)
+		} else {
 			list = append(list, r)
 		}
 	}

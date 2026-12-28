@@ -185,7 +185,7 @@ export default function PurchasesPage() {
     <button type="button" onClick={() => setSp(v ? { status: v } : {})} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${status === v ? "border-brand bg-brand text-brand-ink" : "border-line hover:border-brand/50"}`}>{label}</button>
   );
   return (
-    <WithPage<Data> name="purchases" query={`status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}&r=${rev}`}>
+    <WithPage<Data> name="purchases" query={`status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}&r=${rev || ""}`}>
       {({ items, summary, products, suppliers }) => (
         <>
           <PageHeader title="Pembelian & hutang pemasok" subtitle="Catat barang datang, hutang ke pemasok, dan pembayarannya.">
