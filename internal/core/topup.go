@@ -407,26 +407,33 @@ func (s *Store) SyncTopupProducts() (SyncResult, error) {
 			out.Errors = append(out.Errors, label+": katalog kosong")
 			continue
 		}
+		// Baris disiapkan dulu dan dikirim per 200 produk: transaksi ini memegang kunci global, jadi satu INSERT per
+		// produk ke database yang jauh membuat semua kasir ikut menunggu tiap kali katalog disinkron.
+		var vals []any
+		for _, sku := range order {
+			p := bySku[sku]
+			slug, sname, cat, brand := serviceOf(kind, p)
+			name := strings.TrimSpace(anyStr(p["name"]))
+			if name == "" {
+				name = sku
+			}
+			if r := []rune(name); len(r) > 200 {
+				name = strings.TrimSpace(string(r[:200]))
+			}
+			note := strings.TrimSpace(spaceRe.ReplaceAllString(tagRe.ReplaceAllString(anyStr(p["note"]), " "), " "))
+			if r := []rune(note); len(r) > 500 {
+				note = string(r[:500])
+			}
+			vals = append(vals, sku, kind, name, brand, cat, slug, sname, priceOf(p), isAvailable(p["status"]), nilIfEmpty(note), ParseCutOff(p["maintenace"]), now)
+		}
+		const cols, batch = 12, 200
 		err = s.tx(func(tx *sql.Tx) error {
-			for _, sku := range order {
-				p := bySku[sku]
-				slug, sname, cat, brand := serviceOf(kind, p)
-				name := strings.TrimSpace(anyStr(p["name"]))
-				if name == "" {
-					name = sku
-				}
-				if r := []rune(name); len(r) > 200 {
-					name = strings.TrimSpace(string(r[:200]))
-				}
-				note := strings.TrimSpace(spaceRe.ReplaceAllString(tagRe.ReplaceAllString(anyStr(p["note"]), " "), " "))
-				if r := []rune(note); len(r) > 500 {
-					note = string(r[:500])
-				}
-				if _, e := tx.Exec(`INSERT INTO topup_products (sku, kind, name, brand, category, service_slug, service_name, base_price, available, note, cut_off, removed, synced_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) ON CONFLICT (sku) DO UPDATE SET kind = excluded.kind, name = excluded.name, brand = excluded.brand,
+			for i := 0; i < len(vals); i += cols * batch {
+				part := vals[i:min(i+cols*batch, len(vals))]
+				if _, e := tx.Exec(`INSERT INTO topup_products (sku, kind, name, brand, category, service_slug, service_name, base_price, available, note, cut_off, synced_at, removed)
+					VALUES `+strings.TrimSuffix(strings.Repeat("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0), ", len(part)/cols), ", ")+` ON CONFLICT (sku) DO UPDATE SET kind = excluded.kind, name = excluded.name, brand = excluded.brand,
 					category = excluded.category, service_slug = excluded.service_slug, service_name = excluded.service_name, base_price = excluded.base_price,
-					available = excluded.available, note = excluded.note, cut_off = excluded.cut_off, removed = 0, synced_at = excluded.synced_at`,
-					sku, kind, name, brand, cat, slug, sname, priceOf(p), isAvailable(p["status"]), nilIfEmpty(note), ParseCutOff(p["maintenace"]), now); e != nil {
+					available = excluded.available, note = excluded.note, cut_off = excluded.cut_off, removed = 0, synced_at = excluded.synced_at`, part...); e != nil {
 					return e
 				}
 			}
