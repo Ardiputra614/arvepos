@@ -65,7 +65,7 @@ Fitur lain mati sendiri selama variabelnya kosong:
    Jangan isi `PORT`.
    - Nilai tidak boleh berisi tanda kutip, `\`, atau baris baru. Jadi `SMTP_FROM=ARVEPoS <no-reply@domain>`
      tanpa kutip, dan file JSON Firebase diisi sebagai base64.
-   - Database PostgreSQL luar (mis. Aiven): tempel URL-nya di `DATABASE_URL`.
+   - Database PostgreSQL luar (mis. Aiven atau Supabase): tempel URL-nya di `DATABASE_URL`.
 3. Tab **Domain** → tambahkan domain (HTTPS otomatis). Samakan `APP_URL` dengan domain itu.
 4. **Deploy ulang**.
 5. **Folder data permanen.** Folder release hanya bisa dibaca dan diganti tiap deploy. Buka tab **Terminal**,
@@ -102,6 +102,24 @@ Fitur lain mati sendiri selama variabelnya kosong:
 3. `./pos superadmin email@domain-kamu.com "Nama Kamu"`, lalu `./pos` (pakai systemd atau pm2; contoh unit
    systemd dan konfigurasi nginx ada di [CUTOVER.md](CUTOVER.md)).
 4. Jadwalkan `./pos backup` di cron.
+
+### Pindah database ke Supabase
+
+`scripts/pindah-ke-supabase.sh` menyalin database PostgreSQL ARVEPoS (atau ARVEMART) ke projek Supabase di Singapura. Database lama hanya dibaca.
+
+1. Di Supabase buat projek baru dengan region **Southeast Asia (Singapore) ap-southeast-1**, lalu matikan **Data API** (Integrations, Data API, **Enable Data API**). Aplikasi tidak memakainya, dan tanpa itu tabel tidak bisa dibuka dari internet lewat API publik.
+2. Di **Connect**, pilih **Session pooler** (port 5432) dan salin URI-nya. Jangan memakai Direct connection (hanya IPv6) atau Transaction pooler (6543, tidak mendukung prepared statement).
+3. Di ARVEDEPLOY tekan **Stop** pada aplikasi. Mode Maintenance saja tidak cukup, karena tugas latar dan callback pembayaran tetap menulis.
+4. Di server jalankan `sudo bash pindah-ke-supabase.sh arvepos`. Alamat dan password diketik tersembunyi. Skrip membuat cadangan, menutup akses peran `anon`, `authenticated`, dan `service_role` ke semua tabel, menyalin dalam satu transaksi, lalu mencocokkan jumlah dan isi baris tiap tabel.
+5. Ganti `DATABASE_URL` dengan alamat baru, lalu **Deploy ulang**.
+
+Batas paket gratis per 28 Desember 2026: 500 MB database dan 5 GB transfer keluar per bulan untuk semua projek di satu
+organisasi, tanpa cadangan otomatis.
+
+**Cadangan harian:** `sudo bash cadangan-supabase.sh pasang arvepos` menyimpan cadangan ke `/var/backups/arve` di server tiap
+hari 02:30, terkompresi, dan hanya 7 terakhir. Cadangan berhenti (tanpa menghapus yang lama) bila sisa penyimpanan server
+di bawah 1 GB. Cek catatannya di `/var/log/cadangan-supabase.log`. Untuk memulihkan ke database kosong:
+`pg_restore --no-owner --no-acl -d "$ALAMAT" berkas.dump` (pesan `schema "public" already exists` boleh diabaikan).
 
 ### Simpan gambar di Cloudflare R2
 
@@ -153,6 +171,8 @@ Indonesia, jarak inilah yang membuat pindah halaman terasa lama, bukan ukuran da
 - **Data toko tidak disimpan di memori server**: stok, transaksi, pembayaran, dan pengguna selalu dibaca dari database.
 - Jawaban JSON dikompres gzip (`internal/server/compress.go`).
 - Koneksi database yang menganggur disimpan 30 menit, paling banyak 8 (batasnya tidak berubah).
+- Sinkron katalog topup (tiap 10 menit) mengirim 200 produk per perintah. Dulu satu perintah per produk sambil memegang
+  kunci tulis semua toko: dengan 3.000 produk dan jarak 40 ms, transaksi kasir gagal setelah menunggu 15 detik.
 
 Hasil ukur di komputer uji dengan jarak ke database 60 ms, 400 produk dan 3.000 transaksi (median, milidetik):
 
