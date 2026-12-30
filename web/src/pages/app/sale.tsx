@@ -18,6 +18,7 @@ import { NotaButtons } from "@/components/nota-buttons";
 import { ReceivablePayForm } from "@/components/receivable-pay";
 import { updateOrderStatus, updateServiceInfo } from "@/app/actions/sales";
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TYPES, ORDER_STATUSES, type BusinessType } from "@/lib/business-types";
+import { ORDER_SOURCE_LABEL } from "@/lib/order-source";
 const METHOD_LABEL: Record<string, string> = { CASH: "Tunai", QRIS: "QRIS", CARD: "Kartu", TRANSFER: "Transfer" };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -72,6 +73,11 @@ export default function SaleDetailPage() {
       {isNew ? (
         <p role="status" className="mb-4 max-w-sm rounded-md bg-brand-soft px-3 py-2 text-sm text-brand">
           Pembayaran berhasil dicatat.
+        </p>
+      ) : null}
+      {isNew && sale.paymentMethod === "CASH" && sale.change > 0 ? (
+        <p className="mb-4 flex max-w-sm items-center justify-between rounded-2xl bg-warn-soft px-4 py-3 font-bold" data-testid="sale-change">
+          Kembalian <span className="text-3xl font-black">{formatRupiah(sale.change)}</span>
         </p>
       ) : null}
 
@@ -207,10 +213,15 @@ export default function SaleDetailPage() {
         {customer ? <p>Pelanggan: {customer.name}</p> : null}
         {sale.dineOption ? <p className="my-1 text-center font-bold">** {(DINE_LABEL[sale.dineOption] ?? sale.dineOption).toUpperCase()} **</p> : null}
         {voided ? <p className="my-1 text-center font-bold">** DIBATALKAN **</p> : null}
-        {sale.paymentBank ? <p>Bank: {sale.paymentBank}</p> : null}
+        {sale.paymentBank ? <p>{sale.paymentMethod === "QRIS" ? "Lewat" : "Bank"}: {sale.paymentBank}</p> : null}
         {sale.paymentRef ? <p>Ref: {sale.paymentRef}</p> : null}
         {sale.vehiclePlate ? <p>Nopol: {sale.vehiclePlate}</p> : null}
-        {sale.serviceWorker ? <p>Mekanik: {sale.serviceWorker}</p> : null}
+        {sale.serviceWorker ? <p>{user.businessType === "SALON" ? "Kapster" : "Mekanik"}: {sale.serviceWorker}</p> : null}
+        {sale.tableNo ? <p>Meja: {sale.tableNo}</p> : null}
+        {sale.orderName ? <p>Atas nama: {sale.orderName}</p> : null}
+        {sale.orderSource ? <p>Pesanan: {ORDER_SOURCE_LABEL[sale.orderSource] ?? sale.orderSource}</p> : null}
+        {sale.readyAt ? <p>Selesai: {formatDateTime(d(sale.readyAt))}</p> : null}
+        {sale.note ? <p>Catatan: {sale.note}</p> : null}
         {sale.orderStatus ? <p>Status: {ORDER_STATUS_LABEL[sale.orderStatus as keyof typeof ORDER_STATUS_LABEL] ?? sale.orderStatus}</p> : null}
         <hr />
         {items.map((it) => (

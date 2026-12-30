@@ -169,6 +169,7 @@ Indonesia, jarak inilah yang membuat pindah halaman terasa lama, bukan ukuran da
 - Pengaturan platform dan daftar paket (isian Super Admin) disimpan di memori dan langsung dibuang saat disimpan lewat
   menu Super Admin. Bila diubah langsung di database (mis. `psql`), perubahannya terbaca paling lama 1 menit kemudian.
 - **Data toko tidak disimpan di memori server**: stok, transaksi, pembayaran, dan pengguna selalu dibaca dari database.
+  Satu-satunya pengecualian adalah urutan produk terlaris di kasir (hanya daftar id, 10 menit).
 - Jawaban JSON dikompres gzip (`internal/server/compress.go`).
 - Koneksi database yang menganggur disimpan 30 menit, paling banyak 8 (batasnya tidak berubah).
 - Sinkron katalog topup (tiap 10 menit) mengirim 200 produk per perintah. Dulu satu perintah per produk sambil memegang
@@ -281,6 +282,22 @@ itu saja: penjualan kotor, diskon, bersih, laba kotor, metode bayar, 10 produk t
 
 Alamat harus `https` (http hanya untuk `localhost`). Tugas ini ikut mati bila `DISABLE_SUBSCRIPTION_JOBS=1`.
 Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
+
+### Kasir web
+
+- Daftar produk selalu berupa **grid** di semua jenis usaha. Tab **Terlaris** berisi 24 produk paling sering terjual
+  30 hari terakhir per toko. Hasilnya disimpan di memori 10 menit supaya membuka kasir tetap ringan.
+- Total dan tombol **Bayar** selalu terlihat. Di HP keranjang menjadi bilah di bawah layar.
+- Isian tengah mengikuti jenis usaha: meja dan nama (kafe), nomor polisi dan montir (bengkel), waktu selesai dan bayar
+  saat ambil (laundry), kapster dan nomor antrean (salon), resep dan kedaluwarsa (apotek), alamat kirim dan tempo (grosir).
+- QRIS bisa dicatat lewat GoPay, OVO, DANA, atau ShopeePay; kartu dan transfer lewat bank. Semuanya **boleh kosong**, dan
+  hanya catatan: tidak ada pemeriksaan ke bank atau dompet digital.
+- **Pesanan dari** (WhatsApp, GoFood, GrabFood, ShopeeFood) tampil setelah dinyalakan di Pengaturan › Aturan kasir.
+- Laporan merinci metode bayar per dompet/bank dan per asal pesanan.
+- Kolom baru di `sales`: `order_source`, `table_no`, `order_name`, `note`, `ready_at` (SQLite `0040_pos_notes.sql`, Postgres
+  `0011.sql`). Semuanya boleh kosong, ditambah otomatis saat server dinyalakan, dan data lama tidak diubah.
+- API `/api/v1` menerima isian baru secara opsional: `orderSource` (`WHATSAPP`, `GOFOOD`, `GRABFOOD`, `SHOPEEFOOD`), `tableNo`,
+  `orderName`, `note`, `readyAt` (`YYYY-MM-DDTHH:MM`, WIB), dan `orderStatus`. APK lama yang tidak mengirimnya tetap diterima.
 
 ## Jalankan
 

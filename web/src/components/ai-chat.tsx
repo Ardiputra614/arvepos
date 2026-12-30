@@ -133,7 +133,9 @@ export function AiChat({ mode, name = "Asisten", suggestions }: { mode: "app" | 
 
   // Di layar Kasir tombol dipindah ke atas supaya tidak menutupi tombol bayar.
   const raised = mode === "app" && /^\/(pos|queue|topup)(\/|$)/.test(pathname ?? "");
-  const pos = raised ? "bottom-24 md:bottom-auto md:top-4" : "bottom-4";
+  const onPos = mode === "app" && pathname === "/pos";
+  // Di kasir layar lebar tombol ini ada di bilah menu kiri, supaya tidak menutupi keranjang.
+  const pos = onPos ? "bottom-24 right-4 md:bottom-3 md:left-[10px] md:right-auto" : raised ? "bottom-24 md:bottom-auto md:top-4" : "bottom-4";
   const tips = suggestions ?? (mode === "public" ? ["Berapa harga paketnya?", "Cocok untuk usaha apa saja?", "Bisa dipakai offline?"] : ["Omzet hari ini berapa?", "Barang apa yang hampir habis?", "Cara mencetak struk?"]);
 
   return (
@@ -144,7 +146,7 @@ export function AiChat({ mode, name = "Asisten", suggestions }: { mode: "app" | 
           onClick={() => setOpen(true)}
           aria-label={mode === "public" ? "Tanya kami" : `Tanya ${title}`}
           title={mode === "public" ? "Tanya kami" : `Tanya ${title}`}
-          className={`fixed right-4 z-40 grid size-14 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/20 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand print:hidden ${pos}`}
+          className={`fixed ${onPos ? "" : "right-4"} z-40 grid size-14 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/20 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand print:hidden ${pos}`}
         >
           {/* Hanya ikon: tidak menutupi isi halaman. Nama asisten tetap terbaca lewat aria-label dan tooltip. */}
           <svg aria-hidden viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

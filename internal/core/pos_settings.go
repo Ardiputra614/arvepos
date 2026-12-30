@@ -36,6 +36,8 @@ type PosSettings struct {
 	PointMinRedeem     int  `json:"pointMinRedeem"`
 	// Batas diskon kasir tanpa persetujuan supervisor (persen dari subtotal setelah promo). nil = bawaan 10%.
 	CashierMaxDiscount *int `json:"cashierMaxDiscount"`
+	// OrderSources: asal pesanan yang tampil di kasir (lihat core.OrderSources). Kosong = baris "Pesanan dari" tidak tampil.
+	OrderSources []string `json:"orderSources"`
 }
 
 // CashierMax: batas diskon kasir (0–100%) tanpa persetujuan supervisor.
@@ -58,7 +60,7 @@ const (
 
 func DefaultPosSettings() PosSettings {
 	m := CashierMaxDiscountPercent
-	return PosSettings{PinVoid: true, PinDiscount: true, PointEarnEvery: DefaultPointEarnEvery, PointValue: DefaultPointValue, CashierMaxDiscount: &m}
+	return PosSettings{PinVoid: true, PinDiscount: true, PointEarnEvery: DefaultPointEarnEvery, PointValue: DefaultPointValue, CashierMaxDiscount: &m, OrderSources: []string{}}
 }
 
 var CashRoundingSteps = []int{0, 100, 500}
@@ -82,7 +84,19 @@ func ParsePosSettings(raw *string) PosSettings {
 	}
 	m := p.CashierMax()
 	p.CashierMaxDiscount = &m
+	p.OrderSources = knownSources(p.OrderSources)
 	return p
+}
+
+// knownSources: hanya asal pesanan yang dikenal, tanpa ganda, dengan urutan tetap.
+func knownSources(list []string) []string {
+	out := []string{}
+	for _, v := range OrderSources {
+		if contains(list, v) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func containsInt(xs []int, v int) bool {
@@ -135,6 +149,9 @@ func (s *Store) SavePosSettings(tenantID string, f interface {
 			}
 			*it.dst, changed = n, true
 		}
+	}
+	if v, has := f.Get("orderSources"); has {
+		cur.OrderSources, changed = knownSources(strings.Split(v, ",")), true
 	}
 	if v, has := f.Get("pointsEnabled"); has {
 		cur.PointsOff, changed = !(v == "on" || v == "true" || v == "1"), true
@@ -309,7 +326,11 @@ func (s *Store) VerifyUserPin(userID, pin string) error {
 		_, _ = s.DB.Exec(`UPDATE users SET pin_failed = ?, pin_locked_until = ? WHERE id = ?`, failed, lockAt, userID)
 		return BusinessError("PIN salah")
 	}
-	_, _ = s.DB.Exec(`UPDATE users SET pin_failed = 0, pin_locked_until = NULL WHERE id = ?`, userID)
+	// Hanya menulis bila perlu. Pemeriksaan ini juga jalan di dalam transaksi kasir: di SQLite, menulis lewat koneksi
+	// lain di saat itu menunggu kunci sampai 10 detik.
+	if failed > 0 || locked.Valid {
+		_, _ = s.DB.Exec(`UPDATE users SET pin_failed = 0, pin_locked_until = NULL WHERE id = ?`, userID)
+	}
 	return nil
 }
 

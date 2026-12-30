@@ -56,6 +56,8 @@ func init() {
 		var customers, rx []map[string]any
 		var promos []core.Promo
 		var supervisors []core.Supervisor
+		var topIDs []string
+		var extra core.PosExtra
 		var errProducts, errUnits error
 		// Bagian-bagian ini tidak saling bergantung, jadi dibaca bersamaan (lihat core.Par).
 		core.Par(func() {
@@ -105,7 +107,10 @@ func init() {
 			},
 			// Promo otomatis dan daftar supervisor (tanpa hash PIN).
 			func() { promos = s.store.Promos(u.TenantID) },
-			func() { supervisors = s.store.Supervisors(u.TenantID, false) })
+			func() { supervisors = s.store.Supervisors(u.TenantID, false) },
+			// Tab Terlaris dan isian khusus jenis usaha.
+			func() { topIDs = s.store.OftenSold(u.TenantID, p.Now) },
+			func() { extra = s.store.PosExtras(u, p.Now) })
 		if errProducts != nil {
 			return nil, errProducts
 		}
@@ -157,7 +162,8 @@ func init() {
 		return gin.H{"products": products, "optionGroups": opt, "productGroups": groups, "customers": customers, "queueTicket": queueTicket, "rxProductIds": rxIDs,
 			// Pengaturan kasir: pembulatan, stok minus, PIN supervisor.
 			"promos": promos, "pos": u.Pos, "supervisors": supervisors,
-			"cashierMaxDiscount": u.Pos.CashierMax()}, nil
+			"cashierMaxDiscount": u.Pos.CashierMax(),
+			"topIds":             topIDs, "expiry": extra.Expiry, "staff": extra.Staff, "tickets": extra.Tickets}, nil
 	})
 }
 

@@ -91,9 +91,8 @@ Sesi web dan token aplikasi tetap berlaku karena `SESSION_SECRET` dan tabel toke
 - Produk bisa dihapus (lunak): hilang dari daftar, kasir, dan katalog HP; riwayat penjualan tetap; SKU bisa dipakai lagi.
 - Kategori bisa diubah dan dihapus (produknya menjadi tanpa kategori).
 - Daftar produk diurutkan dari yang terbaru dan diberi nomor.
-- Kasir: pembayaran kartu/transfer wajib diisi bank dan referensi (web dan API). Transaksi **offline** dari HP tetap
-  diterima walau kosong. APK 1.5.14 masih menampilkan isian itu sebagai opsional; bila dikosongkan saat online, server
-  menolak dengan pesan yang jelas dan kasir cukup mengisinya.
+- Kasir: bank dan referensi untuk kartu/transfer **boleh kosong** (web dan API) sejak migrasi `0040_pos_notes` /
+  `0011.sql`. Sebelumnya wajib. APK lama yang masih mewajibkannya tetap jalan.
 - Upload gambar: memperbaiki tombol upload di web yang diam tanpa hasil, gambar diperkecil sebelum ke Cloudinary,
   dan thumbnail memakai versi kecil Cloudinary.
 

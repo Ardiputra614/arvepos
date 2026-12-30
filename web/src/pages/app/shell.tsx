@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect } from "react";
 import { useStillValid, validUntilText } from "@/lib/payment-expiry";
-import { Outlet } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import Link from "next/link";
 import { formatDate, formatRupiah } from "@/lib/format";
 import { SEAT_LOCKED_MESSAGE } from "@/lib/subscription";
 import { logout } from "@/app/actions/auth";
 import { ROLE_LABEL, can, type Role } from "@/lib/roles";
-import { Nav, type NavItem } from "@/components/nav";
+import { Nav, NavRail, type NavItem } from "@/components/nav";
 import { menuFor } from "@/lib/menu";
 import { isQueueOnly } from "@/lib/business-types";
 import { SidebarShell } from "@/components/sidebar-shell";
@@ -77,6 +77,8 @@ function Shell({ data }: { data: ShellData }) {
   const payStillValid = useStillValid(pendingPay?.expiresAt);
   const items: NavItem[] = menuFor(user.role as Role, user.businessType, { queue: data.queueEnabled, features: user.features as never, topup: data.topupEnabled }).map(({ key, href, label }) => ({ key, href, label }));
   const now = new Date(data.now);
+  // Kasir memakai seluruh layar: menu kiri menjadi bilah ringkas, dan di layar lebar hanya daftar barang dan keranjang yang bergulir.
+  const onPos = useLocation().pathname === "/pos" && !user.locked;
   const daysLeft = (d: Date) => Math.max(0, Math.ceil((d.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)));
   const trialEnd = access?.trialEndsAt ? new Date(access.trialEndsAt) : null;
   const endsAt = access?.endsAt ? new Date(access.endsAt) : null;
@@ -94,6 +96,7 @@ function Shell({ data }: { data: ShellData }) {
 
   return (
     <SidebarShell
+      rail={onPos ? (openMenu) => <NavRail items={items} onMore={openMenu} /> : undefined}
       title={user.tenantName}
       initialCollapsed={initialCollapsed}
       sidebar={
@@ -158,7 +161,7 @@ function Shell({ data }: { data: ShellData }) {
         </>
       }
     >
-      <main className="min-w-0 flex-1 p-4 md:p-8">
+      <main className={onPos ? "min-w-0 flex-1 p-3 pb-24 lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden lg:p-0 lg:[&>.mb-5]:mx-4 lg:[&>.mb-5]:mb-0 lg:[&>.mb-5]:mt-3 lg:[&>.mb-5]:shrink-0" : "min-w-0 flex-1 p-4 md:p-8"}>
         {user.locked ? (
           <div className="mx-auto max-w-2xl space-y-5">
             <h1 className="text-xl font-bold tracking-tight">Akun ini di luar batas paket</h1>
