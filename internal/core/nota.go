@@ -118,6 +118,29 @@ func BuildNota(r *ReceiptData, kind string) [][]string {
 	if r.DeliveryAddress != "" {
 		addr = r.DeliveryAddress
 	}
+	// Surat jalan satu kiriman: penerima, tanggal antar, sopir, dan "Kiriman 1 dari 2".
+	driver, trip := "", ""
+	date := "Tanggal: " + r.DateText
+	var foot []string
+	if v := r.Delivery; delivery && v != nil {
+		if v.Recipient != "" && v.Recipient != cust {
+			if r.Customer == nil {
+				cust = v.Recipient
+			} else {
+				cust = notaCut(cust, 22) + " / " + v.Recipient
+			}
+		}
+		if v.Phone != "" {
+			phone = v.Phone
+		}
+		if v.Date != "" {
+			date = "Tanggal antar: " + v.Date
+		}
+		driver, trip = v.Driver, v.Trip
+		if v.Note != "" {
+			foot = wrapText("Catatan: "+v.Note, 44)
+		}
+	}
 	type row struct{ no, name, qty, price, sub string }
 	rows := []row{}
 	for i, it := range r.Items {
@@ -143,7 +166,7 @@ func BuildNota(r *ReceiptData, kind string) [][]string {
 		if shopPhone != "" {
 			tel = "Telp " + shopPhone
 		}
-		add(two(tel, "Tanggal: "+r.DateText))
+		add(two(tel, date))
 		add(line)
 		add(two("Kepada: "+notaCut(cust, 40), "Kasir: "+notaCut(r.Cashier, 20)))
 		a := wrapText(addr, 60)
@@ -157,6 +180,9 @@ func BuildNota(r *ReceiptData, kind string) [][]string {
 		hal := ""
 		if pages > 1 {
 			hal = "Hal " + itoa(p+1) + "/" + itoa(pages)
+		}
+		if trip != "" {
+			hal = strings.TrimSpace(trip + "  " + hal)
 		}
 		add(two("Alamat: "+a1, hal))
 		tp := ""
@@ -209,6 +235,9 @@ func BuildNota(r *ReceiptData, kind string) [][]string {
 			if r.Tax > 0 {
 				right = append(right, [2]string{"Pajak", FormatMoney(float64(r.Tax))})
 			}
+			if r.DeliveryFee > 0 {
+				right = append(right, [2]string{"Ongkir", FormatMoney(float64(r.DeliveryFee))})
+			}
 			right = append(right, [2]string{"TOTAL", FormatMoney(float64(r.Total))})
 			if r.Credit > 0 {
 				if r.Paid > 0 {
@@ -229,13 +258,19 @@ func BuildNota(r *ReceiptData, kind string) [][]string {
 			}
 		} else if last && delivery {
 			left = append(left, "Barang diterima dalam keadaan baik dan jumlah sesuai.")
+			left = append(left, foot...)
 		} else {
 			left = append(left, "Bersambung ke halaman berikutnya...")
 		}
 		for len(right) > 6 { // paling banyak 6 baris jumlah: buang rincian paling atas
 			right = right[1:]
 		}
-		for i := 0; i < 6; i++ {
+		// Surat jalan tidak punya baris jumlah, jadi bloknya lebih pendek supaya baris nama sopir muat di lembar 33 baris.
+		totals := 6
+		if delivery {
+			totals = 4
+		}
+		for i := 0; i < totals; i++ {
 			lt, rt := "", ""
 			if i < len(left) {
 				lt = left[i]
@@ -254,7 +289,11 @@ func BuildNota(r *ReceiptData, kind string) [][]string {
 		add("")
 		add("")
 		if delivery {
-			add(padR("(.................)", 27) + padR("(.................)", 27) + "(.................)")
+			name := "................."
+			if n := notaCut(driver, 21); n != "" {
+				name = n
+			}
+			add(padR("(.................)", 27) + padR("("+name+")", 27) + "(.................)")
 		} else {
 			add(padR("(.................)", 54) + "(.................)")
 		}

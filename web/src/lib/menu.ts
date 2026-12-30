@@ -20,6 +20,8 @@ export const MENU: { key: string; href: string; label: string; permission: Permi
   { key: "notifications", href: "/notifications", label: "Notifikasi", permission: "dashboard.view" },
   { key: "pos", href: "/pos", label: "Kasir", permission: "pos.use" },
   { key: "sales", href: "/sales", label: "Penjualan", permission: "sales.view" },
+  // Hanya web dulu: aplikasi HP belum punya layarnya, jadi tidak ada di MenuFor (server). Gudang juga boleh (lihat menuFor).
+  { key: "deliveries", href: "/pengiriman", label: "Pengiriman", permission: "sales.view" },
   { key: "receivables", href: "/receivables", label: "Piutang", permission: "sales.view" },
   { key: "reports", href: "/reports", label: "Laporan", permission: "dashboard.view" },
   { key: "products", href: "/products", label: "Produk", permission: "products.view" },
@@ -43,7 +45,7 @@ export function menuFor(role: string, businessType: string, opts: { queue?: bool
   const terms = termsFor(businessType);
   const items = MENU.filter((m) => {
     // Kasir boleh atur stok bila Owner menyalakannya (sama dengan core.UserCan di server).
-    if (!can(role, m.permission) && !(m.permission === "stock.manage" && role === "CASHIER" && features.cashierStock)) return false;
+    if (!can(role, m.permission) && !(m.key === "deliveries" && can(role, "stock.manage")) && !(m.permission === "stock.manage" && role === "CASHIER" && features.cashierStock)) return false;
     // Bahan & Produksi mengikuti fitur "bahan baku" (bisa dinyalakan sendiri di Pengaturan).
     if (m.key === "materials") return features.materials;
     return isMenuVisible(businessType, m.href);

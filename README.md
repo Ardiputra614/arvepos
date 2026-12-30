@@ -289,7 +289,7 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
   30 hari terakhir per toko. Hasilnya disimpan di memori 10 menit supaya membuka kasir tetap ringan.
 - Total dan tombol **Bayar** selalu terlihat. Di HP keranjang menjadi bilah di bawah layar.
 - Isian tengah mengikuti jenis usaha: meja dan nama (kafe), nomor polisi dan montir (bengkel), waktu selesai dan bayar
-  saat ambil (laundry), kapster dan nomor antrean (salon), resep dan kedaluwarsa (apotek), alamat kirim dan tempo (grosir).
+  saat ambil (laundry), kapster dan nomor antrean (salon), resep dan kedaluwarsa (apotek), pengiriman dan tempo (grosir).
 - QRIS bisa dicatat lewat GoPay, OVO, DANA, atau ShopeePay; kartu dan transfer lewat bank. Semuanya **boleh kosong**, dan
   hanya catatan: tidak ada pemeriksaan ke bank atau dompet digital.
 - **Pesanan dari** (WhatsApp, GoFood, GrabFood, ShopeeFood) tampil setelah dinyalakan di Pengaturan › Aturan kasir.
@@ -298,6 +298,24 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
   `0011.sql`). Semuanya boleh kosong, ditambah otomatis saat server dinyalakan, dan data lama tidak diubah.
 - API `/api/v1` menerima isian baru secara opsional: `orderSource` (`WHATSAPP`, `GOFOOD`, `GRABFOOD`, `SHOPEEFOOD`), `tableNo`,
   `orderName`, `note`, `readyAt` (`YYYY-MM-DDTHH:MM`, WIB), dan `orderStatus`. APK lama yang tidak mengirimnya tetap diterima.
+
+### Pengiriman barang
+
+- Di kasir (toko grosir/bangunan, atau lewat **+ Kirim** di jenis usaha lain) pilih **Diantar**, lalu isi alamat, ongkir,
+  tanggal antar, sopir, penerima, dan HP-nya. Hanya alamat yang wajib.
+- **Ongkir** ditambahkan ke total setelah diskon dan pajak, tidak menghasilkan poin, dan tidak ikut dikembalikan saat retur.
+  Laba kotor di Laporan tidak menghitung ongkir; jumlahnya tampil di bawah Omzet.
+- Menu **Pengiriman** (`/pengiriman`) berisi antaran hari ini (termasuk yang terlambat dan tanpa tanggal), yang nanti, dan yang
+  sudah sampai. Status: belum dikirim, di jalan, sampai, dan bisa mundur satu langkah bila salah tekan.
+- **Kirim sebagian** memecah kiriman yang belum berangkat menjadi dua, jadi jumlah semua kiriman selalu sama dengan notanya. Tiap
+  kiriman punya surat jalan sendiri tanpa harga.
+- Kasir dan staf gudang boleh mengurus pengiriman. Gudang tidak melihat nota dan sisa tagihan.
+- Nota yang dibatalkan ikut membatalkan kirimannya. Retur memotong kiriman yang belum berangkat.
+- Tabel `deliveries` dan `delivery_items` serta kolom `sales.delivery_fee` (SQLite `0041_deliveries.sql`, Postgres `0012.sql`)
+  dibuat otomatis saat server dinyalakan. Data lama tidak diubah.
+- API `/api/v1/sales` menerima `deliveryFee`, `deliveryDate` (`YYYY-MM-DD`), `deliveryDriver`, `deliveryRecipient`, `deliveryPhone`,
+  dan `deliveryNote`, semuanya opsional. APK lama yang hanya mengirim `deliveryAddress` tetap tercatat sebagai kiriman tanpa
+  tanggal. Halaman Pengiriman baru ada di web.
 
 ## Jalankan
 

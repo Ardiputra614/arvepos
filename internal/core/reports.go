@@ -349,6 +349,7 @@ type SalesReport struct {
 	ByMethod []MethodCount `json:"byMethod"`
 	// BySource: asal pesanan (GoFood, WhatsApp, dst.); kosong bila semua penjualan di toko.
 	BySource    []NamedCount   `json:"bySource,omitempty"`
+	DeliveryFee int64          `json:"deliveryFee,omitempty"` // ongkir yang ikut di omzet
 	ByCashier   []CashierCount `json:"byCashier"`
 	TopProducts []TopProduct   `json:"topProducts"`
 }
@@ -428,14 +429,15 @@ func (s *Store) SalesReport(tenantID string, r Range, groupBy, cashierID, method
 		}
 	}, func() {
 		if rows, err := s.DB.Query(`SELECT CASE WHEN sales.credit_amount > 0 THEN 'TEMPO' ELSE sales.payment_method END, coalesce(sales.payment_bank, ''), coalesce(sales.order_source, ''),
-			count(*), coalesce(sum(sales.total), 0) FROM sales WHERE `+paid+` GROUP BY 1, 2, 3 ORDER BY 5 DESC`, inArgs...); err == nil {
+			count(*), coalesce(sum(sales.total), 0), coalesce(sum(sales.delivery_fee), 0) FROM sales WHERE `+paid+` GROUP BY 1, 2, 3 ORDER BY 5 DESC`, inArgs...); err == nil {
 			idx, sources := map[string]int{}, []NamedCount{}
 			for rows.Next() {
 				var method, bank, source string
-				var n, total int64
-				if rows.Scan(&method, &bank, &source, &n, &total) != nil {
+				var n, total, fee int64
+				if rows.Scan(&method, &bank, &source, &n, &total, &fee) != nil {
 					continue
 				}
+				out.DeliveryFee += fee
 				i, ok := idx[method]
 				if !ok {
 					i = len(out.ByMethod)

@@ -75,12 +75,16 @@ type ReceiptData struct {
 	Due             int64         `json:"dueAmount,omitempty"`
 	DueDate         string        `json:"dueDate,omitempty"`
 	DeliveryAddress string        `json:"deliveryAddress,omitempty"`
+	DeliveryFee     int64         `json:"deliveryFee,omitempty"`
+	Delivery        *DeliveryNote `json:"-"` // surat jalan satu kiriman (deliveries.go)
 	// Promo: baris potongan promo (beli X gratis Y, minimal belanja) di bawah subtotal; Saved = total hemat pembeli
 	// termasuk harga promo dan tebus murah. Discount hanya diskon kasir + poin. Rounding = pembulatan tunai.
 	Promos   []ReceiptPromo `json:"promos,omitempty"`
 	Rounding int64          `json:"rounding,omitempty"`
 	Saved    int64          `json:"saved,omitempty"`
 }
+
+type DeliveryNote struct{ Driver, Recipient, Phone, Date, Trip, Note string }
 
 type ReceiptPromo struct {
 	Name   string `json:"name"`
@@ -272,6 +276,9 @@ func BuildReceipt(d ReceiptData, width int) []byte {
 	if d.Tax > 0 {
 		line(Row("Pajak", FormatMoney(float64(d.Tax)), cols))
 	}
+	if d.DeliveryFee > 0 {
+		line(Row("Ongkir", FormatMoney(float64(d.DeliveryFee)), cols))
+	}
 	if d.Rounding > 0 {
 		line(Row("Pembulatan", "-"+FormatMoney(float64(d.Rounding)), cols))
 	}
@@ -369,6 +376,9 @@ func ReceiptText(d ReceiptData, width int) string {
 	}
 	if d.Tax > 0 {
 		add(Row("Pajak", FormatMoney(float64(d.Tax)), cols))
+	}
+	if d.DeliveryFee > 0 {
+		add(Row("Ongkir", FormatMoney(float64(d.DeliveryFee)), cols))
 	}
 	if d.Rounding > 0 {
 		add(Row("Pembulatan", "-"+FormatMoney(float64(d.Rounding)), cols))

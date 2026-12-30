@@ -8,6 +8,7 @@ const PATHS: Record<string, string> = {
   kiosk: "M6 2h12v14H6zM9 6h6M9 10h6M10 16l-1 6h6l-1-6",
   "queue-report": "M3 3v18h18M7 16v-4M11 16V8M15 16v-6M19 16V5",
   sales: "M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2l-3 2-3-2-3 2-3-2-3 2zM8 8h8M8 12h8M8 16h5",
+  deliveries: "M2 6h12v11H2zM14 10h4l4 4v3h-8M7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M5 9.5h5",
   receivables: "M3 6h18v12H3zM3 10h18M7 15h4M16 3v3M8 3v3",
   reports: "M3 3v18h18M7 15l4-4 3 3 6-6M20 8v-.01",
   products: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",

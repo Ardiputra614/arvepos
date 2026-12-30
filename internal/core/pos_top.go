@@ -77,6 +77,7 @@ type PosExtra struct {
 	Expiry  map[string]string // apotek: produk → kedaluwarsa terdekat "MM/YY"
 	Staff   []string          // bengkel dan salon: daftar petugas dari pengaturan antrean
 	Tickets []PosTicket       // salon: nomor antrean hari ini yang belum dibayar
+	Drivers []string          // toko yang mengantar barang: sopir yang sering dipakai
 }
 
 // PosExtras: hanya membaca yang dipakai jenis usaha itu, jadi toko lain tidak menunggu query tambahan.
@@ -97,6 +98,8 @@ func (s *Store) PosExtras(u *CurrentUser, now time.Time) PosExtra {
 				x.Expiry[id] = time.Unix(at, 0).In(WIB).Format("01/06")
 			}
 		}
+	case "GROSIR", "RETAIL", "UMUM":
+		x.Drivers = s.Drivers(u.TenantID, now)
 	case "BENGKEL", "SALON":
 		t, err := s.Tenant(u.TenantID)
 		if err != nil || t == nil {

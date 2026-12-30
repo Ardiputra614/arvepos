@@ -283,7 +283,16 @@ func (s *Server) webReceipt(c *gin.Context) {
 		c.String(401, "Sesi berakhir, silakan login kembali.")
 		return
 	}
-	d, err := s.store.ReceiptFor(u, c.Param("saleId"))
+	var d *core.ReceiptData
+	var err error
+	if id := c.Query("kiriman"); id != "" { // surat jalan satu kiriman
+		if d, err = s.store.DeliveryNoteFor(u, c.Param("saleId"), id); err == nil && d != nil {
+			writeNota(c, d, "surat-jalan")
+			return
+		}
+	} else {
+		d, err = s.store.ReceiptFor(u, c.Param("saleId"))
+	}
 	if err != nil || d == nil {
 		c.String(404, "Struk tidak ditemukan")
 		return

@@ -125,6 +125,7 @@ const routeTree = [
           { path: "/sales", element: L(() => import("@/pages/app/sales")) },
           { path: "/sales/:id", element: L(() => import("@/pages/app/sale")) },
           { path: "/receivables", element: L(() => import("@/pages/app/receivables")) },
+          { path: "/pengiriman", element: L(() => import("@/pages/app/deliveries")) },
           { path: "/purchases", element: L(() => import("@/pages/app/purchases")) },
           { path: "/promos", element: L(() => import("@/pages/app/promos")) },
           { path: "/purchases/:id", element: L(() => import("@/pages/app/purchase")) },

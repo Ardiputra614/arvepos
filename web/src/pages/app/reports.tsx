@@ -22,6 +22,7 @@ type Report = {
   range: { label: string };
   summary: Sums & { averageTicket: number; refunds: number; refundCount: number; netRevenue: number; voidCount: number; voidTotal: number };
   periods: (Sums & { period: string })[];
+  deliveryFee?: number;
   byMethod: { method: string; count: number; total: number; channels?: Named[] }[];
   bySource?: Named[];
   byCashier: { cashierId: string; name: string; count: number; total: number }[];
@@ -40,7 +41,7 @@ export default function ReportsPage() {
   const query = new URLSearchParams({ preset: range.preset, from: range.from, to: range.to, group: groupBy, ...(method ? { method } : {}), ...(cashierId ? { cashier: cashierId } : {}) });
   const maxPeriod = Math.max(1, ...r.periods.map((p) => p.total));
   const cards = [
-    { label: "Omzet", value: formatRupiah(r.summary.total), note: `${r.summary.count} transaksi` },
+    { label: "Omzet", value: formatRupiah(r.summary.total), note: `${r.summary.count} transaksi${r.deliveryFee ? ` · termasuk ongkir ${formatRupiah(r.deliveryFee)}` : ""}` },
     { label: "Laba kotor", value: formatRupiah(r.summary.grossProfit), note: r.summary.refunds ? `omzet bersih − HPP ${formatRupiah(r.summary.cogs)} (setelah retur)` : `HPP ${formatRupiah(r.summary.cogs)}` },
     { label: "Rata-rata per transaksi", value: formatRupiah(r.summary.averageTicket), note: `Diskon ${formatRupiah(r.summary.discount)}` },
     { label: "Retur", value: formatRupiah(r.summary.refunds), note: `${r.summary.refundCount} retur · omzet bersih ${formatRupiah(r.summary.netRevenue)}` },

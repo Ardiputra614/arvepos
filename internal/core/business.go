@@ -28,15 +28,15 @@ type BusinessProfile struct {
 
 var BusinessTypeInfo = map[string]BusinessProfile{
 	"UMUM":    {"Lainnya / Umum (semua fitur)", "Semua menu tampil. Pilih ini bila jenis usahamu tidak ada di daftar.", []string{"/rx"}, "PRODUCT"},
-	"APOTEK":  {"Apotek / toko obat", "Obat dengan nomor batch dan tanggal kedaluwarsa (yang paling dulu kedaluwarsa keluar dulu), golongan obat, dan buku resep. Menu bahan baku disembunyikan.", []string{"/materials"}, "PRODUCT"},
+	"APOTEK":  {"Apotek / toko obat", "Obat dengan nomor batch dan tanggal kedaluwarsa (yang paling dulu kedaluwarsa keluar dulu), golongan obat, dan buku resep. Menu bahan baku disembunyikan.", []string{"/pengiriman", "/materials"}, "PRODUCT"},
 	"RETAIL":  {"Retail / toko kelontong", "Jual barang per satuan. Menu bahan baku dan produksi disembunyikan.", []string{"/materials", "/rx"}, "PRODUCT"},
 	"GROSIR":  {"Grosir / distributor", "Barang dalam jumlah besar dengan harga member dan grosir. Menu bahan baku disembunyikan.", []string{"/materials", "/rx"}, "PRODUCT"},
-	"CAFE":    {"Kafe / restoran", "Menu dibuat dari resep dan bahan baku, jadi menu Bahan & Produksi tetap tampil.", []string{"/rx"}, "PRODUCT"},
-	"LAUNDRY": {"Laundry", "Layanan cuci dan setrika, dihitung per kilo atau per potong. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/materials", "/expiry", "/rx"}, "SERVICE"},
-	"BENGKEL": {"Bengkel / jasa servis", "Jasa servis dan suku cadang. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/materials", "/expiry", "/rx"}, "SERVICE"},
-	"SALON":   {"Barbershop / salon", "Layanan potong rambut, perawatan, dan produk. Antrean walk-in dengan pilihan kapster aktif otomatis. Menu bahan baku disembunyikan.", []string{"/materials", "/expiry", "/rx"}, "SERVICE"},
+	"CAFE":    {"Kafe / restoran", "Menu dibuat dari resep dan bahan baku, jadi menu Bahan & Produksi tetap tampil.", []string{"/pengiriman", "/rx"}, "PRODUCT"},
+	"LAUNDRY": {"Laundry", "Layanan cuci dan setrika, dihitung per kilo atau per potong. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/pengiriman", "/materials", "/expiry", "/rx"}, "SERVICE"},
+	"BENGKEL": {"Bengkel / jasa servis", "Jasa servis dan suku cadang. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.", []string{"/pengiriman", "/materials", "/expiry", "/rx"}, "SERVICE"},
+	"SALON":   {"Barbershop / salon", "Layanan potong rambut, perawatan, dan produk. Antrean walk-in dengan pilihan kapster aktif otomatis. Menu bahan baku disembunyikan.", []string{"/pengiriman", "/materials", "/expiry", "/rx"}, "SERVICE"},
 	"ANTREAN": {"Layanan antrean saja (lama)", "Tanpa kasir dan stok. Nomor antrean per layanan (A, B, C), loket, layar TV bersuara, kios ambil nomor, QR, dan laporan waktu tunggu.",
-		[]string{"/pos", "/sales", "/receivables", "/reports", "/products", "/categories", "/stock", "/materials", "/operations", "/customers", "/purchases", "/expiry", "/rx"}, "SERVICE"},
+		[]string{"/pengiriman", "/pos", "/sales", "/receivables", "/reports", "/products", "/categories", "/stock", "/materials", "/operations", "/customers", "/purchases", "/expiry", "/rx"}, "SERVICE"},
 }
 
 func IsBusinessType(v string) bool { _, ok := BusinessTypeInfo[v]; return ok }
