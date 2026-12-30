@@ -32,15 +32,15 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 	}
 	var number, cashierID, method, status string
 	var customerID, plate, worker, bank, ref, orderStatus, dine, source, table, orderName, note *string
-	var subtotal, discount, tax, service, total, paid, change, created, credit, due, promoDiscount, rounding int64
+	var subtotal, discount, tax, service, total, paid, change, created, credit, due, promoDiscount, rounding, fee int64
 	var dueAt, readyAt *int64
 	var delivery *string
 	err := s.DB.QueryRow(`SELECT number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change, payment_method, payment_bank,
 		payment_ref, status, order_status, dine_option, vehicle_plate, service_worker, created_at, credit_amount, due_amount, due_at, delivery_address,
-		promo_discount, rounding, order_source, table_no, order_name, note, ready_at FROM sales WHERE id = ? AND tenant_id = ?`, saleID, actor.TenantID).
+		promo_discount, rounding, order_source, table_no, order_name, note, ready_at, delivery_fee FROM sales WHERE id = ? AND tenant_id = ?`, saleID, actor.TenantID).
 		Scan(&number, &cashierID, &customerID, &subtotal, &discount, &tax, &service, &total, &paid, &change, &method, &bank, &ref, &status, &orderStatus,
 			&dine, &plate, &worker, &created, &credit, &due, &dueAt, &delivery, &promoDiscount, &rounding,
-			&source, &table, &orderName, &note, &readyAt)
+			&source, &table, &orderName, &note, &readyAt, &fee)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -59,7 +59,7 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 	}
 	d := &ReceiptData{Number: number, DateText: FormatDateTime(createdAt), Cashier: cashierName, Subtotal: subtotal, Discount: max(0, discount-promoDiscount),
 		Tax: tax, Service: service, Total: total, Paid: paid, Change: change, Voided: status == "VOID", ExtraLines: []ExtraLine{}, Items: []ReceiptLine{},
-		Rounding: rounding}
+		Rounding: rounding, DeliveryFee: fee}
 	if prows, err := s.DB.Query(`SELECT name, kind, amount FROM sale_promos WHERE sale_id = ? ORDER BY rowid`, saleID); err == nil {
 		for prows.Next() {
 			var name, kind string
@@ -272,6 +272,9 @@ func (s *Store) VoidSale(actor *CurrentUser, saleID string) error {
 			now.Unix(), actor.TenantID, saleID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`UPDATE deliveries SET status = 'CANCELLED', updated_at = ? WHERE sale_id = ?`, now.Unix(), saleID); err != nil {
+			return err
+		}
 		return s.audit(tx, actor.TenantID, &actor.ID, "SALE_VOID", &saleID, "Batal "+number+" (total "+itoa(int(total))+")", now)
 	})
 	if err != nil {
@@ -369,9 +372,10 @@ func (s *Store) ReturnSale(actor *CurrentUser, saleID string, requested map[stri
 		if len(selected) == 0 {
 			return BusinessError("Pilih barang yang dikembalikan")
 		}
-		// Uang kembali tidak pernah melebihi sisa total nota (diskon, promo, dan pembulatan sudah memotong total).
+		// Uang kembali tidak pernah melebihi sisa total nota (diskon, promo, dan pembulatan sudah memotong total). Ongkir
+		// tidak ikut dikembalikan.
 		var saleTotal, alreadyReturned int64
-		_ = tx.QueryRow(`SELECT total FROM sales WHERE id = ?`, saleID).Scan(&saleTotal)
+		_ = tx.QueryRow(`SELECT total - delivery_fee FROM sales WHERE id = ?`, saleID).Scan(&saleTotal)
 		_ = tx.QueryRow(`SELECT coalesce(sum(amount), 0) FROM sale_returns WHERE sale_id = ?`, saleID).Scan(&alreadyReturned)
 		if left := max(0, saleTotal-alreadyReturned); amount > left {
 			amount = left
@@ -431,7 +435,7 @@ func (s *Store) ReturnSale(actor *CurrentUser, saleID string, requested map[stri
 				}
 			}
 		}
-		return nil
+		return trimPendingDeliveries(tx, saleID, now)
 	})
 	if err != nil {
 		return "", 0, asBusiness(err, "Retur gagal disimpan", "returnSale gagal")

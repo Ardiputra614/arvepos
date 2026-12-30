@@ -69,6 +69,14 @@ type CheckoutInput struct {
 	DueDate *string `json:"dueDate"`
 	// DeliveryAddress: alamat kirim untuk surat jalan (opsional).
 	DeliveryAddress *string `json:"deliveryAddress"`
+	// DeliveryFee: ongkir. Ditambahkan ke total setelah diskon dan pajak, tidak menghasilkan poin, dan tidak ikut diretur.
+	DeliveryFee float64 `json:"deliveryFee"`
+	// Rincian kiriman (lihat deliveries.go), semuanya opsional. Kiriman dicatat bila alamat, tanggal, atau sopir diisi.
+	DeliveryDate      *string `json:"deliveryDate"` // "YYYY-MM-DD" WIB
+	DeliveryDriver    *string `json:"deliveryDriver"`
+	DeliveryRecipient *string `json:"deliveryRecipient"`
+	DeliveryPhone     *string `json:"deliveryPhone"`
+	DeliveryNote      *string `json:"deliveryNote"`
 	// Resep dokter (apotek): nomor resep, nama dokter, nama pasien. Opsional; dicatat bila diisi.
 	RxNumber  *string `json:"rxNumber"`
 	RxDoctor  *string `json:"rxDoctor"`
@@ -172,8 +180,12 @@ func ValidateCheckout(in *CheckoutInput) error {
 			return BusinessError("Data resep maksimal 80 karakter per isian")
 		}
 	}
-	if utf8.RuneCountInString(trimPtr(in.DeliveryAddress)) > 200 {
-		return BusinessError("Alamat kirim maksimal 200 karakter")
+	if !isInt(in.DeliveryFee) || in.DeliveryFee < 0 || in.DeliveryFee > maxDeliveryFee {
+		return BusinessError("Ongkir tidak valid")
+	}
+	d := in.delivery()
+	if err := d.clean(); err != nil {
+		return err
 	}
 	if in.Credit && (in.CustomerID == nil || strings.TrimSpace(*in.CustomerID) == "") {
 		return BusinessError("Jual tempo wajib memilih pelanggan")
@@ -727,7 +739,7 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 			return BusinessError(b.Reason)
 		}
 		service, tax := ServiceAndTax(taxable, t.ServiceRate, t.TaxRate)
-		total := taxable + service + tax
+		total := taxable + service + tax + in.DeliveryFee
 		// Pembulatan tunai ke bawah (pengaturan toko); hanya tunai lunas.
 		var rounding float64
 		if in.PaymentMethod == "CASH" && !in.Credit {
@@ -765,7 +777,7 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		}
 		var earned float64
 		if hasCustomer && !pos.PointsOff {
-			earned = math.Floor(total / float64(pos.PointEarnEvery))
+			earned = math.Floor(max(0, total-in.DeliveryFee) / float64(pos.PointEarnEvery))
 		}
 		prefix := "INV-" + strings.ReplaceAll(DayKey(saleAt), "-", "") + "-"
 		var count int
@@ -817,13 +829,13 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		_, err = tx.Exec(`INSERT INTO sales (id, tenant_id, number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change,
 			points_earned, points_redeemed, customer_type, cogs, gross_profit, payment_method, payment_bank, payment_ref, status, order_status,
 			dine_option, client_ref, vehicle_plate, service_worker, created_at, credit_amount, due_amount, due_at, delivery_address, promo_discount, rounding, approved_by,
-			order_source, table_no, order_name, note, ready_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			order_source, table_no, order_name, note, ready_at, delivery_fee)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			saleID, actor.TenantID, number, actor.ID, custID, int64(subtotal), int64(discount+pointDiscount+promoDiscount), int64(tax), int64(service), int64(total),
 			int64(paid), int64(change), int64(earned), int64(pointsUsed), customerType, int64(JSRound(cogs)), int64(JSRound(total-cogs)),
 			in.PaymentMethod, bank, ref, orderStatus, dine, clientRef, plate, worker, saleAt.Unix(), int64(dueAmount), int64(dueAmount), dueAt, deliveryAddr,
 			int64(promoDiscount), int64(rounding), approvedBy,
-			nilIfEmpty(trimPtr(in.OrderSource)), nilIfEmpty(trimPtr(in.TableNo)), nilIfEmpty(trimPtr(in.OrderName)), nilIfEmpty(trimPtr(in.Note)), readyAt)
+			nilIfEmpty(trimPtr(in.OrderSource)), nilIfEmpty(trimPtr(in.TableNo)), nilIfEmpty(trimPtr(in.OrderName)), nilIfEmpty(trimPtr(in.Note)), readyAt, int64(in.DeliveryFee))
 		if err != nil {
 			return err
 		}
@@ -926,6 +938,14 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 			}
 			if _, err := tx.Exec(`INSERT INTO sale_items (id, sale_id, product_id, name, price, cost, cogs, qty, subtotal, custom_description, is_custom)
 				VALUES (?, ?, NULL, ?, ?, 0, 0, ?, ?, ?, 1)`, NewUUID(), saleID, c.Name, int64(c.Price), c.Qty, int64(JSRound(c.Price*c.Qty)), desc); err != nil {
+				return err
+			}
+		}
+		if d := in.delivery(); d.Address != "" || d.Date != "" || d.Driver != "" {
+			if d.Phone == "" && hasCustomer {
+				d.Phone = deref(customer.Phone)
+			}
+			if err := createDelivery(tx, actor.TenantID, saleID, d, now); err != nil {
 				return err
 			}
 		}

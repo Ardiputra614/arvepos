@@ -240,6 +240,25 @@ func init() {
 			}
 			return gin.H{"ok": "Pembayaran dicatat. Sisa piutang " + core.FormatRupiah(float64(left)) + "."}, nil
 		}),
+		"deliveries.status": perm("", false, func(s *Server, r *webReq) (any, error) {
+			msg, err := s.store.SetDeliveryStatus(r.U, r.F.Str("id"), r.F.Str("to"))
+			return okOrErr(msg, err)
+		}),
+		"deliveries.update": perm("", false, func(s *Server, r *webReq) (any, error) {
+			return okOrErr("Kiriman disimpan", s.store.UpdateDelivery(r.U, r.F.Str("id"), deliveryForm(r)))
+		}),
+		"deliveries.start": perm("", false, func(s *Server, r *webReq) (any, error) {
+			return okOrErr("Kiriman dibuat", s.store.StartDelivery(r.U, r.F.Str("saleId"), deliveryForm(r)))
+		}),
+		"deliveries.split": perm("", false, func(s *Server, r *webReq) (any, error) {
+			send := map[string]float64{}
+			for k := range r.F {
+				if id, ok := strings.CutPrefix(k, "qty_"); ok {
+					send[id] = core.JSNumberString(r.F.Str(k))
+				}
+			}
+			return okOrErr("Kiriman dibagi dua. Sisanya masuk kiriman berikutnya.", s.store.SplitDelivery(r.U, r.F.Str("id"), send, r.F.Str("restDate")))
+		}),
 		"purchases.create": perm(core.PermStockManage, false, func(s *Server, r *webReq) (any, error) {
 			var in core.PurchaseInput
 			if json.Unmarshal(r.ArgRaw(0), &in) != nil {
@@ -957,4 +976,8 @@ func webApproval(r *webReq) *core.Approval {
 		return nil
 	}
 	return &core.Approval{By: by, Pin: r.F.Str("approvalPin")}
+}
+
+func deliveryForm(r *webReq) core.DeliveryInput {
+	return core.DeliveryInput{Date: r.F.Str("date"), Driver: r.F.Str("driver"), Recipient: r.F.Str("recipient"), Phone: r.F.Str("phone"), Address: r.F.Str("address"), Note: r.F.Str("note")}
 }

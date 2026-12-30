@@ -26,9 +26,10 @@ func (s *Server) apiSaleDetail(c *gin.Context) {
 	var subtotal, discount, tax, service, total, paid, change, created, creditAmount, dueAmount int64
 	var dueAt *int64
 	var delivery *string
+	var deliveryFee int64
 	err := s.db.QueryRow(`SELECT number, status, payment_method, subtotal, discount, tax, service_charge, total, paid, change, customer_id, created_at, cashier_id,
-		credit_amount, due_amount, due_at, delivery_address FROM sales WHERE id = ? AND tenant_id = ?`, id, a.User.TenantID).
-		Scan(&number, &status, &method, &subtotal, &discount, &tax, &service, &total, &paid, &change, &customerID, &created, &cashier, &creditAmount, &dueAmount, &dueAt, &delivery)
+		credit_amount, due_amount, due_at, delivery_address, delivery_fee FROM sales WHERE id = ? AND tenant_id = ?`, id, a.User.TenantID).
+		Scan(&number, &status, &method, &subtotal, &discount, &tax, &service, &total, &paid, &change, &customerID, &created, &cashier, &creditAmount, &dueAmount, &dueAt, &delivery, &deliveryFee)
 	if err != nil || (a.User.Role == "CASHIER" && cashier != a.User.ID) {
 		apiError(c, 404, "not_found", "Penjualan tidak ditemukan.")
 		return
@@ -64,7 +65,7 @@ func (s *Server) apiSaleDetail(c *gin.Context) {
 	}
 	c.JSON(200, gin.H{"id": id, "number": number, "status": status, "paymentMethod": method, "subtotal": subtotal, "discount": discount,
 		"tax": tax, "serviceCharge": service, "total": total, "paid": paid, "change": change, "customerId": customerID, "createdAt": core.JSTime(time.Unix(created, 0)), "items": items,
-		"creditAmount": creditAmount, "dueAmount": dueAmount, "dueAt": dueText, "deliveryAddress": delivery, "canPayReceivable": dueAmount > 0 && status == "PAID" && core.Can(a.User.Role, core.PermPosUse)})
+		"creditAmount": creditAmount, "dueAmount": dueAmount, "dueAt": dueText, "deliveryAddress": delivery, "deliveryFee": deliveryFee, "canPayReceivable": dueAmount > 0 && status == "PAID" && core.Can(a.User.Role, core.PermPosUse)})
 }
 
 func paperWidth(raw string) int {

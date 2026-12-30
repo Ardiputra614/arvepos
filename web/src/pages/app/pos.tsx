@@ -11,7 +11,8 @@ type Data = {
   products: PosProduct[];
   optionGroups: PosOptionGroup[];
   productGroups: Record<string, string[]>;
-  customers: { id: string; name: string; customerType: string; points: number }[];
+  customers: { id: string; name: string; customerType: string; points: number; phone?: string | null; address?: string | null }[];
+  drivers?: string[];
   rxProductIds?: string[];
   queueTicket: { id: string; label: string; customerName: string | null; customerId: string | null; vehiclePlate: string | null; staff: string | null } | null;
   promos?: Promo[];
@@ -35,6 +36,7 @@ export default function PosPage() {
             topIds={d.topIds}
             expiry={d.expiry}
             staff={d.staff}
+            drivers={d.drivers}
             tickets={d.tickets}
             key={d.queueTicket?.id ?? "pos"}
             products={d.products}

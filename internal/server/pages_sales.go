@@ -62,6 +62,17 @@ func init() {
 		}
 		return gin.H{"items": items, "summary": sum, "status": status, "canPay": core.Can(p.U.Role, core.PermPosUse)}, nil
 	})
+	page("deliveries", func(p *pageCtx) (any, error) {
+		if !core.CanDeliver(p.U.Role) {
+			return nil, pageRedirect(core.HomeFor(p.U.Role))
+		}
+		filter := p.Q("status")
+		items, counts, drivers, err := p.s.store.Deliveries(p.U, filter, p.Q("q"), p.Q("driver"), p.Now)
+		if err != nil {
+			return nil, err
+		}
+		return gin.H{"items": items, "counts": counts, "drivers": drivers, "today": core.DayKey(p.Now)}, nil
+	})
 	page("sale", func(p *pageCtx) (any, error) {
 		if err := p.requirePerm(core.PermSalesView); err != nil {
 			return nil, err
@@ -70,10 +81,10 @@ func init() {
 		rows := st.Rows([]string{"id:s", "number:s", "cashierId:s", "customerId:s", "subtotal:n", "discount:n", "tax:n", "serviceCharge:n", "total:n", "paid:n", "change:n", "paymentMethod:s",
 			"status:s", "createdAt:t", "cogs:n", "grossProfit:n", "orderStatus:s", "vehiclePlate:s", "serviceWorker:s", "paymentBank:s", "paymentRef:s", "dineOption:s",
 			"pointsEarned:n", "pointsRedeemed:n", "customerType:s", "creditAmount:n", "dueAmount:n", "dueAt:t", "deliveryAddress:s", "promoDiscount:n", "rounding:n", "rxNumber:s", "rxDoctor:s", "rxPatient:s",
-			"orderSource:s", "tableNo:s", "orderName:s", "note:s", "readyAt:t"},
+			"orderSource:s", "tableNo:s", "orderName:s", "note:s", "readyAt:t", "deliveryFee:n"},
 			`SELECT id, number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change, payment_method, status, created_at, cogs, gross_profit, order_status,
 			vehicle_plate, service_worker, payment_bank, payment_ref, dine_option, points_earned, points_redeemed, customer_type, credit_amount, due_amount, due_at, delivery_address,
-			promo_discount, rounding, rx_number, rx_doctor, rx_patient, order_source, table_no, order_name, note, ready_at FROM sales WHERE id = ? AND tenant_id = ?`, p.Q("id"), u.TenantID)
+			promo_discount, rounding, rx_number, rx_doctor, rx_patient, order_source, table_no, order_name, note, ready_at, delivery_fee FROM sales WHERE id = ? AND tenant_id = ?`, p.Q("id"), u.TenantID)
 		if len(rows) == 0 {
 			return nil, pageRedirect("/404")
 		}
@@ -87,6 +98,7 @@ func init() {
 		var ticket any
 		var logo any
 		var supervisors []core.Supervisor
+		var deliveries []core.Delivery
 		tenant, _ := st.Tenant(u.TenantID)
 		// Transaksinya sudah dipastikan milik toko ini; rinciannya dibaca bersamaan (lihat core.Par).
 		core.Par(func() { receivable = st.ReceivablePayments(u.TenantID, id) }, func() {
@@ -121,7 +133,9 @@ func init() {
 		}, func() {
 			promos = st.Rows([]string{"name:s", "kind:s", "amount:n"}, `SELECT name, kind, amount FROM sale_promos WHERE sale_id = ? ORDER BY rowid`, id)
 		},
-			func() { supervisors = st.Supervisors(u.TenantID, false) })
+			func() { supervisors = st.Supervisors(u.TenantID, false) },
+			func() { deliveries = st.SaleDeliveries(u, id, p.Now) })
+		sale["deliveries"] = deliveries
 		sale["receivablePayments"], sale["batches"] = receivable, batches
 		var customer any
 		if len(custRows) > 0 {

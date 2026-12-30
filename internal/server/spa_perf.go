@@ -157,7 +157,7 @@ var spaRoutes = []string{
 	"/", "/harga", "/panduan", "/kontak", "/hapus-akun", "/penguji", "/panduan/:slug", "/privasi", "/syarat", "/refund", "/faq", "/unduh",
 	"/solusi/antrean", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email",
 	"/dashboard", "/categories", "/materials", "/notifications", "/operations", "/customers", "/users", "/audit",
-	"/stock", "/akun", "/notes", "/notes/:id", "/pos", "/sales", "/sales/:id", "/receivables", "/purchases", "/promos",
+	"/stock", "/akun", "/notes", "/notes/:id", "/pos", "/sales", "/sales/:id", "/receivables", "/pengiriman", "/purchases", "/promos",
 	"/purchases/:id", "/expiry", "/rx", "/queue", "/queue/report", "/queue/poster", "/queue/:id/print", "/queue/settings",
 	"/admin", "/admin/ai", "/admin/guide", "/admin/kontak", "/admin/penguji", "/admin/landing", "/admin/paket",
 	"/admin/sosmed", "/admin/whatsapp", "/admin/topup", "/admin/topup/produk", "/sosmed/upload", "/topup",

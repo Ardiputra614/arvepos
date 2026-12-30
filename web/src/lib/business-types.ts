@@ -33,7 +33,7 @@ export const BUSINESS_TYPE_INFO: Record<BusinessType, Profile> = {
   APOTEK: {
     label: "Apotek / toko obat",
     description: "Obat dengan nomor batch dan tanggal kedaluwarsa (yang paling dulu kedaluwarsa keluar dulu), golongan obat, dan buku resep. Menu bahan baku disembunyikan.",
-    hiddenMenu: ["/materials"],
+    hiddenMenu: ["/pengiriman", "/materials"],
     defaultProductType: "PRODUCT",
   },
   RETAIL: {
@@ -51,31 +51,31 @@ export const BUSINESS_TYPE_INFO: Record<BusinessType, Profile> = {
   CAFE: {
     label: "Kafe / restoran",
     description: "Menu dibuat dari resep dan bahan baku, jadi menu Bahan & Produksi tetap tampil.",
-    hiddenMenu: ["/rx"],
+    hiddenMenu: ["/pengiriman", "/rx"],
     defaultProductType: "PRODUCT",
   },
   LAUNDRY: {
     label: "Laundry",
     description: "Layanan cuci dan setrika, dihitung per kilo atau per potong. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.",
-    hiddenMenu: ["/materials", "/expiry", "/rx"],
+    hiddenMenu: ["/pengiriman", "/materials", "/expiry", "/rx"],
     defaultProductType: "SERVICE",
   },
   BENGKEL: {
     label: "Bengkel / jasa servis",
     description: "Jasa servis dan suku cadang. Produk baru otomatis berjenis Layanan. Menu bahan baku disembunyikan.",
-    hiddenMenu: ["/materials", "/expiry", "/rx"],
+    hiddenMenu: ["/pengiriman", "/materials", "/expiry", "/rx"],
     defaultProductType: "SERVICE",
   },
   SALON: {
     label: "Barbershop / salon",
     description: "Layanan potong rambut, perawatan, dan produk. Antrean walk-in dengan pilihan kapster aktif otomatis. Menu bahan baku disembunyikan.",
-    hiddenMenu: ["/materials", "/expiry", "/rx"],
+    hiddenMenu: ["/pengiriman", "/materials", "/expiry", "/rx"],
     defaultProductType: "SERVICE",
   },
   ANTREAN: {
     label: "Layanan antrean saja (lama)",
     description: "Tanpa kasir dan stok. Nomor antrean per layanan (A, B, C), loket, layar TV bersuara, kios ambil nomor, QR, dan laporan waktu tunggu.",
-    hiddenMenu: ["/pos", "/sales", "/receivables", "/reports", "/products", "/categories", "/stock", "/materials", "/operations", "/customers", "/purchases", "/expiry", "/rx"],
+    hiddenMenu: ["/pengiriman", "/pos", "/sales", "/receivables", "/reports", "/products", "/categories", "/stock", "/materials", "/operations", "/customers", "/purchases", "/expiry", "/rx"],
     defaultProductType: "SERVICE",
   },
 };

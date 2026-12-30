@@ -99,7 +99,7 @@ func init() {
 			func() { allGroups, _ = core.TenantProductGroupIDs(s.db, u.TenantID) },
 			func() { all, _ = core.ListOptionGroups(s.db, u.TenantID) },
 			func() {
-				customers = s.store.Rows([]string{"id:s", "name:s", "customerType:s", "points:n"}, `SELECT id, name, customer_type, points FROM customers WHERE tenant_id = ? ORDER BY name ASC`, u.TenantID)
+				customers = s.store.Rows([]string{"id:s", "name:s", "customerType:s", "points:n", "phone:s", "address:s"}, `SELECT id, name, customer_type, points, phone, address FROM customers WHERE tenant_id = ? ORDER BY name ASC`, u.TenantID)
 			},
 			// Produk yang hanya boleh diserahkan dengan resep (apotek): kasir diminta mengisi data resep.
 			func() {
@@ -163,7 +163,7 @@ func init() {
 			// Pengaturan kasir: pembulatan, stok minus, PIN supervisor.
 			"promos": promos, "pos": u.Pos, "supervisors": supervisors,
 			"cashierMaxDiscount": u.Pos.CashierMax(),
-			"topIds":             topIDs, "expiry": extra.Expiry, "staff": extra.Staff, "tickets": extra.Tickets}, nil
+			"topIds":             topIDs, "expiry": extra.Expiry, "staff": extra.Staff, "tickets": extra.Tickets, "drivers": extra.Drivers}, nil
 	})
 }
 

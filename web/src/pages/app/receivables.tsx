@@ -45,7 +45,7 @@ export default function ReceivablesPage() {
           </div>
           {items.length === 0 ? (
             <Card>
-              <Empty title={status === "paid" ? "Belum ada nota tempo yang lunas" : "Tidak ada piutang"}>Jual tempo dibuat dari Kasir: pilih pelanggan, lalu centang &quot;Jual tempo&quot;.</Empty>
+              <Empty title={status === "paid" ? "Belum ada nota tempo yang lunas" : "Tidak ada piutang"}>Jual tempo dibuat dari Kasir: pilih pelanggan, lalu pilih &quot;Tempo&quot;.</Empty>
             </Card>
           ) : (
             <ul className="space-y-3">

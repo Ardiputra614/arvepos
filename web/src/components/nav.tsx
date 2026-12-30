@@ -10,7 +10,7 @@ export type NavItem = { key: string; href: string; label: string };
 // Menu dikelompokkan supaya mudah dipindai. Kunci yang tidak terdaftar masuk kelompok "Lainnya".
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Platform", keys: ["admin", "plans", "landing", "contact-admin", "beta-admin", "guide-editor", "whatsapp", "topup-admin", "ai-admin", "social-upload"] },
-  { title: "Jualan", keys: ["dashboard", "pos", "topup", "queue", "shift", "sales", "receivables", "rx", "reports", "queue-report"] },
+  { title: "Jualan", keys: ["dashboard", "pos", "topup", "queue", "shift", "sales", "deliveries", "receivables", "rx", "reports", "queue-report"] },
   { title: "Barang", keys: ["products", "categories", "stock", "purchases", "expiry", "materials"] },
   { title: "Bisnis", keys: ["operations", "customers", "users", "audit", "settings", "subscription", "stores"] },
   { title: "Catatan & bantuan", keys: ["notes", "notifications", "guide"] },
@@ -71,7 +71,7 @@ export function Nav({ items, queueOnly = false }: { items: NavItem[]; queueOnly?
 }
 
 // Bilah ringkas di kasir: menu yang paling sering dibuka, sisanya lewat "Lainnya".
-const RAIL: [key: string, label: string][] = [["pos", "Kasir"], ["queue", "Antrean"], ["sales", "Penjualan"], ["products", "Barang"], ["customers", "Pelanggan"], ["reports", "Laporan"], ["shift", "Shift"]];
+const RAIL: [key: string, label: string][] = [["pos", "Kasir"], ["queue", "Antrean"], ["sales", "Penjualan"], ["deliveries", "Kirim"], ["products", "Barang"], ["customers", "Pelanggan"], ["reports", "Laporan"], ["shift", "Shift"]];
 
 export function NavRail({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
   const pathname = usePathname();

@@ -111,6 +111,9 @@ func (s *Store) ExportCSV(u *CurrentUser, kind string, q func(string) string, no
 		for _, x := range rep.BySource {
 			rows = append(rows, []any{"Pesanan " + x.Name, x.Count, "", "", "", x.Total, "", "", ""})
 		}
+		if rep.DeliveryFee > 0 {
+			rows = append(rows, []any{"Ongkir (sudah termasuk omzet)", "", "", "", "", rep.DeliveryFee, "", "", ""})
+		}
 		return "laporan-" + r.From + "_" + r.To + ".csv", ToCSV([]string{"Periode", "Transaksi", "Subtotal", "Diskon", "Pajak", "Omzet", "Retur", "HPP bersih", "Laba kotor"}, rows)
 	case "queue":
 		r := QueueRangeOf(q("range"), q("from"), q("to"), now)
@@ -149,7 +152,7 @@ func (s *Store) ExportCSV(u *CurrentUser, kind string, q func(string) string, no
 		}
 		rows := [][]any{}
 		rs, err := s.DB.Query(`SELECT s.number, s.created_at, us.name, c.name, s.subtotal, s.discount, s.tax, s.total, s.payment_method, s.payment_bank, s.payment_ref,
-			s.status, s.cogs, s.gross_profit, s.order_source, s.table_no, s.order_name, s.note FROM sales s JOIN users us ON us.id = s.cashier_id LEFT JOIN customers c ON c.id = s.customer_id
+			s.status, s.cogs, s.gross_profit, s.order_source, s.table_no, s.order_name, s.note, s.delivery_fee FROM sales s JOIN users us ON us.id = s.cashier_id LEFT JOIN customers c ON c.id = s.customer_id
 			WHERE `+where+` ORDER BY s.created_at DESC`, args...)
 		if err == nil {
 			defer rs.Close()
@@ -157,8 +160,8 @@ func (s *Store) ExportCSV(u *CurrentUser, kind string, q func(string) string, no
 				var num, cashier, method, status string
 				var cust, bank, ref, source, table, orderName, note sql.NullString
 				var created int64
-				var sub, disc, tax, total, cogs, gp float64
-				if rs.Scan(&num, &created, &cashier, &cust, &sub, &disc, &tax, &total, &method, &bank, &ref, &status, &cogs, &gp, &source, &table, &orderName, &note) != nil {
+				var sub, disc, tax, total, cogs, gp, fee float64
+				if rs.Scan(&num, &created, &cashier, &cust, &sub, &disc, &tax, &total, &method, &bank, &ref, &status, &cogs, &gp, &source, &table, &orderName, &note, &fee) != nil {
 					continue
 				}
 				var c1, c2 any = "", ""
@@ -166,11 +169,11 @@ func (s *Store) ExportCSV(u *CurrentUser, kind string, q func(string) string, no
 					c1, c2 = CSVNum(cogs), CSVNum(gp)
 				}
 				rows = append(rows, []any{num, time.Unix(created, 0), cashier, cust.String, CSVNum(sub), CSVNum(disc), CSVNum(tax), CSVNum(total), method, bank.String, ref.String, status, c1, c2,
-					OrderSourceLabel[source.String], table.String, orderName.String, note.String})
+					OrderSourceLabel[source.String], table.String, orderName.String, note.String, CSVNum(fee)})
 			}
 		}
 		return "penjualan-" + stamp + ".csv", ToCSV([]string{"Nomor", "Tanggal", "Kasir", "Pelanggan", "Subtotal", "Diskon", "Pajak", "Total", "Metode", "Bank", "Referensi", "Status", "HPP", "Laba kotor",
-			"Pesanan dari", "Meja", "Atas nama", "Catatan"}, rows)
+			"Pesanan dari", "Meja", "Atas nama", "Catatan", "Ongkir"}, rows)
 	case "products":
 		rows := [][]any{}
 		rs, err := s.DB.Query(`SELECT p.sku, p.barcode, p.name, c.name, p.product_type, p.unit, p.price, p.member_price, p.wholesale_price, p.cost, p.stock, p.active

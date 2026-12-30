@@ -14,6 +14,7 @@ import { SendReceiptWa } from "@/components/wa-widgets";
 import { Button, PageHeader } from "@/components/ui";
 import { statusLabel, ticketLabel } from "@/lib/queue-shared";
 import { ActionForm } from "@/components/action-form";
+import { DeliveryCard, StartDelivery } from "@/components/delivery-card";
 import { NotaButtons } from "@/components/nota-buttons";
 import { ReceivablePayForm } from "@/components/receivable-pay";
 import { updateOrderStatus, updateServiceInfo } from "@/app/actions/sales";
@@ -133,7 +134,13 @@ export default function SaleDetailPage() {
           </ul>
         </details>
       ) : null}
-      {sale.deliveryAddress ? <p className="mb-4 max-w-3xl rounded-md border border-line bg-surface p-3 text-sm"><b>Alamat kirim:</b> {sale.deliveryAddress}</p> : null}
+      {(sale.deliveries ?? []).length > 0 ? (
+        <section className="mb-4 max-w-3xl space-y-3" aria-label="Pengiriman">
+          {sale.deliveries.map((x: any) => <DeliveryCard key={x.id} d={x} showSale={false} />)}
+        </section>
+      ) : !voided && !isNew && !["CAFE", "LAUNDRY", "SALON"].includes(user.businessType) && returnItems.length > 0 ? (
+        <StartDelivery saleId={sale.id} address={sale.deliveryAddress} phone={customer?.phone ?? null} />
+      ) : sale.deliveryAddress ? <p className="mb-4 max-w-3xl rounded-md border border-line bg-surface p-3 text-sm"><b>Alamat kirim:</b> {sale.deliveryAddress}</p> : null}
       {!voided ? <NotaButtons saleId={sale.id} /> : null}
 
       {canVoid && !voided && returnItems.length > 0 ? (
@@ -269,6 +276,12 @@ export default function SaleDetailPage() {
           <p className="flex justify-between">
             <span>Pajak</span>
             <span>{formatRupiah(sale.tax)}</span>
+          </p>
+        ) : null}
+        {sale.deliveryFee > 0 ? (
+          <p className="flex justify-between">
+            <span>Ongkir</span>
+            <span>{formatRupiah(sale.deliveryFee)}</span>
           </p>
         ) : null}
         <p className="flex justify-between font-bold">

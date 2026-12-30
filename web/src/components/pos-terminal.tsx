@@ -50,7 +50,7 @@ export type PosProduct = {
   variantAttrs?: VariantAttr[];
 };
 export type PosOptionGroup = { id: string; name: string; minSelect: number; maxSelect: number; items: { id: string; name: string; price: number }[] };
-type Customer = { id: string; name: string; customerType: string; points: number };
+type Customer = { id: string; name: string; customerType: string; points: number; phone?: string | null; address?: string | null };
 type Method = "CASH" | "QRIS" | "CARD" | "TRANSFER";
 type Line = { key: string; productId: string; options: string[]; qty: number; unit?: ProductUnit; promoId?: string };
 export type CustomItem = { name: string; description: string; price: number; qty: number };
@@ -62,6 +62,7 @@ const METHODS: [Method, string][] = [
   ["TRANSFER", "Transfer"],
 ];
 const TOP = "\u0000terlaris";
+const NO_SHIP = { address: "", date: "", driver: "", recipient: "", phone: "" };
 const PAGE_SIZE = 120; // kartu yang digambar sekaligus; toko dengan ribuan barang tetap ringan
 const angka = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
@@ -104,6 +105,7 @@ export function PosTerminal({
   topIds = [],
   expiry = {},
   staff = [],
+  drivers = [],
   tickets = [],
   header,
 }: {
@@ -113,6 +115,8 @@ export function PosTerminal({
   expiry?: Record<string, string>;
   /** Bengkel dan salon: petugas dari pengaturan antrean. */
   staff?: string[];
+  /** Sopir yang sering dipakai untuk mengantar barang. */
+  drivers?: string[];
   /** Salon: nomor antrean hari ini yang belum dibayar. */
   tickets?: Ticket[];
   /** Isi di atas daftar produk (pesanan berjalan). */
@@ -158,7 +162,9 @@ export function PosTerminal({
   // Jual tempo (piutang): wajib pilih pelanggan; "paid" menjadi uang muka (boleh 0).
   const [credit, setCredit] = useState(false);
   const [dueDate, setDueDate] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [ship, setShip] = useState(NO_SHIP);
+  const setShipField = (k: keyof typeof NO_SHIP) => (e: { target: { value: string } }) => { const v = e.target.value; setShip((x) => ({ ...x, [k]: v })); };
+  const [deliveryFee, setDeliveryFee] = useState(0);
   const [rxNumber, setRxNumber] = useState("");
   const [rxDoctor, setRxDoctor] = useState("");
   const [rxPatient, setRxPatient] = useState("");
@@ -246,7 +252,9 @@ export function PosTerminal({
   const taxable = afterPromo - disc - pointDiscount;
   const service = serviceRate > 0 ? Math.round((taxable * serviceRate) / 100) : 0;
   const tax = Math.round(((taxable + service) * taxRate) / 100);
-  const gross = taxable + service + tax;
+  // Ongkir masuk total setelah pajak, dan tidak menghasilkan poin (sama dengan server).
+  const fee = deliver ? deliveryFee : 0;
+  const gross = taxable + service + tax + fee;
   const rounding = method === "CASH" && !credit ? cashRounding(gross, pos?.cashRounding ?? 0) : 0;
   const total = gross - rounding;
   const saved = promo.applied.reduce((s, a) => s + a.amount, 0);
@@ -264,12 +272,14 @@ export function PosTerminal({
   const rowCount = validLines.length + customItems.length;
   const staleUnit = validLines.some((l) => l.unit && !byId.get(l.productId)?.units?.some((u) => u.id === l.unit?.id));
   const needsRx = validLines.some((l) => rxProductIds.includes(l.productId) || rxProductIds.includes(products.find((x) => x.id === l.productId)?.parentId ?? ""));
+  const shipMissing = deliver && !ship.address.trim();
   const rxMissing = needsRx && (!rxDoctor.trim() || !rxPatient.trim());
-  const canPay = promo.errors.length === 0 && !rxMissing && !staleUnit && cartCount > 0 && (credit ? !creditInvalid : method !== "CASH" || (cash !== null && cashPaid >= total));
+  const canPay = promo.errors.length === 0 && !rxMissing && !staleUnit && !shipMissing && cartCount > 0 && (credit ? !creditInvalid : method !== "CASH" || (cash !== null && cashPaid >= total));
   const payLater = credit && businessType === "LAUNDRY";
   // Alasan tombol Bayar belum bisa ditekan, tampil tepat di atasnya.
   const hint = cartCount === 0 || canPay ? ""
     : rxMissing ? "Isi nama pasien dan dokter dulu."
+    : shipMissing ? "Isi alamat kirim dulu."
     : credit && !customerId ? "Pilih pelanggan dulu."
     : credit && downPayment >= total ? "Uang muka harus kurang dari total."
     : !credit && method === "CASH" ? (cash === null || cashPaid === 0 ? "Ketuk uang diterima." : cashPaid < total ? `Uang kurang ${formatRupiah(total - cashPaid)}.` : "") : "";
@@ -380,7 +390,8 @@ export function PosTerminal({
     setPointsRedeemed(0);
     setCredit(false);
     setDueDate("");
-    setDeliveryAddress("");
+    setShip(NO_SHIP);
+    setDeliveryFee(0);
     setDeliver(false);
     setSource("");
     setTableNo("");
@@ -426,7 +437,7 @@ export function PosTerminal({
         paid: credit ? Math.max(0, downPayment) : method === "CASH" ? cashPaid : total,
         // Laundry "bayar saat ambil": jatuh tempo = hari cucian selesai.
         ...(credit ? { credit: true, ...(payLater && readyAt ? { dueDate: readyAt.slice(0, 10) } : dueDate ? { dueDate } : {}) } : {}),
-        ...(deliver && deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
+        ...(deliver ? { deliveryFee: fee, deliveryAddress: ship.address.trim(), deliveryDate: ship.date, deliveryDriver: ship.driver.trim(), deliveryRecipient: ship.recipient.trim(), deliveryPhone: ship.phone.trim() } : {}),
         ...(needsRx || rxNumber.trim() || rxDoctor.trim() || rxPatient.trim() ? { rxNumber: rxNumber.trim(), rxDoctor: rxDoctor.trim(), rxPatient: rxPatient.trim() } : {}),
         ...(ticket ? { queueTicketId: ticket.id } : {}),
         ...(paying && bank ? { paymentBank: bank } : {}),
@@ -457,6 +468,16 @@ export function PosTerminal({
       el?.select?.();
     }, 0);
   };
+  // Alamat dan HP dari data pelanggan hanya mengisi yang masih kosong.
+  function fillShip(id: string) {
+    const c = customers.find((x) => x.id === id);
+    if (c) setShip((x) => ({ ...x, address: x.address || c.address || "", phone: x.phone || c.phone || "" }));
+  }
+  function startShip() {
+    setDeliver(true);
+    fillShip(customerId);
+    focusField(customer?.address || ship.address ? "#pos-fee" : "#pos-delivery");
+  }
   const lastLine = validLines.at(-1);
   const typeCash = () => {
     setMethod("CASH");
@@ -552,6 +573,7 @@ export function PosTerminal({
       onChange={(v) => {
         setCustomerId(v);
         setPointsRedeemed(0);
+        if (deliver) fillShip(v);
       }}
       placeholder="Umum"
       options={[{ value: "", label: "Umum" }, ...customers.map((c) => ({ value: c.id, label: c.name, hint: `${CUSTOMER_TYPE_LABEL[c.customerType] ?? c.customerType} · ${c.points} poin` }))]}
@@ -764,7 +786,7 @@ export function PosTerminal({
                   if (k === "service") return setServiceOpen(true);
                   show(k);
                   if (k === "tempo") setCredit(true);
-                  if (k === "ship") setDeliver(true);
+                  if (k === "ship") startShip();
                   if (k === "discount") focusField("#pos-discount");
                   if (k === "note") focusField("#pos-note");
                 }}
@@ -880,9 +902,19 @@ export function PosTerminal({
               <Label>Pengambilan</Label>
               <div className="flex flex-wrap gap-1.5">
                 <Chip on={!deliver} onClick={() => setDeliver(false)}>Ambil sendiri</Chip>
-                <Chip on={deliver} onClick={() => setDeliver(true)}>Diantar</Chip>
+                <Chip on={deliver} onClick={startShip}>Diantar</Chip>
               </div>
-              {deliver ? <Box label="Alamat kirim"><input id="pos-delivery" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} maxLength={200} placeholder="Tercetak di surat jalan" className={BOX_INPUT} /></Box> : null}
+              {deliver ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Box wide label="Alamat kirim"><input id="pos-delivery" value={ship.address} onChange={setShipField("address")} maxLength={200} placeholder="mis. Jl. Melati 12, dekat masjid" className={BOX_INPUT} /></Box>
+                  <Box label="Ongkir (Rp)"><NumberInput id="pos-fee" min={0} max={1_000_000_000} value={deliveryFee} onValueChange={setDeliveryFee} className={BOX_INPUT} /></Box>
+                  <Box label="Tanggal antar"><input type="date" value={ship.date} onChange={setShipField("date")} className={BOX_INPUT} /></Box>
+                  <Box label="Sopir"><input value={ship.driver} onChange={setShipField("driver")} maxLength={60} list="pos-drivers" autoComplete="off" placeholder="Boleh kosong" className={BOX_INPUT} /></Box>
+                  <Box label="HP penerima"><input value={ship.phone} onChange={setShipField("phone")} maxLength={30} inputMode="tel" placeholder="Boleh kosong" className={BOX_INPUT} /></Box>
+                  <Box wide label="Nama penerima"><input value={ship.recipient} onChange={setShipField("recipient")} maxLength={80} placeholder={customer ? `Kosong = ${customer.name}` : "Boleh kosong"} className={BOX_INPUT} /></Box>
+                  <datalist id="pos-drivers">{drivers.map((n) => <option key={n} value={n} />)}</datalist>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -956,7 +988,7 @@ export function PosTerminal({
             </div>
           )}
 
-          {subtotal !== total || saved > 0 || (points.enabled && customer && total >= points.earnEvery) || discountOverLimit ? (
+          {subtotal !== total || saved > 0 || (points.enabled && customer && total - fee >= points.earnEvery) || discountOverLimit ? (
             <dl className="space-y-1 rounded-xl bg-paper px-3 py-2.5 text-sm">
               {subtotal !== total ? <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatRupiah(subtotal)}</dd></div> : null}
               {deductedPromos.map((a) => <div key={a.promoId} className="flex justify-between text-success"><dt>Promo {a.name}</dt><dd>-{formatRupiah(Math.min(a.amount, subtotal))}</dd></div>)}
@@ -964,9 +996,10 @@ export function PosTerminal({
               {pointDiscount > 0 ? <div className="flex justify-between text-danger"><dt>Poin</dt><dd>-{formatRupiah(pointDiscount)}</dd></div> : null}
               {service > 0 ? <div className="flex justify-between"><dt>{serviceLabel} ({serviceRate}%)</dt><dd>{formatRupiah(service)}</dd></div> : null}
               {taxRate > 0 ? <div className="flex justify-between"><dt>Pajak</dt><dd>{formatRupiah(tax)}</dd></div> : null}
+              {fee > 0 ? <div className="flex justify-between"><dt>Ongkir</dt><dd>{formatRupiah(fee)}</dd></div> : null}
               {rounding > 0 ? <div className="flex justify-between text-muted"><dt>Pembulatan</dt><dd>-{formatRupiah(rounding)}</dd></div> : null}
-              {points.enabled && customer && total >= points.earnEvery ? (
-                <div className="flex justify-between text-xs text-muted" data-testid="pos-points-earn"><dt>{customer.name} dapat</dt><dd>{Math.floor(total / points.earnEvery)} poin</dd></div>
+              {points.enabled && customer && total - fee >= points.earnEvery ? (
+                <div className="flex justify-between text-xs text-muted" data-testid="pos-points-earn"><dt>{customer.name} dapat</dt><dd>{Math.floor((total - fee) / points.earnEvery)} poin</dd></div>
               ) : null}
               {saved > 0 ? <div className="flex justify-between text-xs font-semibold text-success" data-testid="pos-saved"><dt>Pembeli hemat</dt><dd>{formatRupiah(saved)}</dd></div> : null}
               {discountOverLimit ? <p className="text-xs text-muted">Diskon melebihi batas kasir {cashierMaxDiscount}%{pos?.pinDiscount ? ": perlu PIN supervisor saat bayar." : "."}</p> : null}
