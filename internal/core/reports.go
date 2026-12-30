@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -301,6 +302,31 @@ type MethodCount struct {
 	Method string `json:"method"`
 	Count  int64  `json:"count"`
 	Total  int64  `json:"total"`
+	// Channels: rincian per dompet (QRIS) atau bank (kartu, transfer) yang dicatat kasir. Name kosong = tidak dicatat.
+	Channels []NamedCount `json:"channels,omitempty"`
+}
+
+type NamedCount struct {
+	Name  string `json:"name"`
+	Count int64  `json:"count"`
+	Total int64  `json:"total"`
+}
+
+// addNamed menambahkan ke baris bernama sama (huruf besar/kecil diabaikan: "bca" dan "BCA" satu baris).
+func addNamed(list []NamedCount, name string, count, total int64) []NamedCount {
+	name = strings.TrimSpace(name)
+	for i := range list {
+		if strings.EqualFold(list[i].Name, name) {
+			list[i].Count += count
+			list[i].Total += total
+			return list
+		}
+	}
+	return append(list, NamedCount{name, count, total})
+}
+
+func sortNamed(list []NamedCount) {
+	sort.SliceStable(list, func(a, b int) bool { return list[a].Total > list[b].Total })
 }
 
 type CashierCount struct {
@@ -317,10 +343,12 @@ type SalesReport struct {
 		Label  string `json:"label"`
 		Preset string `json:"preset"`
 	} `json:"range"`
-	GroupBy     string         `json:"groupBy"`
-	Summary     ReportSummary  `json:"summary"`
-	Periods     []ReportSums   `json:"periods"`
-	ByMethod    []MethodCount  `json:"byMethod"`
+	GroupBy  string        `json:"groupBy"`
+	Summary  ReportSummary `json:"summary"`
+	Periods  []ReportSums  `json:"periods"`
+	ByMethod []MethodCount `json:"byMethod"`
+	// BySource: asal pesanan (GoFood, WhatsApp, dst.); kosong bila semua penjualan di toko.
+	BySource    []NamedCount   `json:"bySource,omitempty"`
 	ByCashier   []CashierCount `json:"byCashier"`
 	TopProducts []TopProduct   `json:"topProducts"`
 }
@@ -399,14 +427,46 @@ func (s *Store) SalesReport(tenantID string, r Range, groupBy, cashierID, method
 			rows.Close()
 		}
 	}, func() {
-		if rows, err := s.DB.Query(`SELECT CASE WHEN sales.credit_amount > 0 THEN 'TEMPO' ELSE sales.payment_method END, count(*), coalesce(sum(sales.total), 0) FROM sales WHERE `+paid+` GROUP BY 1 ORDER BY 3 DESC`, inArgs...); err == nil {
+		if rows, err := s.DB.Query(`SELECT CASE WHEN sales.credit_amount > 0 THEN 'TEMPO' ELSE sales.payment_method END, coalesce(sales.payment_bank, ''), coalesce(sales.order_source, ''),
+			count(*), coalesce(sum(sales.total), 0) FROM sales WHERE `+paid+` GROUP BY 1, 2, 3 ORDER BY 5 DESC`, inArgs...); err == nil {
+			idx, sources := map[string]int{}, []NamedCount{}
 			for rows.Next() {
-				var m MethodCount
-				if rows.Scan(&m.Method, &m.Count, &m.Total) == nil {
-					out.ByMethod = append(out.ByMethod, m)
+				var method, bank, source string
+				var n, total int64
+				if rows.Scan(&method, &bank, &source, &n, &total) != nil {
+					continue
 				}
+				i, ok := idx[method]
+				if !ok {
+					i = len(out.ByMethod)
+					idx[method] = i
+					out.ByMethod = append(out.ByMethod, MethodCount{Method: method})
+				}
+				m := &out.ByMethod[i]
+				m.Count += n
+				m.Total += total
+				if method == "QRIS" || method == "CARD" || method == "TRANSFER" {
+					m.Channels = addNamed(m.Channels, bank, n, total)
+				}
+				label := "Di toko"
+				if l := OrderSourceLabel[source]; l != "" {
+					label = l
+				}
+				sources = addNamed(sources, label, n, total)
 			}
 			rows.Close()
+			sort.SliceStable(out.ByMethod, func(a, b int) bool { return out.ByMethod[a].Total > out.ByMethod[b].Total })
+			for i := range out.ByMethod {
+				m := &out.ByMethod[i]
+				if len(m.Channels) == 1 && m.Channels[0].Name == "" {
+					m.Channels = nil // tidak ada yang dicatat
+				}
+				sortNamed(m.Channels)
+			}
+			if len(sources) > 1 || (len(sources) == 1 && sources[0].Name != "Di toko") {
+				sortNamed(sources)
+				out.BySource = sources
+			}
 		}
 	}, func() {
 		if rows, err := s.DB.Query(`SELECT sales.cashier_id, users.name, count(*), coalesce(sum(sales.total), 0) FROM sales JOIN users ON sales.cashier_id = users.id

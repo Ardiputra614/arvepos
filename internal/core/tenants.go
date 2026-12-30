@@ -128,6 +128,8 @@ type Store struct {
 	Publish func(tenantID, topic string)
 	// global: salinan pengaturan platform dan paket di memori (lihat speed.go). Nil = selalu baca database.
 	global *globalCache
+	// tops: produk yang paling sering dijual tiap toko (lihat pos_top.go). Nil = selalu baca database.
+	tops *topCache
 	// tenants: baris toko yang sudah dibaca pada permintaan ini saja (lihat WithTenants).
 	tenants map[string]*Tenant
 }

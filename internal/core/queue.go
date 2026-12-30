@@ -221,6 +221,7 @@ type SaleForTicket struct {
 	VehiclePlate    *string
 	ServiceWorker   *string
 	DineOption      *string
+	Notes           []string // meja, asal pesanan, catatan kasir
 }
 
 type CheckoutTicketOpts struct {
@@ -324,11 +325,16 @@ func (s *Store) TicketForCheckout(tx *sql.Tx, t *Tenant, sale SaleForTicket, o C
 			status = "SELESAI"
 		}
 	}
-	var note *string
+	parts := sale.Notes
 	if sale.DineOption != nil {
 		if l, ok := DineLabel[*sale.DineOption]; ok {
-			note = &l
+			parts = append([]string{l}, parts...)
 		}
+	}
+	var note *string
+	if len(parts) > 0 {
+		v := strings.Join(parts, " · ")
+		note = &v
 	}
 	var eta *int
 	if typ == "CAFE" && status == "DIPROSES" {

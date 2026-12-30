@@ -281,6 +281,13 @@
       "when": 1798200000000,
       "tag": "0039_play_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798650000000,
+      "tag": "0040_pos_notes",
+      "breakpoints": true
     }
   ]
 }

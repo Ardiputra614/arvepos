@@ -69,10 +69,11 @@ func init() {
 		u, st := p.U, p.s.store
 		rows := st.Rows([]string{"id:s", "number:s", "cashierId:s", "customerId:s", "subtotal:n", "discount:n", "tax:n", "serviceCharge:n", "total:n", "paid:n", "change:n", "paymentMethod:s",
 			"status:s", "createdAt:t", "cogs:n", "grossProfit:n", "orderStatus:s", "vehiclePlate:s", "serviceWorker:s", "paymentBank:s", "paymentRef:s", "dineOption:s",
-			"pointsEarned:n", "pointsRedeemed:n", "customerType:s", "creditAmount:n", "dueAmount:n", "dueAt:t", "deliveryAddress:s", "promoDiscount:n", "rounding:n", "rxNumber:s", "rxDoctor:s", "rxPatient:s"},
+			"pointsEarned:n", "pointsRedeemed:n", "customerType:s", "creditAmount:n", "dueAmount:n", "dueAt:t", "deliveryAddress:s", "promoDiscount:n", "rounding:n", "rxNumber:s", "rxDoctor:s", "rxPatient:s",
+			"orderSource:s", "tableNo:s", "orderName:s", "note:s", "readyAt:t"},
 			`SELECT id, number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change, payment_method, status, created_at, cogs, gross_profit, order_status,
 			vehicle_plate, service_worker, payment_bank, payment_ref, dine_option, points_earned, points_redeemed, customer_type, credit_amount, due_amount, due_at, delivery_address,
-			promo_discount, rounding, rx_number, rx_doctor, rx_patient FROM sales WHERE id = ? AND tenant_id = ?`, p.Q("id"), u.TenantID)
+			promo_discount, rounding, rx_number, rx_doctor, rx_patient, order_source, table_no, order_name, note, ready_at FROM sales WHERE id = ? AND tenant_id = ?`, p.Q("id"), u.TenantID)
 		if len(rows) == 0 {
 			return nil, pageRedirect("/404")
 		}

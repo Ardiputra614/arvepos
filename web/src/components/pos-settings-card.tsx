@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { ActionForm } from "@/components/action-form";
 import { Button, Card } from "@/components/ui";
+import { ORDER_SOURCES } from "@/lib/order-source";
 import { callAction } from "@/runtime/actions";
 
 export type PosSettings = {
@@ -13,6 +15,8 @@ export type PosSettings = {
   pointValue?: number;
   pointMinRedeem?: number;
   cashierMaxDiscount?: number;
+  /** Asal pesanan yang tampil di kasir; kosong = tidak ditanyakan. */
+  orderSources?: string[];
 };
 
 function Section({ title, hint }: { title: string; hint: string }) {
@@ -54,6 +58,26 @@ function YesNo({ name, label, hint, value }: { name: string; label: string; hint
   );
 }
 
+// Asal pesanan yang dicentang tampil sebagai tombol di kasir.
+function OrderSourcePicker({ value }: { value: string[] }) {
+  const [on, setOn] = useState(value);
+  return (
+    <fieldset className="text-sm sm:col-span-2" data-testid="order-sources">
+      <legend className="mb-1 font-medium">Tanyakan asal pesanan di kasir</legend>
+      <input type="hidden" name="orderSources" value={on.join(",")} />
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {ORDER_SOURCES.map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2">
+            <input type="checkbox" checked={on.includes(k)} onChange={(e) => setOn((v) => (e.target.checked ? [...v, k] : v.filter((x) => x !== k)))} />
+            {label}
+          </label>
+        ))}
+      </div>
+      <span className="mt-1 block text-xs text-muted">Yang dicentang tampil di kasir di samping &quot;Di toko&quot;, dan dirinci di Laporan. Kosongkan semua bila tidak dipakai. Hanya catatan, tidak tersambung ke aplikasi GoFood atau GrabFood.</span>
+    </fieldset>
+  );
+}
+
 // Pengaturan kasir per toko/cabang: pembulatan tunai, stok minus, dan kapan kasir perlu PIN supervisor.
 export function PosSettingsCard({ pos, canEdit, supervisorCount }: { pos: PosSettings; canEdit: boolean; supervisorCount: number }) {
   return (
@@ -76,6 +100,7 @@ export function PosSettingsCard({ pos, canEdit, supervisorCount }: { pos: PosSet
           </label>
           <YesNo name="allowNegativeStock" label="Tetap bisa jual walau stok habis (stok boleh minus)" value={pos.allowNegativeStock}
             hint="Cocok bila barang datang belum diinput. Produk minus ditandai di Stok. Barang dengan batch kedaluwarsa (apotek) tetap tidak boleh minus." />
+          <OrderSourcePicker value={pos.orderSources ?? []} />
           <Section title="Diskon dan keamanan kasir" hint="Hanya untuk pengguna berperan Kasir. Owner, Admin, dan Manager tidak pernah dimintai PIN." />
           <label className="block text-sm">
             <span className="mb-1 block font-medium">Batas diskon kasir tanpa persetujuan</span>

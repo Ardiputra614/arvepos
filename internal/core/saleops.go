@@ -31,15 +31,16 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 		return nil, nil
 	}
 	var number, cashierID, method, status string
-	var customerID, plate, worker, bank, ref, orderStatus, dine *string
+	var customerID, plate, worker, bank, ref, orderStatus, dine, source, table, orderName, note *string
 	var subtotal, discount, tax, service, total, paid, change, created, credit, due, promoDiscount, rounding int64
-	var dueAt *int64
+	var dueAt, readyAt *int64
 	var delivery *string
 	err := s.DB.QueryRow(`SELECT number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change, payment_method, payment_bank,
 		payment_ref, status, order_status, dine_option, vehicle_plate, service_worker, created_at, credit_amount, due_amount, due_at, delivery_address,
-		promo_discount, rounding FROM sales WHERE id = ? AND tenant_id = ?`, saleID, actor.TenantID).
+		promo_discount, rounding, order_source, table_no, order_name, note, ready_at FROM sales WHERE id = ? AND tenant_id = ?`, saleID, actor.TenantID).
 		Scan(&number, &cashierID, &customerID, &subtotal, &discount, &tax, &service, &total, &paid, &change, &method, &bank, &ref, &status, &orderStatus,
-			&dine, &plate, &worker, &created, &credit, &due, &dueAt, &delivery, &promoDiscount, &rounding)
+			&dine, &plate, &worker, &created, &credit, &due, &dueAt, &delivery, &promoDiscount, &rounding,
+			&source, &table, &orderName, &note, &readyAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -125,9 +126,25 @@ func (s *Store) ReceiptFor(actor *CurrentUser, saleID string) (*ReceiptData, err
 		}
 	}
 	add("Nopol", plate)
-	add("Mekanik", worker)
-	add("Bank", bank)
+	workerLabel, bankLabel := "Mekanik", "Bank"
+	if t != nil && t.BusinessType == "SALON" {
+		workerLabel = "Kapster"
+	}
+	if method == "QRIS" {
+		bankLabel = "Lewat"
+	}
+	add(workerLabel, worker)
+	add(bankLabel, bank)
 	add("Ref", ref)
+	add("Meja", table)
+	add("Atas nama", orderName)
+	if source != nil && OrderSourceLabel[*source] != "" {
+		d.ExtraLines = append(d.ExtraLines, ExtraLine{"Pesanan", OrderSourceLabel[*source]})
+	}
+	if readyAt != nil {
+		d.ExtraLines = append(d.ExtraLines, ExtraLine{"Selesai", FormatDateTime(time.Unix(*readyAt, 0))})
+	}
+	add("Catatan", note)
 	if orderStatus != nil && *orderStatus != "" {
 		l := *orderStatus
 		if x, ok := OrderStatusLabel[l]; ok {

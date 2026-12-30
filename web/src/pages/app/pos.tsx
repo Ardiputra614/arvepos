@@ -1,6 +1,5 @@
 import { PosTerminal, type PosOptionGroup, type PosProduct } from "@/components/pos-terminal";
 import { ActiveOrders } from "@/components/active-orders";
-import { PageHeader } from "@/components/ui";
 import { featuresOf, termsFor } from "@/lib/features";
 import { WithPage, useTitle } from "@/runtime/page";
 import { useUser } from "@/pages/app/shell";
@@ -19,6 +18,10 @@ type Data = {
   pos?: PosSettings;
   supervisors?: { id: string; name: string; role: string }[];
   cashierMaxDiscount?: number;
+  topIds?: string[];
+  expiry?: Record<string, string>;
+  staff?: string[];
+  tickets?: NonNullable<Data["queueTicket"]>[];
 };
 
 export default function PosPage() {
@@ -27,10 +30,12 @@ export default function PosPage() {
   return (
     <WithPage<Data> name="pos">
       {(d) => (
-        <>
-          <PageHeader title="Kasir" />
-          <ActiveOrders />
           <PosTerminal
+            header={<ActiveOrders />}
+            topIds={d.topIds}
+            expiry={d.expiry}
+            staff={d.staff}
+            tickets={d.tickets}
             key={d.queueTicket?.id ?? "pos"}
             products={d.products}
             optionGroups={d.optionGroups}
@@ -50,7 +55,6 @@ export default function PosPage() {
             cashierMaxDiscount={d.cashierMaxDiscount ?? 10}
             role={user.role}
           />
-        </>
       )}
     </WithPage>
   );

@@ -75,7 +75,23 @@ type CheckoutInput struct {
 	RxPatient *string `json:"rxPatient"`
 	// Approval: PIN supervisor untuk diskon di atas batas kasir (lihat PosSettings.PinDiscount).
 	Approval *Approval `json:"approval"`
+	// OrderSource: asal pesanan (lihat OrderSources). Kosong = di toko.
+	OrderSource *string `json:"orderSource"`
+	// TableNo dan OrderName: nomor meja dan nama pemesan (kafe). Note: catatan transaksi. Semuanya opsional.
+	TableNo   *string `json:"tableNo"`
+	OrderName *string `json:"orderName"`
+	Note      *string `json:"note"`
+	// ReadyAt: perkiraan selesai, "YYYY-MM-DDTHH:MM" waktu WIB (laundry).
+	ReadyAt *string `json:"readyAt"`
+	// OrderStatus: status pesanan awal (bengkel, laundry). Kosong = DITERIMA, sama seperti sebelumnya.
+	OrderStatus *string `json:"orderStatus"`
 }
+
+// OrderSources: asal pesanan selain di toko. Pemilik memilih mana yang tampil di kasir (PosSettings.OrderSources).
+var OrderSources = []string{"WHATSAPP", "GOFOOD", "GRABFOOD", "SHOPEEFOOD"}
+var OrderSourceLabel = map[string]string{"WHATSAPP": "WhatsApp", "GOFOOD": "GoFood", "GRABFOOD": "GrabFood", "SHOPEEFOOD": "ShopeeFood"}
+
+const readyAtLayout = "2006-01-02T15:04"
 
 type QueueRef struct {
 	Label      string `json:"label"`
@@ -178,6 +194,23 @@ func ValidateCheckout(in *CheckoutInput) error {
 	}
 	if in.DineOption != nil && *in.DineOption != "DINE_IN" && *in.DineOption != "TAKE_AWAY" {
 		return BusinessError("Pilihan makan di sini/bawa pulang tidak valid")
+	}
+	if v := trimPtr(in.OrderSource); v != "" && !contains(OrderSources, v) {
+		return BusinessError("Asal pesanan tidak dikenal")
+	}
+	if utf8.RuneCountInString(trimPtr(in.TableNo)) > 20 || utf8.RuneCountInString(trimPtr(in.OrderName)) > 60 {
+		return BusinessError("Nomor meja maksimal 20 karakter dan nama pemesan maksimal 60 karakter")
+	}
+	if utf8.RuneCountInString(trimPtr(in.Note)) > 200 {
+		return BusinessError("Catatan maksimal 200 karakter")
+	}
+	if v := trimPtr(in.ReadyAt); v != "" {
+		if _, err := time.ParseInLocation(readyAtLayout, v, WIB); err != nil {
+			return BusinessError("Waktu selesai tidak valid")
+		}
+	}
+	if v := trimPtr(in.OrderStatus); v != "" && !contains(OrderStatuses, v) {
+		return BusinessError("Status pesanan tidak dikenal")
 	}
 	if in.ClientRef != nil {
 		r := strings.TrimSpace(*in.ClientRef)
@@ -304,27 +337,14 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 	if in.PaymentMethod == "CARD" && in.PaymentRef != nil && longDigits.MatchString(strings.NewReplacer(" ", "", "\t", "", "-", "").Replace(*in.PaymentRef)) {
 		return nil, BusinessError("Jangan masukkan nomor kartu lengkap. Cukup 4 digit terakhir atau kode approval.")
 	}
-	usesPaymentInfo := in.PaymentMethod == "CARD" || in.PaymentMethod == "TRANSFER"
+	// Bank/mesin EDC (kartu, transfer) dan dompet yang dipakai pembeli (QRIS) hanya catatan untuk mencocokkan mutasi,
+	// jadi boleh kosong. Nomor referensi hanya untuk kartu dan transfer.
+	usesPaymentRef := in.PaymentMethod == "CARD" || in.PaymentMethod == "TRANSFER"
+	usesPaymentBank := usesPaymentRef || in.PaymentMethod == "QRIS"
 
 	now := Now()
 	saleAt := now
 	offline := in.Offline != nil
-	// Kartu dan transfer wajib disertai bank dan referensi supaya bisa dicocokkan dengan mutasi bank.
-	// Transaksi offline dari HP tetap diterima walau kosong: penjualan yang sudah terjadi tidak boleh hilang.
-	if usesPaymentInfo && !offline {
-		if trimPtr(in.PaymentBank) == "" {
-			if in.PaymentMethod == "CARD" {
-				return nil, BusinessError("Isi bank / mesin EDC untuk pembayaran kartu")
-			}
-			return nil, BusinessError("Isi bank tujuan atau pengirim untuk pembayaran transfer")
-		}
-		if trimPtr(in.PaymentRef) == "" {
-			if in.PaymentMethod == "CARD" {
-				return nil, BusinessError("Isi 4 digit terakhir kartu atau kode approval")
-			}
-			return nil, BusinessError("Isi nama pengirim atau nomor referensi transfer")
-		}
-	}
 	if offline {
 		t, _ := time.Parse(time.RFC3339Nano, in.Offline.CreatedAt)
 		if t.After(now.Add(offlineClockSkew)) {
@@ -757,25 +777,34 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		var orderStatus, plate, worker, dine, bank, ref, custID any
 		if contains(OrderStatusTypes, t.BusinessType) {
 			orderStatus = "DITERIMA"
+			if v := trimPtr(in.OrderStatus); v != "" {
+				orderStatus = v
+			}
 		}
-		if t.BusinessType == "BENGKEL" {
-			if v := strings.ToUpper(trimPtr(in.VehiclePlate)); v != "" {
-				plate = v
-			}
-			if v := trimPtr(in.ServiceWorker); v != "" {
-				worker = v
-			}
+		if v := strings.ToUpper(trimPtr(in.VehiclePlate)); t.BusinessType == "BENGKEL" && v != "" {
+			plate = v
+		}
+		// Mekanik (bengkel) atau kapster (salon).
+		if v := trimPtr(in.ServiceWorker); v != "" && (t.BusinessType == "BENGKEL" || t.BusinessType == "SALON") {
+			worker = v
 		}
 		if t.BusinessType == "CAFE" && in.DineOption != nil {
 			dine = *in.DineOption
 		}
-		if usesPaymentInfo {
-			if v := trimPtr(in.PaymentBank); v != "" {
-				bank = v
-			}
-			if v := trimPtr(in.PaymentRef); v != "" {
-				ref = v
-			}
+		if v := trimPtr(in.PaymentBank); usesPaymentBank && v != "" {
+			bank = v
+		}
+		if v := trimPtr(in.PaymentRef); usesPaymentRef && v != "" {
+			ref = v
+		}
+		// Uang muka 0 pada jual tempo: belum ada pembayaran, jadi tidak ada bank yang dicatat.
+		if in.Credit && paidIn <= 0 {
+			bank, ref = nil, nil
+		}
+		var readyAt any
+		if v := trimPtr(in.ReadyAt); v != "" {
+			at, _ := time.ParseInLocation(readyAtLayout, v, WIB)
+			readyAt = at.Unix()
 		}
 		if hasCustomer {
 			custID = customer.ID
@@ -787,12 +816,14 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		saleID := NewUUID()
 		_, err = tx.Exec(`INSERT INTO sales (id, tenant_id, number, cashier_id, customer_id, subtotal, discount, tax, service_charge, total, paid, change,
 			points_earned, points_redeemed, customer_type, cogs, gross_profit, payment_method, payment_bank, payment_ref, status, order_status,
-			dine_option, client_ref, vehicle_plate, service_worker, created_at, credit_amount, due_amount, due_at, delivery_address, promo_discount, rounding, approved_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			dine_option, client_ref, vehicle_plate, service_worker, created_at, credit_amount, due_amount, due_at, delivery_address, promo_discount, rounding, approved_by,
+			order_source, table_no, order_name, note, ready_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			saleID, actor.TenantID, number, actor.ID, custID, int64(subtotal), int64(discount+pointDiscount+promoDiscount), int64(tax), int64(service), int64(total),
 			int64(paid), int64(change), int64(earned), int64(pointsUsed), customerType, int64(JSRound(cogs)), int64(JSRound(total-cogs)),
 			in.PaymentMethod, bank, ref, orderStatus, dine, clientRef, plate, worker, saleAt.Unix(), int64(dueAmount), int64(dueAmount), dueAt, deliveryAddr,
-			int64(promoDiscount), int64(rounding), approvedBy)
+			int64(promoDiscount), int64(rounding), approvedBy,
+			nilIfEmpty(trimPtr(in.OrderSource)), nilIfEmpty(trimPtr(in.TableNo)), nilIfEmpty(trimPtr(in.OrderName)), nilIfEmpty(trimPtr(in.Note)), readyAt)
 		if err != nil {
 			return err
 		}
@@ -947,7 +978,7 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 				return err
 			}
 		}
-		st := SaleForTicket{ID: saleID, CreatedAt: saleAt}
+		st := SaleForTicket{ID: saleID, CreatedAt: saleAt, Notes: ticketNotes(&in)}
 		if hasCustomer {
 			st.CustomerID = &customer.ID
 		}
@@ -967,9 +998,25 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 		if hasCustomer {
 			opts.CustomerName, opts.CustomerPhone = &customer.Name, customer.Phone
 		}
+		if v := trimPtr(in.OrderName); v != "" {
+			opts.CustomerName = &v
+		}
 		tk, err := s.TicketForCheckout(tx, t, st, opts)
 		if err != nil {
 			return err
+		}
+		// Status yang dipilih kasir mengalahkan status bawaan tiket.
+		if v := trimPtr(in.OrderStatus); v != "" && tk != nil && orderStatus != nil {
+			if _, err := tx.Exec(`UPDATE sales SET order_status = ? WHERE id = ?`, v, saleID); err != nil {
+				return err
+			}
+			if to := fromOrder[v]; to != tk.Status {
+				sets, args := stampsFor(to, now, tk)
+				if _, err := tx.Exec(`UPDATE queue_tickets SET status = ?`+sets+` WHERE id = ?`, append(append([]any{to}, args...), tk.ID)...); err != nil {
+					return err
+				}
+				tk.Status = to
+			}
 		}
 		if tk != nil {
 			res.Queue = &QueueRef{TicketLabel(tk.Prefix, tk.Number), tk.PublicToken, tk.EtaMinutes}
@@ -1006,6 +1053,21 @@ func (s *Store) Checkout(actor *CurrentUser, in CheckoutInput, deviceSince *time
 	}
 	s.PushLowStock(actor.TenantID, lowStock)
 	return res, nil
+}
+
+// ticketNotes: meja, asal pesanan, dan catatan kasir untuk papan antrean.
+func ticketNotes(in *CheckoutInput) []string {
+	var out []string
+	if v := trimPtr(in.TableNo); v != "" {
+		out = append(out, "Meja "+v)
+	}
+	if l := OrderSourceLabel[trimPtr(in.OrderSource)]; l != "" {
+		out = append(out, l)
+	}
+	if v := trimPtr(in.Note); v != "" {
+		out = append(out, v)
+	}
+	return out
 }
 
 func pad4(n int) string {

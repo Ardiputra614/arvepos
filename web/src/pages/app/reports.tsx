@@ -17,11 +17,13 @@ function periodLabel(p: string, g: GroupBy) {
 }
 
 type Sums = { count: number; subtotal: number; discount: number; tax: number; total: number; returns?: number; cogs: number; grossProfit: number };
+type Named = { name: string; count: number; total: number };
 type Report = {
   range: { label: string };
   summary: Sums & { averageTicket: number; refunds: number; refundCount: number; netRevenue: number; voidCount: number; voidTotal: number };
   periods: (Sums & { period: string })[];
-  byMethod: { method: string; count: number; total: number }[];
+  byMethod: { method: string; count: number; total: number; channels?: Named[] }[];
+  bySource?: Named[];
   byCashier: { cashierId: string; name: string; count: number; total: number }[];
   topProducts: { name: string; qty: number; revenue: number }[];
 };
@@ -202,15 +204,36 @@ export default function ReportsPage() {
           ) : (
             <ul className="divide-y divide-line text-sm">
               {r.byMethod.map((m) => (
-                <li key={m.method} className="flex justify-between gap-3 px-4 py-3">
-                  <span>
-                    {m.method === "TEMPO" ? "Tempo (piutang)" : METHOD_LABEL[m.method] ?? m.method} <span className="text-muted">· {m.count}</span>
-                  </span>
-                  <span className="font-medium tabular-nums">{formatRupiah(m.total)}</span>
+                <li key={m.method} className="px-4 py-3">
+                  <p className="flex justify-between gap-3">
+                    <span>
+                      {m.method === "TEMPO" ? "Tempo (piutang)" : METHOD_LABEL[m.method] ?? m.method} <span className="text-muted">· {m.count}</span>
+                    </span>
+                    <span className="font-medium tabular-nums">{formatRupiah(m.total)}</span>
+                  </p>
+                  {(m.channels ?? []).map((c) => (
+                    <p key={c.name} className="mt-1 flex justify-between gap-3 pl-3 text-xs text-muted">
+                      <span>{c.name || "Tidak dicatat"} · {c.count}</span>
+                      <span className="tabular-nums">{formatRupiah(c.total)}</span>
+                    </p>
+                  ))}
                 </li>
               ))}
             </ul>
           )}
+          {r.bySource?.length ? (
+            <>
+              <h3 className="border-y border-line px-4 py-2 text-sm font-semibold">Pesanan dari</h3>
+              <ul className="divide-y divide-line text-sm" data-testid="report-sources">
+                {r.bySource.map((x) => (
+                  <li key={x.name} className="flex justify-between gap-3 px-4 py-2.5">
+                    <span>{x.name} <span className="text-muted">· {x.count}</span></span>
+                    <span className="font-medium tabular-nums">{formatRupiah(x.total)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </Card>
         <Card>
           <h2 className="border-b border-line px-4 py-3 font-semibold">Per kasir</h2>

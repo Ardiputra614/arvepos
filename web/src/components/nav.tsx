@@ -69,3 +69,30 @@ export function Nav({ items, queueOnly = false }: { items: NavItem[]; queueOnly?
     </nav>
   );
 }
+
+// Bilah ringkas di kasir: menu yang paling sering dibuka, sisanya lewat "Lainnya".
+const RAIL: [key: string, label: string][] = [["pos", "Kasir"], ["queue", "Antrean"], ["sales", "Penjualan"], ["products", "Barang"], ["customers", "Pelanggan"], ["reports", "Laporan"], ["shift", "Shift"]];
+
+export function NavRail({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
+  const pathname = usePathname();
+  const cell = "mx-1.5 flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[11px] font-medium transition";
+  return (
+    <nav className="flex flex-col gap-1" aria-label="Menu kasir">
+      {RAIL.map(([key, label]) => {
+        const item = items.find((i) => i.key === key);
+        if (!item) return null;
+        const active = pathname === item.href;
+        return (
+          <Link key={key} href={item.href} aria-current={active ? "page" : undefined} title={item.label} className={`${cell} ${active ? "bg-tag font-bold text-ink" : "text-white/80 hover:bg-white/10 hover:text-white"}`}>
+            <Icon name={key} className="size-5" />
+            {label}
+          </Link>
+        );
+      })}
+      <button type="button" onClick={onMore} className={`${cell} text-white/80 hover:bg-white/10 hover:text-white`}>
+        <Icon name="menu" className="size-5" />
+        Lainnya
+      </button>
+    </nav>
+  );
+}

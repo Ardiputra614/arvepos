@@ -34,7 +34,9 @@ type globalCache struct {
 
 // EnableGlobalCache dipanggil sekali oleh server. Perintah pemeliharaan dan pengujian yang membuat Store sendiri tetap
 // selalu membaca database.
-func (s *Store) EnableGlobalCache() { s.global = &globalCache{} }
+func (s *Store) EnableGlobalCache() {
+	s.global, s.tops = &globalCache{}, &topCache{m: map[string]topEntry{}}
+}
 
 // forgetGlobals: wajib dipanggil setelah platform_settings atau plans diubah (setelah commit).
 func (s *Store) forgetGlobals() {
