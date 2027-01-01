@@ -113,6 +113,20 @@ Fitur lain mati sendiri selama variabelnya kosong:
 4. Di server jalankan `sudo bash pindah-ke-supabase.sh arvepos`. Alamat dan password diketik tersembunyi. Skrip membuat cadangan, menutup akses peran `anon`, `authenticated`, dan `service_role` ke semua tabel, menyalin dalam satu transaksi, lalu mencocokkan jumlah dan isi baris tiap tabel.
 5. Ganti `DATABASE_URL` dengan alamat baru, lalu **Deploy ulang**.
 
+**Pengaman otomatis:** setiap kali menyala di PostgreSQL yang punya peran `anon`/`authenticated` (Supabase), server
+menyalakan Row Level Security di semua tabel miliknya dan mencabut akses kedua peran itu, termasuk untuk tabel baru.
+Aplikasi tetap jalan karena tersambung sebagai pemilik tabel. Data API tetap sebaiknya dimatikan. Untuk memeriksa,
+jalankan di **SQL Editor**; hasilnya harus kosong:
+
+```sql
+select c.relname, c.relrowsecurity
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('r','p')
+  and (not c.relrowsecurity
+       or has_table_privilege('anon', c.oid, 'select,insert,update,delete')
+       or has_table_privilege('authenticated', c.oid, 'select,insert,update,delete'));
+```
+
 Batas paket gratis per 28 Desember 2026: 500 MB database dan 5 GB transfer keluar per bulan untuk semua projek di satu
 organisasi, tanpa cadangan otomatis.
 
@@ -336,7 +350,8 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
 - Pengguna yang ditambahkan Owner/Admin harus membuka tautan verifikasi di emailnya sebelum bisa masuk, bila `SMTP_*` dan `APP_URL` terisi. Jadi emailnya harus email asli yang bisa dibuka.
 - `/api/health` dan `/healthz` hanya menjawab `{"status":"ok"}` (200) atau `{"status":"error"}` (503).
 - Build butuh Go 1.26 atau lebih baru (ARVEDEPLOY memasang 1.27.5).
-- Pustaka Go diperiksa `govulncheck` di GitHub Actions setiap PR, setiap push ke `main`, dan setiap Senin (`.github/workflows/keamanan.yml`).
+- GitHub Actions (`.github/workflows/keamanan.yml`) berjalan di setiap PR, setiap push ke `main`, dan setiap Senin: `govulncheck` untuk pustaka Go, `npm audit` untuk pustaka web, build web, dan `go test ./...` (termasuk uji pengaman Supabase di PostgreSQL sementara).
+- Unggah gambar dibatasi 1000 per folder toko per hari, selain batas per alamat IP.
 - Logo di halaman masuk, daftar, lupa/reset password, dan verifikasi email menuju halaman utama (`/`).
 - Aplikasi HP (versi Google Play) tidak diarahkan ke pembayaran di luar Google Play. Permintaan dari aplikasi dikenali dari token perangkat (`Authorization: Bearer`) atau header `X-App-Build`:
   - Pesan batas paket dikirim tanpa ajakan "Naikkan paket di menu Langganan" (mis. cukup "Varian produk ... tidak termasuk paket Basic."). Web tetap menampilkan pesan lengkap.

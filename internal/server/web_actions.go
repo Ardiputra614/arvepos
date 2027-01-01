@@ -163,12 +163,13 @@ func init() {
 			if json.Unmarshal(r.ArgRaw(0), &raw) != nil || raw == nil {
 				return gin.H{"ok": false, "error": "Data transaksi tidak valid."}, nil
 			}
-			delete(raw, "offline") // kasir web selalu online
 			b, _ := json.Marshal(raw)
 			var in core.CheckoutInput
 			if json.Unmarshal(b, &in) != nil {
 				return gin.H{"ok": false, "error": "Data transaksi tidak valid."}, nil
 			}
+			// Kasir web selalu online. Dikosongkan sesudah dibaca, karena nama kunci JSON tidak membedakan huruf besar.
+			in.Offline = nil
 			res, err := s.store.Checkout(r.U, in, nil)
 			if err != nil {
 				var be core.BusinessError
