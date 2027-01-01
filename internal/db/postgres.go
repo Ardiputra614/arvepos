@@ -95,7 +95,53 @@ func openPostgres(dsn string) (*sql.DB, error) {
 		d.Close()
 		return nil, fmt.Errorf("migrasi PostgreSQL: %w", err)
 	}
+	// Gagal di sini tidak menghentikan aplikasi; dicoba lagi saat dinyalakan berikutnya.
+	if err := hardenPublicAPI(ctx, d); err != nil {
+		slog.Warn("akses API publik database (Supabase) belum tertutup", "err", err)
+	}
 	return d, nil
+}
+
+// publicAPIRoles: peran API publik Supabase (PostgREST). Di PostgreSQL biasa peran ini tidak ada.
+//
+// Supabase membuka tabel schema public lewat REST API kepada peran anon dan authenticated. ARVEPoS tidak memakai API
+// itu (server tersambung langsung), jadi untuk setiap tabel milik pengguna aplikasi: Row Level Security dinyalakan
+// tanpa kebijakan (semua peran selain pemilik ditolak) dan hak anon/authenticated dicabut, juga untuk tabel baru.
+// Pemilik tabel tidak terkena RLS, jadi server tetap berjalan seperti biasa.
+const hardenPublicAPISQL = `DO $$
+DECLARE t record; r record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('anon', 'authenticated')) THEN RETURN; END IF;
+  FOR t IN SELECT c.oid::regclass AS name, c.relkind AS kind, c.relrowsecurity AS rls FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'S') AND pg_get_userbyid(c.relowner) = current_user
+  LOOP
+    IF t.kind <> 'S' AND NOT t.rls THEN
+      EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t.name);
+    END IF;
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated') LOOP
+      EXECUTE format('REVOKE ALL ON %s %s FROM %I', CASE WHEN t.kind = 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, t.name, r.rolname);
+    END LOOP;
+  END LOOP;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated') LOOP
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM %I', r.rolname);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM %I', r.rolname);
+  END LOOP;
+END $$`
+
+func hardenPublicAPI(ctx context.Context, d *sql.DB) error {
+	tx, err := d.BeginTx(ctx, nil) // memegang kunci tulis global, sama seperti migrasi
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	// Jangan menahan start bila ada pembaca yang lama memegang tabel.
+	if _, err := tx.ExecContext(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, hardenPublicAPISQL); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // migratePostgres is called under the same transaction lock as ordinary writes.

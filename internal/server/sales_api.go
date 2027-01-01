@@ -101,7 +101,9 @@ func (s *Server) apiCheckout(c *gin.Context) {
 	if key == "" && in.ClientRef != nil {
 		key = *in.ClientRef
 	}
-	if _, hasOffline := raw["offline"]; hasOffline {
+	// Diperiksa dari hasil baca, bukan nama kunci mentah: encoding/json tidak membedakan huruf besar, jadi "Offline"
+	// juga terbaca sebagai offline dan harus ikut aturan yang sama.
+	if in.Offline != nil {
 		if a.TokenKind != "DEVICE" {
 			apiError(c, 400, "invalid_request", "Penjualan offline hanya bisa dikirim dari aplikasi kasir.")
 			return

@@ -159,6 +159,8 @@ func (s *Server) publicTicketEvents(c *gin.Context) {
 
 // ---------- Upload gambar lokal dan penyajiannya ----------
 
+const maxUploadsPerFolderDay = 1000
+
 func uploadErr(c *gin.Context, status int, msg string) {
 	c.JSON(status, gin.H{"error": gin.H{"message": msg}})
 }
@@ -225,6 +227,11 @@ func (s *Server) uploadImage(c *gin.Context) {
 	}
 	if tooBig {
 		uploadErr(c, 413, "Ukuran gambar maksimal 5 MB.")
+		return
+	}
+	// Batas harian per folder (satu toko), supaya penyimpanan tidak bisa dipenuhi lewat satu akun.
+	if ok, _ := s.limit.Hit("upload-folder:"+folder, maxUploadsPerFolderDay, 24*time.Hour); !ok {
+		uploadErr(c, 429, "Batas unggah gambar hari ini sudah tercapai. Coba lagi besok.")
 		return
 	}
 	url, err := core.SaveImage(folder, data)
