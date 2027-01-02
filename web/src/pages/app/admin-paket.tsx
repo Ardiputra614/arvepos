@@ -42,7 +42,15 @@ export default function PlansPage() {
             {data.playBillingReady ? "" : " Akun layanan Google Play belum diisi di server, jadi tombol beli belum akan tampil."}
           </p>
         </div>
-        <ActionForm action={savePlayBilling} className="flex flex-wrap items-center gap-3">
+        <ActionForm action={savePlayBilling} className="space-y-3">
+          <div className="flex flex-wrap gap-3">
+            {(data.playProducts as { code: string; name: string; productId: string; default: string }[]).map((x) => (
+              <Field key={x.code} label={`ID produk ${x.name}`} hint={`Bawaan: ${x.default}`}>
+                <Input name={`productId_${x.code}`} defaultValue={x.productId} placeholder={x.default} maxLength={40} pattern="[a-z0-9][a-z0-9_.]*" className="w-56" />
+              </Field>
+            ))}
+          </div>
+          <p className="text-sm text-muted">Harus sama persis dengan ID produk langganan di Play Console. Jangan diubah setelah ada pembeli.</p>
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" name="enabled" defaultChecked={!!data.playBilling} className="h-4 w-4" />
             Jual paket di aplikasi Play Store

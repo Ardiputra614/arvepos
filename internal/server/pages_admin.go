@@ -140,7 +140,14 @@ func init() {
 		for _, pl := range plans {
 			list = append(list, planFull(pl))
 		}
-		return gin.H{"plans": list, "usage": usage, "trialDays": p.s.store.TrialDays(), "trialMin": core.MinTrialDays, "trialMax": core.MaxTrialDays,
+		playProducts := []any{}
+		for _, pl := range plans {
+			if !pl.IsFree {
+				playProducts = append(playProducts, gin.H{"code": pl.Code, "name": pl.Name,
+					"productId": p.s.store.PlayProductID(pl.Code), "default": core.DefaultPlayProductID(pl.Code)})
+			}
+		}
+		return gin.H{"playProducts": playProducts, "plans": list, "usage": usage, "trialDays": p.s.store.TrialDays(), "trialMin": core.MinTrialDays, "trialMax": core.MaxTrialDays,
 			"playPurchaseInfo": p.s.store.PlayPurchaseInfo(), "purchaseSite": core.PurchaseSite(),
 			"playBilling": p.s.store.PlayBillingOn(), "playBillingReady": core.PlayBillingConfigured()}, nil
 	})

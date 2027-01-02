@@ -685,6 +685,19 @@ func init() {
 			return okOrErr(msg, s.store.SetPlayPurchaseInfo(on))
 		}),
 		"admin.savePlayBilling": perm(core.PermPlatformManage, false, func(s *Server, r *webReq) (any, error) {
+			plans, err := s.store.ListPlans(false)
+			if err != nil {
+				return nil, err
+			}
+			ids := map[string]string{}
+			for _, pl := range plans {
+				if k := "productId_" + pl.Code; !pl.IsFree && r.Has(k) {
+					ids[pl.Code] = r.F.Str(k)
+				}
+			}
+			if err := s.store.SetPlayProductIDs(ids); err != nil {
+				return gin.H{"error": err.Error()}, nil
+			}
 			on := r.F.On("enabled")
 			msg := "Penjualan paket di aplikasi Play Store dimatikan."
 			if on {

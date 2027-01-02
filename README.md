@@ -270,8 +270,9 @@ tidak membatalkan langganan Google Play; pelanggan membatalkannya di Play Store.
 Yang disiapkan sekali:
 
 1. **Play Console** › aplikasi ARVEPoS › **Monetisasi** › **Langganan**. Profil pembayaran harus sudah aktif.
-   Buat satu langganan untuk tiap paket berbayar, dengan **ID produk** `paket_` + kode paket dalam huruf kecil
-   (kode paket ada di Super Admin › Paket; mis. kode `BASIC` = `paket_basic`). Di tiap langganan buat base plan
+   Buat satu langganan untuk tiap paket berbayar, dengan **ID produk** `arvepos_` + kode paket dalam huruf kecil
+   (mis. `arvepos_basic`, `arvepos_pro`, `arvepos_bisnis`). ID ini bisa diganti di Super Admin › Paket & harga ›
+   Jual paket di aplikasi Play Store; isinya harus sama persis dengan di Play Console. Di tiap langganan buat base plan
    perpanjangan otomatis, mis. `bulanan` (1 bulan) dan `tahunan` (1 tahun), isi harganya, lalu aktifkan.
 2. **Google Cloud Console**: aktifkan **Google Play Android Developer API**, buat **akun layanan**, lalu buat
    kunci JSON untuknya.

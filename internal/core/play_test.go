@@ -97,7 +97,22 @@ func testPlaySubscription(t *testing.T, database string) {
 	if len(paid) == 0 {
 		t.Fatal("tidak ada paket berbayar bawaan")
 	}
-	product := PlayProductID(paid[0].Code)
+	if got := s.PlayProductID(paid[0].Code); got != "arvepos_"+strings.ToLower(paid[0].Code) {
+		t.Fatal("ID bawaan", got)
+	}
+	// ID bisa diganti; ID tidak sah atau kembar ditolak.
+	if err := s.SetPlayProductIDs(map[string]string{paid[0].Code: "Salah ID"}); err == nil {
+		t.Fatal("ID tidak sah diterima")
+	}
+	if len(paid) > 1 {
+		if err := s.SetPlayProductIDs(map[string]string{paid[0].Code: "sama", paid[1].Code: "sama"}); err == nil {
+			t.Fatal("ID kembar diterima")
+		}
+	}
+	if err := s.SetPlayProductIDs(map[string]string{paid[0].Code: "toko.khusus"}); err != nil || s.PlayProductID(paid[0].Code) != "toko.khusus" {
+		t.Fatal("ganti ID", err)
+	}
+	product := "toko.khusus"
 	owner := &CurrentUser{ID: "o", TenantID: "a", Role: "OWNER"}
 	noLimit := func(string, int, time.Duration) (bool, int) { return true, 0 }
 	tenant := func(id string) *Tenant {
@@ -132,6 +147,9 @@ func testPlaySubscription(t *testing.T, database string) {
 		t.Fatal("paket", a.Plan, a.PlanCode)
 	}
 	near("aktivasi", a.PlanExpiresAt, first)
+	if err := s.SetPlayProductIDs(map[string]string{paid[0].Code: ""}); err == nil {
+		t.Fatal("ID yang dipakai langganan berjalan boleh diganti")
+	}
 	if len(f.acked) != 1 || !s.PlayAutoRenews("a") {
 		t.Fatal("acknowledge/auto renew", f.acked)
 	}
