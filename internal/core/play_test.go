@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -271,5 +272,16 @@ func testPlaySubscription(t *testing.T, database string) {
 	res, err = s.VerifyPlayPurchase(&CurrentUser{ID: "x", TenantID: "b", Role: "OWNER"}, "t3", noLimit)
 	if err != nil || res.Status != "PENDING" || tenant("b").Plan == "pro" {
 		t.Fatal("tertunda", res, err, tenant("b").Plan)
+	}
+}
+
+func TestPlayRefused(t *testing.T) {
+	gone := newPlayRefused(404, []byte(`{"error":{"message":"The purchase token was not found.","errors":[{"reason":"purchaseTokenNotFound"}]}}`), "tok")
+	if !errors.Is(gone, errPlayNotFound) || gone.reason != "purchaseTokenNotFound" {
+		t.Fatal(gone)
+	}
+	setup := newPlayRefused(404, []byte(`{"error":{"message":"No application for tok","errors":[{"reason":"applicationNotFound"}]}}`), "tok")
+	if errors.Is(setup, errPlayNotFound) || strings.Contains(setup.message, "tok") && !strings.Contains(setup.message, "<token>") {
+		t.Fatal(setup, setup.message)
 	}
 }

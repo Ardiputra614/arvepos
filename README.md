@@ -332,6 +332,11 @@ Panduan lengkap penerima ada di repo arve-agent: `docs/REPORT_INGEST.md`.
   dan `deliveryNote`, semuanya opsional. APK lama yang hanya mengirim `deliveryAddress` tetap tercatat sebagai kiriman tanpa
   tanggal. Halaman Pengiriman baru ada di web.
 
+Bila aplikasi menampilkan **Pembelian tidak ditemukan di Google Play (kode …)**, cari baris
+`[play] Google menolak token pembelian` di log server. `applicationNotFound` atau
+`purchaseTokenDoesNotMatchPackageName` berarti `GOOGLE_PLAY_PACKAGE` salah (bawaan `com.arvepos.pos`) atau akun
+layanannya dari akun Play Console lain.
+
 ## Jalankan
 
 ```sh
