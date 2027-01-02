@@ -199,9 +199,77 @@ func (c *playConfig) acknowledge(productID, token string) error {
 
 var playIDChars = regexp.MustCompile(`[^a-z0-9_.]+`)
 
-// PlayProductID: ID produk langganan di Play Console untuk satu paket, mis. paket BASIC = paket_basic.
-func PlayProductID(planCode string) string {
-	return "paket_" + playIDChars.ReplaceAllString(strings.ToLower(planCode), "_")
+// Setelan "play_product_ids": JSON {kode paket: ID produk} untuk paket yang ID-nya diubah Super Admin.
+const playProductIDsKey = "play_product_ids"
+
+var playProductIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.]{0,39}$`)
+
+// DefaultPlayProductID: ID produk bawaan satu paket, mis. paket BASIC = arvepos_basic.
+func DefaultPlayProductID(planCode string) string {
+	return "arvepos_" + playIDChars.ReplaceAllString(strings.ToLower(planCode), "_")
+}
+
+func (s *Store) playProductOverrides() map[string]string {
+	m := map[string]string{}
+	_ = json.Unmarshal([]byte(s.Setting(playProductIDsKey)), &m)
+	return m
+}
+
+// PlayProductID: ID produk langganan di Play Console untuk satu paket (bawaan, atau yang diisi Super Admin).
+func (s *Store) PlayProductID(planCode string) string {
+	if id := s.playProductOverrides()[planCode]; id != "" {
+		return id
+	}
+	return DefaultPlayProductID(planCode)
+}
+
+// SetPlayProductIDs menyimpan ID produk per kode paket. Isian kosong kembali ke bawaan; kode yang tidak disebut
+// tidak berubah. ID yang masih dipakai langganan berjalan tidak boleh diganti, supaya perpanjangannya tetap terbaca.
+func (s *Store) SetPlayProductIDs(ids map[string]string) error {
+	plans, err := s.ListPlans(false)
+	if err != nil {
+		return err
+	}
+	next := s.playProductOverrides()
+	used := map[string]string{}
+	for _, p := range plans {
+		if p.IsFree {
+			continue
+		}
+		old := s.PlayProductID(p.Code)
+		id := old
+		if v, ok := ids[p.Code]; ok {
+			if id = strings.TrimSpace(v); id == "" {
+				id = DefaultPlayProductID(p.Code)
+			}
+		}
+		if !playProductIDRe.MatchString(id) {
+			return fmt.Errorf("ID produk paket %s tidak sah: pakai huruf kecil, angka, garis bawah, atau titik, maksimal 40 karakter", p.Name)
+		}
+		if other, dup := used[id]; dup {
+			return fmt.Errorf("ID produk %s dipakai dua paket (%s dan %s)", id, other, p.Name)
+		}
+		used[id] = p.Name
+		if id != old {
+			var n int64
+			if err := s.DB.QueryRow(`SELECT COUNT(*) FROM play_subscriptions WHERE product_id = ? AND done = 0`, old).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				return fmt.Errorf("ID produk %s masih dipakai langganan berjalan, jadi tidak bisa diganti", old)
+			}
+		}
+		if id == DefaultPlayProductID(p.Code) {
+			delete(next, p.Code)
+		} else {
+			next[p.Code] = id
+		}
+	}
+	b, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	return s.SetSetting(playProductIDsKey, string(b))
 }
 
 // PlayAccountID: penanda usaha yang dikirim aplikasi ke Google Play (obfuscatedAccountId), bukan data pribadi.
@@ -213,7 +281,7 @@ func PlayAccountID(companyID string) string {
 func (s *Store) planForPlayProduct(productID string) *Plan {
 	all, _ := s.ListPlans(false)
 	for _, p := range all {
-		if !p.IsFree && PlayProductID(p.Code) == productID {
+		if !p.IsFree && s.PlayProductID(p.Code) == productID {
 			return &p
 		}
 	}
@@ -608,7 +676,7 @@ func (s *Store) PlayBillingView(u *CurrentUser) map[string]any {
 			continue
 		}
 		v := s.PlanView(p)
-		v["productId"] = PlayProductID(p.Code)
+		v["productId"] = s.PlayProductID(p.Code)
 		products = append(products, v)
 	}
 	out["products"] = products
