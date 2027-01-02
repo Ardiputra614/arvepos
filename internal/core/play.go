@@ -168,13 +168,49 @@ type playPurchase struct {
 
 var errPlayNotFound = errors.New("pembelian tidak ditemukan di Google Play")
 
+// playRefused: Google menjawab 400/404/410 untuk sebuah token. Alasannya disimpan karena penyebabnya bisa bukan
+// tokennya, melainkan setelan (nama paket salah, atau akun layanan dari akun Play lain).
+type playRefused struct {
+	status          int
+	reason, message string
+}
+
+func (e *playRefused) Error() string {
+	return strings.TrimSpace(fmt.Sprintf("%s (%d %s)", errPlayNotFound, e.status, e.reason))
+}
+
+// Is: dianggap "token tidak ada" hanya bila masalahnya memang di token. Kalau di setelan, tugas berkala tidak boleh
+// menganggap langganan tersimpan sudah hilang.
+func (e *playRefused) Is(target error) bool {
+	return target == errPlayNotFound && e.reason != "applicationNotFound" && e.reason != "purchaseTokenDoesNotMatchPackageName"
+}
+
+var playReasonRe = regexp.MustCompile(`^[A-Za-z]{1,60}$`)
+
+func newPlayRefused(status int, raw []byte, token string) *playRefused {
+	var body struct {
+		Error struct {
+			Message string `json:"message"`
+			Errors  []struct {
+				Reason string `json:"reason"`
+			} `json:"errors"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	e := &playRefused{status: status, message: strings.ReplaceAll(body.Error.Message, token, "<token>")}
+	if len(body.Error.Errors) > 0 && playReasonRe.MatchString(body.Error.Errors[0].Reason) {
+		e.reason = body.Error.Errors[0].Reason
+	}
+	return e
+}
+
 func (c *playConfig) purchase(token string) (*playPurchase, error) {
 	status, raw, err := c.call(http.MethodGet, "subscriptionsv2/tokens/"+url.PathEscape(token))
 	if err != nil {
 		return nil, err
 	}
 	if status == 400 || status == 404 || status == 410 {
-		return nil, errPlayNotFound
+		return nil, newPlayRefused(status, raw, token)
 	}
 	if status != 200 {
 		return nil, fmt.Errorf("Google Play menolak permintaan (%d)", status)
@@ -355,8 +391,12 @@ func (s *Store) VerifyPlayPurchase(u *CurrentUser, token string, limit func(stri
 		if errors.As(err, &be) {
 			return none, be
 		}
-		if errors.Is(err, errPlayNotFound) {
-			return none, BusinessError("Pembelian tidak ditemukan di Google Play.")
+		var refused *playRefused
+		if errors.As(err, &refused) {
+			cfg := playConfigGet()
+			slog.Error("[play] Google menolak token pembelian", "status", refused.status, "reason", refused.reason, "message", refused.message, "package", cfg.pkg)
+			return none, BusinessError(fmt.Sprintf("Pembelian tidak ditemukan di Google Play (kode %s). Hubungi penyedia layanan.",
+				strings.TrimSpace(fmt.Sprintf("%d %s", refused.status, refused.reason))))
 		}
 		slog.Error("[play] verifikasi pembelian gagal", "err", err)
 		return none, BusinessError("Belum bisa memeriksa pembelian ke Google Play. Coba lagi sebentar lagi.")
